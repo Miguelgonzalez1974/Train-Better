@@ -47,6 +47,43 @@ describe('las marcas al sincronizar', () => {
     expect(both(athlete(65, { prsAt: stamp, prLog: records }), athlete(50, { prsAt: stamp, prLog: records }))).toEqual([65, 65]);
   });
 
+  it('si la versión antigua la pisa en los dos lados con el sello intacto, se recupera del registro', () => {
+    const stamp = { snatch: new Date('2026-11-27T00:00:00').getTime() };
+    const records = log(['2026-08-30', 50], ['2026-11-27', 65]);
+    const stale = athlete(50, { prsAt: stamp, prLog: records });
+    expect(both(stale, stale)).toEqual([65, 65]);
+    // También con un sello a media mañana de ese mismo día, y con el registro en un solo lado.
+    const later = athlete(50, { prsAt: { snatch: ms('2026-11-27') }, prLog: records });
+    expect(both(later, athlete(50, { prsAt: { snatch: ms('2026-11-27') } }))).toEqual([65, 65]);
+    expect(mergeProfile(stale, stale).prsAt?.snatch).toBe(stamp.snatch);
+  });
+
+  it('después de recuperarla, otra copia antigua en los dos lados tampoco la deja mal', () => {
+    const records = log(['2026-08-30', 50], ['2026-11-27', 65]);
+    // Al recuperar la marca, el dispositivo la sella con la fecha de hoy, posterior a todo el registro.
+    const resealed = athlete(50, { prsAt: { snatch: ms('2026-11-29') }, prLog: records });
+    expect(both(resealed, resealed)).toEqual([65, 65]);
+  });
+
+  it('el repositorio recupera la marca pisada al sincronizar', () => {
+    const store = new Map<string, string>();
+    globalThis.localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k), clear: () => store.clear(), key: () => null, length: 0 };
+    const stale = athlete(50, { prsAt: { snatch: new Date('2026-11-27T00:00:00').getTime() }, prLog: log(['2026-08-30', 50], ['2026-11-27', 65]) });
+    store.set('train-better:profile', JSON.stringify(stale));
+    // Dos vueltas, como al arrancar: fusionar y guardar, y volver a fusionar con lo remoto aún antiguo.
+    localAthleteRepository.saveProfile(mergeProfile(stale, localAthleteRepository.getProfile()));
+    localAthleteRepository.saveProfile(mergeProfile(stale, localAthleteRepository.getProfile()));
+    const saved = localAthleteRepository.getProfile();
+    expect(saved.prs.snatch).toBe(65);
+    expect(saved.prLog?.filter((e) => e.key === 'snatch').map((e) => e.kg)).toEqual([50, 65]);
+  });
+
+  it('un reinicio no se deshace', () => {
+    const reset = athlete(0, { prsAt: { snatch: ms('2026-11-29') }, prLog: [] });
+    const old = athlete(65, { prsAt: { snatch: ms('2026-11-27') }, prLog: log(['2026-11-27', 65]) });
+    expect(both(reset, old)).toEqual([0, 0]);
+  });
+
   it('una marca borrada no resucita', () => {
     const base = athlete(50);
     const removed = { ...base, variantPrs: { powerSnatch: 0 }, prsAt: { powerSnatch: ms('2026-11-28') }, prLog: [{ date: '2026-08-30', key: 'powerSnatch', kg: 60 }] };

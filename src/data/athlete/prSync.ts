@@ -7,6 +7,8 @@ import type { AthleteProfile, PrLogEntry } from './types';
  *  - `prsAt` guarda cuándo cambió cada marca (se sella al guardar). Con sello, gana el más nuevo (también si es una baja o un borrado).
  *  - Sin sello (datos de antes), manda el registro de cambios (`prLog`): su último apunte de ese levantamiento. Así se recuperan los récords que
  *    ya se habían pisado. Una marca borrada (0) no se resucita.
+ *  - Todo cambio de verdad deja un apunte. Si la marca elegida no coincide con ninguno de los del último día apuntado, es una copia antigua
+ *    que la ha pisado (aunque lo haya hecho en los dos lados y sea cual sea el sello): manda el apunte.
  */
 
 type PrTable = Record<string, number | undefined>;
@@ -60,15 +62,21 @@ export function mergePrs(
       let value = lv ?? rv;
       let sealed = stamp;
       const stampDay = stamp ? isoDayOf(stamp) : '';
+      const latest = mineOfKey.filter((e) => e.date === lastDate).map((e) => e.kg);
+      const lastLogSeal = () => Math.max(stamp, new Date(`${lastDate}T00:00:00`).getTime());
       // Mismo sello y valores distintos: uno de los dos lo pisó con la versión antigua, así que desempata el registro.
       const tied = ls === rs && lv !== rv;
       if (lastDate !== '' && lv !== 0 && (lastDate > stampDay || (tied && lastDate >= stampDay))) {
         // Hay un cambio apuntado posterior a los sellos (o no hay sellos): manda ese. A igual fecha, el que ya tenga uno de los dos.
-        const latest = mineOfKey.filter((e) => e.date === lastDate).map((e) => e.kg);
         value = lv !== undefined && latest.includes(lv) ? lv : rv !== undefined && latest.includes(rv) ? rv : latest[latest.length - 1];
-        if (value !== lv || value !== rv) sealed = Math.max(stamp, new Date(`${lastDate}T00:00:00`).getTime());
+        if (value !== lv || value !== rv) sealed = lastLogSeal();
       } else if (stamp) {
         value = rs > ls ? rv : lv;
+      }
+      // Lo elegido contradice al último apunte: una copia antigua lo pisó. Un borrado o un reinicio (0) se respeta.
+      if (lastDate !== '' && value !== 0 && (value === undefined || !latest.includes(value))) {
+        value = latest[latest.length - 1];
+        sealed = lastLogSeal();
       }
       if (value !== undefined) out[key] = value;
       if (sealed) at[key] = sealed;
