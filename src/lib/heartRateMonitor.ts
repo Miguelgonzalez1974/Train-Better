@@ -1,7 +1,7 @@
 import { ended, EMPTY_HR_SESSION, parseHeartRate, withCut, withReading, type HrSession } from '../engine/heartRate';
 
 /**
- * La conexión con la pulsera por Web Bluetooth (Chrome en Android u ordenador; no existe en iPhone). Vive fuera de las pantallas: el reloj se
+ * La conexión con la pulsera o el reloj que emite el pulso, por Web Bluetooth (Chrome en Android u ordenador; no existe en iPhone). Vive fuera de las pantallas: el reloj se
  * puede cerrar o cambiar de pestaña y sigue conectada. Si se cae sola, reintenta. No guarda nada.
  */
 
@@ -25,8 +25,13 @@ export interface HrBluetooth {
 
 export type HrStatus = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'error';
 
+/** Por qué no conectó: el aparato elegido no ofrece el pulso, o cualquier otra cosa. */
+export type HrError = 'sin-pulso' | 'fallo';
+
 export interface HrSnapshot {
   status: HrStatus;
+  /** Solo con `status: 'error'`. */
+  error: HrError | null;
   /** La última medición mientras llega; null antes de la primera y tras desconectar. */
   bpm: number | null;
   device: string | null;
@@ -39,12 +44,17 @@ export interface HrSnapshot {
 /** Esperas entre reintentos (la última se repite) y cuánto se insiste antes de dejarlo. */
 const RETRY_MS = [1000, 2000, 4000, 8000, 10000];
 const GIVE_UP_MS = 10 * 60 * 1000;
-const FILTERS = { filters: [{ services: ['heart_rate'] }, { namePrefix: 'Amazfit' }, { namePrefix: 'Helio' }], optionalServices: ['heart_rate'] };
+/** Lo que sale en la lista: lo que anuncia el pulso y, por si no lo anuncia, los nombres conocidos. */
+const KNOWN = { filters: [{ services: ['heart_rate'] }, { namePrefix: 'Amazfit' }, { namePrefix: 'Helio' }, { namePrefix: 'Polar' }], optionalServices: ['heart_rate'] };
+/** Todo lo que el móvil detecte, para saber si un aparato se está dejando ver. */
+const ANY = { acceptAllDevices: true, optionalServices: ['heart_rate'] };
+
+const errorName = (error: unknown): string | undefined => (error as { name?: string } | null)?.name;
 
 export function createHeartRateMonitor(env: { bluetooth: () => HrBluetooth | undefined; hidden: () => boolean; now?: () => number }) {
   const now = env.now ?? (() => Date.now());
   const listeners = new Set<() => void>();
-  let snapshot: HrSnapshot = { status: 'idle', bpm: null, device: null, session: EMPTY_HR_SESSION, now: now(), hidden: false };
+  let snapshot: HrSnapshot = { status: 'idle', error: null, bpm: null, device: null, session: EMPTY_HR_SESSION, now: now(), hidden: false };
   let device: HrDevice | null = null;
   let characteristic: HrCharacteristic | null = null;
   /** Cambia con cada conexión o desconexión pedida: lo que quede a medias de la anterior se descarta. */
@@ -57,6 +67,7 @@ export function createHeartRateMonitor(env: { bluetooth: () => HrBluetooth | und
 
   function set(patch: Partial<HrSnapshot>) {
     snapshot = { ...snapshot, ...patch, now: now(), hidden: env.hidden() };
+    if (snapshot.status !== 'error') snapshot.error = null;
     const live = snapshot.status === 'connected' || snapshot.status === 'reconnecting';
     // Mientras está viva se refresca cada segundo: así se ve cuánto lleva y si la señal se ha parado.
     if (live && !ticker) ticker = setInterval(() => set({}), 1000);
@@ -107,7 +118,7 @@ export function createHeartRateMonitor(env: { bluetooth: () => HrBluetooth | und
           if (token !== attempt) return;
           if (now() - cutAt >= GIVE_UP_MS) {
             release();
-            set({ status: 'error', bpm: null, session: ended(snapshot.session, now(), wasHidden) });
+            set({ status: 'error', error: 'fallo', bpm: null, session: ended(snapshot.session, now(), wasHidden) });
           } else reconnect(token);
         });
       },
@@ -130,29 +141,41 @@ export function createHeartRateMonitor(env: { bluetooth: () => HrBluetooth | und
       return () => void listeners.delete(fn);
     },
     snapshot: () => snapshot,
-    /** Tiene que llamarse desde un toque del usuario: el navegador abre la lista de aparatos. */
-    async connect() {
+    /** Tiene que llamarse desde un toque del usuario: el navegador abre la lista de aparatos (`all`: todos los que detecte). */
+    async connect({ all = false }: { all?: boolean } = {}) {
       const bluetooth = env.bluetooth();
       if (!bluetooth || snapshot.status === 'connecting') return;
       const token = ++attempt;
       release();
       set({ status: 'connecting', bpm: null });
+      const failed = (error: unknown, why: HrError) => {
+        console.warn('No se ha podido conectar el pulso:', error);
+        release();
+        set({ status: 'error', error: why });
+      };
+      let chosen: HrDevice;
       try {
-        const chosen = await bluetooth.requestDevice(FILTERS);
+        chosen = await bluetooth.requestDevice(all ? ANY : KNOWN);
+      } catch (error) {
         if (token !== attempt) return;
-        device?.removeEventListener('gattserverdisconnected', onDisconnected);
-        device = chosen;
-        chosen.addEventListener('gattserverdisconnected', onDisconnected);
-        wasHidden = false;
-        set({ device: chosen.name ?? null, session: EMPTY_HR_SESSION });
+        // Cerrar la lista sin elegir no es un fallo.
+        if (errorName(error) === 'NotFoundError') set({ status: 'idle' });
+        else failed(error, 'fallo');
+        return;
+      }
+      if (token !== attempt) return;
+      device?.removeEventListener('gattserverdisconnected', onDisconnected);
+      device = chosen;
+      chosen.addEventListener('gattserverdisconnected', onDisconnected);
+      wasHidden = false;
+      set({ device: chosen.name ?? null, session: EMPTY_HR_SESSION });
+      try {
         await open(token);
       } catch (error) {
         if (token !== attempt) return;
-        release();
-        // Cerrar la lista sin elegir no es un fallo.
-        const cancelled = (error as { name?: string } | null)?.name === 'NotFoundError';
-        if (!cancelled) console.warn('No se ha podido conectar con la pulsera:', error);
-        set({ status: cancelled ? 'idle' : 'error' });
+        // Aquí «no encontrado» es que el aparato no tiene el servicio de pulso a la vista.
+        failed(error, errorName(error) === 'NotFoundError' ? 'sin-pulso' : 'fallo');
+        chosen.gatt?.disconnect();
       }
     },
     disconnect() {

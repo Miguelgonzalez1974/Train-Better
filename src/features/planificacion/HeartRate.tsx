@@ -42,9 +42,10 @@ export function ClockBpm() {
 }
 
 const BUTTON = 'shrink-0 rounded-lg bg-white/10 px-3 py-2 text-[11px] font-semibold text-neutral-200 hover:bg-white/15';
+const LINK = 'mt-1.5 block py-1 text-[11px] font-semibold text-neutral-400 underline decoration-dotted underline-offset-2 hover:text-neutral-200 disabled:opacity-50';
 
 function Panel() {
-  const { status, bpm, session, now, hidden } = useHeartRate();
+  const { status, error, device, bpm, session, now, hidden } = useHeartRate();
   if (!heartRate.supported()) return null;
   const summary = hrSummary(session, now, hidden);
 
@@ -90,9 +91,14 @@ function Panel() {
       </div>
       {status === 'error' && (
         <p className="mt-1.5 text-[11px] leading-snug text-warn" role="alert">
-          No se ha podido conectar. Comprueba que el Bluetooth está encendido y que la pulsera está emitiendo el pulso, y vuelve a probar.
+          {error === 'sin-pulso'
+            ? `«${device ?? 'Ese aparato'}» no está ofreciendo el pulso. Actívalo en el reloj o la pulsera y vuelve a probar.`
+            : 'No se ha podido conectar. Comprueba que el Bluetooth está encendido y que el reloj o la pulsera está emitiendo el pulso, y vuelve a probar.'}
         </p>
       )}
+      <button type="button" onClick={() => void heartRate.connect({ all: true })} disabled={status === 'connecting'} className={LINK}>
+        ¿No sale tu aparato? Ver todos los aparatos
+      </button>
       {summary.length > 0 && (
         <p className="mt-1.5 text-[11px] leading-snug text-neutral-400" data-testid="hr-last">
           Última prueba: {summary.join(' · ')}
@@ -102,7 +108,7 @@ function Panel() {
   );
 }
 
-/** La fila del reloj para conectar la pulsera y ver el pulso. Si algo fallara, el reloj sigue entero. */
+/** La fila del reloj para conectar la pulsera (o un reloj que emita el pulso) y verlo. Si algo fallara, el reloj sigue entero. */
 export function HeartRatePanel() {
   return (
     <PartGuard name="el pulso en directo" fallback={null}>

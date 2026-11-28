@@ -110,7 +110,37 @@ describe('la conexión con la pulsera', () => {
     const broken = setup();
     broken.strap.connect.mockRejectedValueOnce(new Error('sin servicio'));
     await broken.monitor.connect();
-    expect(broken.monitor.snapshot().status).toBe('error');
+    expect(broken.monitor.snapshot()).toMatchObject({ status: 'error', error: 'fallo' });
+    warn.mockRestore();
+  });
+
+  it('busca por pulso y por nombres conocidos, Polar incluido; «ver todos» no filtra', async () => {
+    const strap = fakeStrap();
+    const request = vi.fn(async (_options: unknown) => strap.device);
+    const monitor = createHeartRateMonitor({ bluetooth: () => ({ requestDevice: request }), hidden: () => false });
+    await monitor.connect();
+    expect(request.mock.calls[0][0]).toMatchObject({ filters: expect.arrayContaining([{ services: ['heart_rate'] }, { namePrefix: 'Polar' }]) });
+    monitor.disconnect();
+    await monitor.connect({ all: true });
+    expect(request.mock.calls[1][0]).toEqual({ acceptAllDevices: true, optionalServices: ['heart_rate'] });
+    monitor.disconnect();
+  });
+
+  it('un aparato sin pulso a la vista lo dice, en vez de quedarse callado', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { strap, monitor } = setup();
+    strap.connect.mockResolvedValueOnce({
+      getPrimaryService: async () => {
+        throw Object.assign(new Error('sin servicio'), { name: 'NotFoundError' });
+      },
+    });
+    await monitor.connect({ all: true });
+    expect(monitor.snapshot()).toMatchObject({ status: 'error', error: 'sin-pulso', device: 'Helio de prueba' });
+    expect(strap.device.gatt!.disconnect).toHaveBeenCalled();
+    // Al volver a intentarlo y conectar, el error desaparece.
+    await monitor.connect();
+    expect(monitor.snapshot()).toMatchObject({ status: 'connected', error: null });
+    monitor.disconnect();
     warn.mockRestore();
   });
 
