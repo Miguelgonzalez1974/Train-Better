@@ -13,6 +13,8 @@ import { recoveryColor } from '../dashboard/RecoveryCard';
 import { ACCENT as EFFORT } from '../dashboard/StrainRing';
 import { BodyMap, SORE_COLOR } from './BodyMap';
 import { HrvInputs } from './HrvInputs';
+import { StrapConnection, StrapNotice, StrapTag, useStrap } from './Strap';
+import { fillFromNight, withStrapNights, type StrapNight } from '../../engine/strapNights';
 import { hrvLogWith } from '../../engine/hrv';
 import type { HrvHistoryEntry } from '../../data/athlete/types';
 import { DayLightPill } from '../shell/DayLightPill';
@@ -188,6 +190,23 @@ export function MorningCard({ mode, onClose }: MorningCardProps) {
   const hrvLog = useMemo(() => hrvLogWith(profile.readinessLog, hrvHistory) ?? [], [profile.readinessLog, hrvHistory]);
 
   const patch = (p: Partial<CardAnswers>) => setAnswers((a) => ({ ...a, ...p }));
+  /** Las veces que la pulsera ha rellenado la tarjeta: los campos de HRV se vuelven a montar con lo nuevo. */
+  const [fills, setFills] = useState(0);
+  const strap = useStrap(todayIso, applyNights);
+  const night = strap.state.status === 'ok' ? strap.state.night : null;
+  /** Rellena lo que falte con la noche de hoy y guarda las anteriores para el rango de HRV. */
+  function applyNights(nights: StrapNight[]) {
+    const current = athleteRepository.getProfile();
+    const history = withStrapNights(current.hrvHistory, nights, todayIso);
+    if (history !== current.hrvHistory) {
+      athleteRepository.saveProfile({ ...current, hrvHistory: history });
+      setHrvHistory(history);
+    }
+    const today = nights.find((n) => n.date === todayIso);
+    if (!today) return;
+    setAnswers((a) => fillFromNight(a, today));
+    setFills((n) => n + 1);
+  }
   const answered = hasAnyAnswer(answers) || Object.keys(followUps).length > 0;
   /** Cómo quedaría el día con lo contado hasta ahora (la barra de arriba); null mientras no haya nada contestado. */
   const preview = useMemo(() => (hasAnyAnswer(answers) ? previewMorning(answers, history, todayIso) : null), [answers, history, todayIso]);
@@ -364,7 +383,9 @@ export function MorningCard({ mode, onClose }: MorningCardProps) {
               </section>
             ))}
 
-            <Section icon={<Moon size={13} aria-hidden="true" />} label="Sueño" color={SLEEP} aside={answers.hours === undefined ? undefined : answers.hours >= SLEEP_OK_FROM ? 'Ideal' : `Menos de ${SLEEP_OK_FROM} h`}>
+            <StrapNotice strap={strap} />
+
+            <Section icon={<Moon size={13} aria-hidden="true" />} label="Sueño" color={SLEEP} aside={answers.hours === undefined ? undefined : night && answers.hours === night.sleepHours ? <StrapTag /> : answers.hours >= SLEEP_OK_FROM ? 'Ideal' : `Menos de ${SLEEP_OK_FROM} h`}>
               <div className="flex items-center justify-between gap-2">
                 <RoundButton onClick={() => stepHours(-0.5)} label="Menos horas">
                   <Minus size={15} />
@@ -400,8 +421,20 @@ export function MorningCard({ mode, onClose }: MorningCardProps) {
             </Section>
 
             <section className="rounded-2xl border border-white/[0.07] bg-white/[0.03] px-3 py-3" aria-label="HRV y pulso">
-              <HrvInputs hrv={answers.hrv} hr={answers.restingHr} log={hrvLog} todayIso={todayIso} onChange={patch} onHistoryChange={setHrvHistory} />
+              <HrvInputs
+                key={fills}
+                hrv={answers.hrv}
+                hr={answers.restingHr}
+                log={hrvLog}
+                todayIso={todayIso}
+                // Con la pulsera conectada, lo que corrijas sigue contando como suyo.
+                onChange={(p) => patch(strap.connected ? { ...p, hrvSource: 'pulsera' } : p)}
+                onHistoryChange={setHrvHistory}
+                strap={strap.connected}
+                fromStrap={night !== null && night.hrv !== undefined && answers.hrv === night.hrv}
+              />
             </section>
+            <StrapConnection strap={strap} />
 
             {sorePicks.length > 0 && (
               <section className="rounded-2xl border border-white/[0.07] bg-white/[0.03] px-3 py-2.5" aria-label="Agujetas sugeridas" data-testid="sore-picks">

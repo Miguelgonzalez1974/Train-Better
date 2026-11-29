@@ -134,6 +134,8 @@ export interface CardAnswers {
   restingHr?: number;
   /** rMSSD de la medición de la mañana, en ms. */
   hrv?: number;
+  /** HRV y pulso vienen de la pulsera. */
+  hrvSource?: 'pulsera';
 }
 
 /** True si la tarjeta lleva alguna respuesta (si no, no hay nada que guardar). */
@@ -196,6 +198,7 @@ export function checkFromCard(dateIso: string, a: CardAnswers): ReadinessCheck {
   if (zones.length > 0) check.soreZones = Object.fromEntries(zones) as ReadinessCheck['soreZones'];
   if (a.restingHr !== undefined) check.restingHr = a.restingHr;
   if (a.hrv !== undefined) check.hrv = a.hrv;
+  if (a.hrvSource && (a.hrv !== undefined || a.restingHr !== undefined)) check.hrvSource = a.hrvSource;
   return check;
 }
 
@@ -213,6 +216,7 @@ export function answersFromCheck(check: ReadinessCheck | undefined): CardAnswers
     soreZones: check.soreZones,
     restingHr: check.restingHr,
     hrv: check.hrv,
+    ...(check.hrvSource ? { hrvSource: check.hrvSource } : {}),
   };
 }
 

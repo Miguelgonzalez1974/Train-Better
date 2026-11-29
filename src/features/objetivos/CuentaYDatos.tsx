@@ -1,3 +1,4 @@
+import { clearIntervals } from '../../lib/intervals';
 import { useState } from 'react';
 import { confirmSheet } from '../../lib/confirmSheet';
 import { toast } from '../../lib/toast';
@@ -92,7 +93,12 @@ export function CuentaYDatos() {
       <div className="flex flex-col gap-4 px-3.5 pb-3.5 pt-1">
         <p className="text-[11px] text-neutral-500">Versión de la app: {__BUILD_ID__}</p>
         {isSupabaseConfigured && (
-          <button onClick={() => supabase?.auth.signOut()} className="self-start text-xs text-neutral-400 underline decoration-dotted hover:text-neutral-200">
+          <button
+            onClick={() => {
+              // La clave de la pulsera es de quien la puso: no se queda en el dispositivo al cerrar sesión.
+              clearIntervals();
+              void supabase?.auth.signOut();
+            }} className="self-start text-xs text-neutral-400 underline decoration-dotted hover:text-neutral-200">
             Cerrar sesión
           </button>
         )}

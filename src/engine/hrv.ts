@@ -43,6 +43,26 @@ export function rmssdFromScore(score: number): number {
   return Math.round(Math.exp(score / 2) * 10) / 10;
 }
 
+export type HrvSource = 'pulsera' | 'manual';
+
+const sourceOf = (c: ReadinessCheck): HrvSource => c.hrvSource ?? 'manual';
+const measures = (c: ReadinessCheck) => c.hrv !== undefined || c.restingHr !== undefined;
+
+/**
+ * Solo las mediciones del mismo origen (dos aparatos dan cifras que no se comparan): el que se pida o, sin pedirlo, el de la última medición
+ * hasta `todayIso`. Los check-ins sin HRV ni pulso se quedan. Al cambiar de aparato el rango empieza de cero; lo anterior se conserva.
+ */
+export function sameSource(log: ReadinessCheck[], todayIso: string, prefer?: HrvSource): ReadinessCheck[] {
+  let source = prefer;
+  if (!source) {
+    let last: ReadinessCheck | undefined;
+    for (const c of log) if (c.date <= todayIso && measures(c) && (!last || c.date >= last.date)) last = c;
+    if (!last) return log;
+    source = sourceOf(last);
+  }
+  return log.filter((c) => !measures(c) || sourceOf(c) === source);
+}
+
 /**
  * El registro de HRV y pulso listo para calcular: los check-ins de siempre más las mediciones de días anteriores cargadas a mano
  * (`hrvHistory`). Si un día tiene check-in con HRV, manda el check-in; si lo tiene sin HRV, se le añade la medición cargada. Solo sirve para
@@ -54,9 +74,12 @@ export function hrvLogWith(log: ReadinessCheck[] | undefined, history: HrvHistor
   const out: ReadinessCheck[] = [...(log ?? [])];
   for (const h of history) {
     const existing = byDate.get(h.date);
+    const from = h.source === 'pulsera' ? ({ hrvSource: 'pulsera' } as const) : {};
     if (!existing) {
-      out.push({ date: h.date, sleep: 'regular', soreness: 'leve', stress: 'medio', motivation: 'normal', hrv: h.hrv, ...(h.restingHr !== undefined ? { restingHr: h.restingHr } : {}) });
-    } else if (existing.hrv === undefined || existing.restingHr === undefined) {
+      out.push({ date: h.date, sleep: 'regular', soreness: 'leve', stress: 'medio', motivation: 'normal', hrv: h.hrv, ...(h.restingHr !== undefined ? { restingHr: h.restingHr } : {}), ...from });
+    } else if (!measures(existing)) {
+      out[out.indexOf(existing)] = { ...existing, hrv: h.hrv, ...(h.restingHr !== undefined ? { restingHr: h.restingHr } : {}), ...from };
+    } else if (sourceOf(existing) === (h.source ?? 'manual') && (existing.hrv === undefined || existing.restingHr === undefined)) {
       const i = out.indexOf(existing);
       out[i] = { ...existing, ...(existing.hrv === undefined ? { hrv: h.hrv } : {}), ...(existing.restingHr === undefined && h.restingHr !== undefined ? { restingHr: h.restingHr } : {}) };
     }
@@ -100,16 +123,16 @@ function vsRange(value: number, range: { low: number; high: number } | null): Hr
 }
 
 /** Tu pulso en reposo medio de las últimas dos semanas (sin contar hoy); null si hay menos de 3 mediciones. */
-export function restingHrBaseline(log: ReadinessCheck[] | undefined, todayIso: string): number | null {
+export function restingHrBaseline(log: ReadinessCheck[] | undefined, todayIso: string, prefer?: HrvSource): number | null {
   const fromIso = isoMinus(todayIso, HR_BASELINE_DAYS);
-  const values = (log ?? []).filter((c) => c.restingHr !== undefined && c.date >= fromIso && c.date < todayIso).map((c) => c.restingHr as number);
+  const values = sameSource(log ?? [], todayIso, prefer).filter((c) => c.restingHr !== undefined && c.date >= fromIso && c.date < todayIso).map((c) => c.restingHr as number);
   if (values.length < HR_BASELINE_MIN) return null;
   return Math.round(mean(values));
 }
 
 /** Dónde está tu HRV y tu pulso de hoy frente a tu rango y tu media, con lo que haya en el registro hasta `todayIso`. */
-export function computeHrvStatus(log: ReadinessCheck[] | undefined, todayIso: string): HrvStatus {
-  const entries = (log ?? []).filter((c) => c.date <= todayIso);
+export function computeHrvStatus(log: ReadinessCheck[] | undefined, todayIso: string, prefer?: HrvSource): HrvStatus {
+  const entries = sameSource(log ?? [], todayIso, prefer).filter((c) => c.date <= todayIso);
   const withHrv = entries.filter((c) => c.hrv !== undefined && c.hrv > 0);
   const todayCheck = entries.find((c) => c.date === todayIso);
 
@@ -135,7 +158,7 @@ export function computeHrvStatus(log: ReadinessCheck[] | undefined, todayIso: st
   const month = monthValues.length >= HRV_MONTH_MIN ? { avg: Math.round(Math.exp(mean(monthValues))), n: monthValues.length } : null;
 
   const hrToday = todayCheck?.restingHr ?? null;
-  const hrBase = restingHrBaseline(log, todayIso);
+  const hrBase = restingHrBaseline(entries, todayIso, prefer);
   const hr = { today: hrToday, baseline: hrBase, delta: hrToday !== null && hrBase !== null ? hrToday - hrBase : null };
 
   const state: HrvStatus['state'] = range ? 'listo' : withHrv.length > 0 ? 'reuniendo' : 'sin-datos';

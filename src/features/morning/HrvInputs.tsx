@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import { HeartPulse, History, Minus, Plus } from 'lucide-react';
 import type { HrvHistoryEntry, ReadinessCheck } from '../../data/athlete/types';
-import { computeHrvStatus, HR_MAX, HR_MIN, HRV_MAX_RMSSD, HRV_MIN_RMSSD, HRV_PROVISIONAL_MIN, hrvScore } from '../../engine/hrv';
+import { computeHrvStatus, HR_MAX, HR_MIN, HRV_MAX_RMSSD, HRV_MIN_RMSSD, HRV_PROVISIONAL_MIN, hrvScore, sameSource } from '../../engine/hrv';
 import { HrvBackfill } from './HrvBackfill';
 import { HrvMini, type HrvMiniPoint } from './HrvMini';
+import { StrapTag } from './Strap';
 import { displayHrv, loadHrvUnit, parseHrv, saveHrvUnit, stepHrv, unitLabel, type HrvUnit } from './hrvUnit';
 
 const GOOD = 'rgb(var(--c-state-good))';
@@ -83,6 +84,8 @@ export function HrvInputs({
   todayIso,
   onChange,
   onHistoryChange,
+  strap = false,
+  fromStrap = false,
 }: {
   hrv: number | undefined;
   hr: number | undefined;
@@ -92,9 +95,15 @@ export function HrvInputs({
   onChange: (patch: { hrv?: number; restingHr?: number }) => void;
   /** Se cargaron días anteriores: la tarjeta recalcula con el historial nuevo. */
   onHistoryChange: (history: HrvHistoryEntry[]) => void;
+  /** Hay pulsera conectada: las cifras son suyas (en ms) y no se cargan días de otro método. */
+  strap?: boolean;
+  /** Lo que se ve ahora es lo que trajo la pulsera. */
+  fromStrap?: boolean;
 }) {
-  const [unit, setUnitState] = useState<HrvUnit>(() => loadHrvUnit(typeof window !== 'undefined' ? window.localStorage : null));
-  const [hrvText, setHrvText] = useState(hrv !== undefined ? displayHrv(hrv, unit) : '');
+  const [savedUnit, setUnitState] = useState<HrvUnit>(() => loadHrvUnit(typeof window !== 'undefined' ? window.localStorage : null));
+  const unit: HrvUnit = strap ? 'ms' : savedUnit;
+  const source = strap ? ('pulsera' as const) : undefined;
+  const [hrvText, setHrvText] = useState(hrv !== undefined ? displayHrv(hrv, strap ? 'ms' : savedUnit) : '');
   const [hrText, setHrText] = useState(hr !== undefined ? String(hr) : '');
   const [backfill, setBackfill] = useState(false);
 
@@ -111,12 +120,12 @@ export function HrvInputs({
 
   // El estado se calcula con lo que llevas escrito, como si ya estuviera guardado.
   const status = useMemo(() => {
-    const draft: ReadinessCheck = { date: todayIso, sleep: 'regular', soreness: 'leve', stress: 'medio', motivation: 'normal', ...(hrvOk ? { hrv: hrvMs! } : {}), ...(hrOk ? { restingHr: hrNum! } : {}) };
-    return computeHrvStatus([...log.filter((c) => c.date !== todayIso), draft], todayIso);
-  }, [log, todayIso, hrvOk, hrvMs, hrOk, hrNum]);
+    const draft: ReadinessCheck = { date: todayIso, sleep: 'regular', soreness: 'leve', stress: 'medio', motivation: 'normal', ...(hrvOk ? { hrv: hrvMs! } : {}), ...(hrOk ? { restingHr: hrNum! } : {}), ...(source ? { hrvSource: source } : {}) };
+    return computeHrvStatus([...log.filter((c) => c.date !== todayIso), draft], todayIso, source);
+  }, [log, todayIso, hrvOk, hrvMs, hrOk, hrNum, source]);
 
   const points: HrvMiniPoint[] = useMemo(() => {
-    const byDate = new Map(log.filter((c) => c.hrv !== undefined).map((c) => [c.date, c.hrv as number]));
+    const byDate = new Map(sameSource(log, todayIso, source).filter((c) => c.hrv !== undefined).map((c) => [c.date, c.hrv as number]));
     if (hrvOk) byDate.set(todayIso, hrvMs!);
     else byDate.delete(todayIso);
     return Array.from({ length: 7 }, (_, i) => {
@@ -125,7 +134,7 @@ export function HrvInputs({
       const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
       return { iso, v: byDate.get(iso) ?? null };
     });
-  }, [log, todayIso, hrvOk, hrvMs]);
+  }, [log, todayIso, hrvOk, hrvMs, source]);
 
   const fmt = (ms: number) => displayHrv(ms, unit);
   const startMs = () => status.week?.avg ?? (status.range ? Math.round((status.range.low + status.range.high) / 2) : 50);
@@ -154,7 +163,7 @@ export function HrvInputs({
   } else if (status.range) {
     line = { text: `Tu rango normal${status.provisional ? ' (provisional)' : ''}: ${fmt(status.range.low)}–${fmt(status.range.high)} ${unitLabel(unit)}` };
   } else {
-    line = { text: status.n >= HRV_PROVISIONAL_MIN ? 'Mañana tendrás un rango provisional' : `Reuniendo datos: ${status.n} de ${HRV_PROVISIONAL_MIN} para un primer rango` };
+    line = { text: status.n >= HRV_PROVISIONAL_MIN ? 'Mañana tendrás un rango provisional' : strap ? `Rango nuevo con la pulsera: ${status.n} de ${HRV_PROVISIONAL_MIN} noches` : `Reuniendo datos: ${status.n} de ${HRV_PROVISIONAL_MIN} para un primer rango` };
   }
 
   const seg = (on: boolean) => (on ? 'bg-white/15 text-white' : 'text-neutral-400');
@@ -163,8 +172,10 @@ export function HrvInputs({
       <div className="mb-2 flex items-center justify-between gap-2">
         <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.1em]" style={{ color: TEAL }}>
           <HeartPulse size={13} aria-hidden="true" />
-          Tu medición de HRV4Training
+          {strap ? 'HRV y pulso' : 'Tu medición de HRV4Training'}
         </p>
+        {fromStrap && <StrapTag />}
+        {!strap && (
         <div className="flex overflow-hidden rounded-lg bg-white/[0.06] text-[11px] font-semibold" role="radiogroup" aria-label="Unidad del HRV">
           <button role="radio" aria-checked={unit === 'ms'} onClick={() => setUnit('ms')} className={`px-2.5 py-1 ${seg(unit === 'ms')}`}>
             rMSSD
@@ -173,6 +184,7 @@ export function HrvInputs({
             Nota
           </button>
         </div>
+        )}
       </div>
 
       <div className="flex gap-2">
@@ -209,10 +221,12 @@ export function HrvInputs({
         )}
       </p>
 
-      <button onClick={() => setBackfill(true)} className="mt-2 flex items-center gap-1.5 text-[12px] font-semibold text-neutral-300 underline decoration-dotted underline-offset-2" data-testid="hrv-backfill-open">
-        <History size={13} aria-hidden="true" />
-        {status.range && !status.provisional ? 'Editar días anteriores' : 'Cargar días anteriores y tener tu rango ya'}
-      </button>
+      {!strap && (
+        <button onClick={() => setBackfill(true)} className="mt-2 flex items-center gap-1.5 text-[12px] font-semibold text-neutral-300 underline decoration-dotted underline-offset-2" data-testid="hrv-backfill-open">
+          <History size={13} aria-hidden="true" />
+          {status.range && !status.provisional ? 'Editar días anteriores' : 'Cargar días anteriores y tener tu rango ya'}
+        </button>
+      )}
 
       <HrvBackfill open={backfill} onClose={() => setBackfill(false)} unit={unit} todayIso={todayIso} onSaved={onHistoryChange} />
     </div>

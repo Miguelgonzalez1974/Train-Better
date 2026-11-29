@@ -312,6 +312,8 @@ export interface ReadinessCheck {
   restingHr?: number;
   /** HRV de la mañana como rMSSD en milisegundos (p. ej. el de HRV4Training con la cámara del móvil). Se compara con tu rango normal (ver `engine/hrv.ts`). */
   hrv?: number;
+  /** De dónde salen `hrv` y `restingHr`: la pulsera, o (ausente) lo que mides y apuntas tú. Dos aparatos no se comparan (ver `sameSource`). */
+  hrvSource?: 'pulsera';
   /** Cómo estaba tu HRV frente a tu rango cuando contestaste (media de 7 días si la había, si no la de hoy). `bajo` cuenta como una señal en contra para la carga de hoy. Ausente = aún sin rango. */
   hrvVs?: 'bajo' | 'normal' | 'alto';
   /**
@@ -327,6 +329,8 @@ export interface HrvHistoryEntry {
   date: string;
   hrv: number;
   restingHr?: number;
+  /** Medición de la pulsera (ausente = cargada a mano). */
+  source?: 'pulsera';
 }
 
 /** Zonas de la silueta donde se marcan agujetas (izquierda y derecha por separado). */

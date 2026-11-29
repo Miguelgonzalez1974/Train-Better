@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import type { ReadinessCheck } from '../../data/athlete/types';
-import { computeHrvStatus, HRV_PROVISIONAL_MIN } from '../../engine/hrv';
+import { computeHrvStatus, HRV_PROVISIONAL_MIN, sameSource } from '../../engine/hrv';
 import { Term } from '../shell/Term';
 import { ChartHeader, ChartLegend, LegendItem, fmtDay, xTickIndexes } from './ChartKit';
 
@@ -21,7 +21,7 @@ const PAD = { l: 30, r: 38, t: 12, b: 24 };
 export function HrvChart({ log, dayIso }: { log: ReadinessCheck[]; dayIso: string }) {
   const status = useMemo(() => computeHrvStatus(log, dayIso), [log, dayIso]);
   const points = useMemo(() => {
-    const byDate = new Map(log.filter((c) => c.hrv !== undefined).map((c) => [c.date, c.hrv as number]));
+    const byDate = new Map(sameSource(log, dayIso).filter((c) => c.hrv !== undefined).map((c) => [c.date, c.hrv as number]));
     return Array.from({ length: DAYS }, (_, i) => {
       const d = new Date(`${dayIso}T12:00:00`);
       d.setDate(d.getDate() - (DAYS - 1 - i));
