@@ -8,7 +8,7 @@ import { assessSimulacro, resolveCompetitionDay } from '../../engine/taperPlan';
 import { applyPainFollowUps, getActivePainFlags, prunePainFlags, type PainFollowUp } from '../../engine/painFlags';
 import { getReadinessCheckForDate, getReadinessFactor } from '../../engine/readiness';
 import { readinessAt } from '../../engine/readinessAt';
-import { resolveDayLight } from '../../engine/dayLight';
+import { levelTestDue, resolveDayLight, withTodayChoice } from '../../engine/dayLight';
 import { ensureStrainTarget } from '../../engine/strainTarget';
 import { refreshTodaySession, resolveTodaySession } from '../dashboard/todaySession';
 
@@ -22,6 +22,10 @@ export interface MorningResult {
   day: 'training' | 'rest' | 'trained';
   changes: MorningLine[];
   notes: MorningLine[];
+  /** Se puede elegir cómo entrenar hoy frente al semáforo (null en descanso, ya empezada o cambiada a mano). */
+  choose: { testDue: boolean; lowCheckIn: boolean } | null;
+  /** Con lo que se montó esta pantalla: sirve para rehacerla al cambiar de opción. */
+  source: { check: ReadinessCheck; flags: { flag: PainFlag; answer: PainFollowUp | null }[]; learned: LearnedShift };
 }
 
 /**
@@ -116,7 +120,10 @@ function buildResult(
       : null;
   const dayLight = session?.dayLight ?? null;
   // En un día verde solo hay permiso para apretar fuera de descarga y lejos de una competición (como en el motor).
-  const lightInfo = dayLight ? { color: dayLight.color, push: !session?.competition && session?.mesocycleWeek !== 4 } : null;
+  const lightInfo = dayLight ? { color: dayLight.color, choice: dayLight.choice, push: !dayLight.choice && !session?.competition && session?.mesocycleWeek !== 4 } : null;
+  const started = (profile.workLog ?? []).some((s) => s.date === todayIso);
+  const byHand = session !== null && (session.source === 'custom' || Boolean(session.swapLabel) || Boolean(session.editedByAthlete));
+  const choose = day === 'training' && session && dayLight && !started && !byHand ? { testDue: levelTestDue(session), lowCheckIn: getReadinessFactor(check).isLow } : null;
   const { changes, notes } = describeMorning({
     check,
     day,
@@ -124,11 +131,19 @@ function buildResult(
     factor: getReadinessFactor(check).factor,
     flags,
     hrv: score.hrv,
-    ...(score.energy?.sleepKnown ? { sleep: { hours: score.energy.sleepHours, gain: score.energy.sleepGain } } : {}),
+    ...(score.energy?.sleepKnown ? { sleep: { hours: score.energy.sleepHours, gain: score.energy.sleepGain, penalty: score.energy.shortNight } } : {}),
     light: lightInfo,
     simulacro,
     learned,
     soreStrengthCut: Boolean(session?.soreStrengthCut),
   });
-  return { light: dayLight, readiness: score.total, target: day === 'training' && stored ? { low: stored.low, high: stored.high } : null, day, changes, notes };
+  return { light: dayLight, readiness: score.total, target: day === 'training' && stored ? { low: stored.low, high: stored.high } : null, day, changes, notes, choose, source: { check, flags, learned } };
+}
+
+/** Guarda cómo quieres entrenar hoy, rehace la sesión y devuelve la pantalla final al día. */
+export function applyDayChoice(choice: -1 | 0 | 1, result: MorningResult, history: SessionHistoryEntry[], todayIso: string): MorningResult {
+  const next = withTodayChoice(athleteRepository.getProfile(), todayIso, choice);
+  athleteRepository.saveProfile(next);
+  refreshTodaySession(next, history, todayIso);
+  return buildResult(athleteRepository.getProfile(), history, todayIso, result.source.check, result.source.flags, result.source.learned);
 }

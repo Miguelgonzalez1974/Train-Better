@@ -1,5 +1,6 @@
-import type { AthleteProfile, DayLightColor, DayLightInfo, ReadinessCheck, SessionHistoryEntry } from '../data/athlete/types';
+import type { AthleteProfile, DailySession, DayLightColor, DayLightInfo, ReadinessCheck, SessionHistoryEntry } from '../data/athlete/types';
 import type { CompetitionDay } from './competition';
+import { isShortNight } from './energy';
 import { computeAcwr } from './loadMetrics';
 import { loadHistoryFor, readinessAt } from './readinessAt';
 
@@ -9,6 +10,7 @@ import { loadHistoryFor, readinessAt } from './readinessAt';
  *   - Verde: sesión completa y permiso para apretar algo más en el WOD.
  *   - Ámbar: mantienes el estímulo con menos coste: una serie menos de fuerza, WOD más corto y una sola superserie de accesorio.
  *   - Rojo: no es día de entrenar duro: sesión de recuperación activa (movilidad, técnica ligera y aeróbico suave).
+ * Con menos de 6 h dormidas el día no sale verde. Tú puedes elegir otra cosa (`AthleteProfile.dayChoice`): ir más suave o, un paso, apretar más.
  * Solo hay semáforo si hiciste el check-in de hoy y hay nota de preparación; si no, el día sale como siempre.
  */
 
@@ -39,6 +41,8 @@ export interface DayLightInput {
   soreStrong: boolean;
   /** Has dicho que amaneces mal: el día no sale verde aunque la cifra lo permita. */
   feltBad?: boolean;
+  /** Has dormido menos de 6 h: tampoco sale verde. */
+  shortNight?: boolean;
   /** Hay una competición cerca (pico, taper o activación): umbrales más exigentes. */
   nearCompetition: boolean;
 }
@@ -52,7 +56,7 @@ export const LIGHT_LABEL: Record<DayLightColor, { name: string; short: string }>
 
 /** El color del día y sus motivos, a partir de los datos de hoy (puro: sin perfil ni historial). */
 export function computeDayLight(input: DayLightInput): DayLightInfo | null {
-  const { readiness, hrvLow, loadHigh, soreStrong, feltBad, nearCompetition } = input;
+  const { readiness, hrvLow, loadHigh, soreStrong, feltBad, shortNight, nearCompetition } = input;
   if (readiness === null) return null;
   const greenFrom = nearCompetition ? LIGHT_GREEN_FROM_PEAK : LIGHT_GREEN_FROM;
   const redUntil = nearCompetition ? LIGHT_RED_UNTIL_PEAK : LIGHT_RED_UNTIL;
@@ -78,6 +82,10 @@ export function computeDayLight(input: DayLightInput): DayLightInfo | null {
     level = 1;
     reasons.push('amaneces mal');
   }
+  if (shortNight && level === 2) {
+    level = 1;
+    reasons.push('noche corta');
+  }
   if (nearCompetition && level === 2) reasons.push('cerca de la competición: sin empujar de más');
   return { color: COLORS[level], reasons };
 }
@@ -96,19 +104,82 @@ export function resolveDayLight(
   if (!check) return null;
   const score = readinessAt(profile, history, date);
   const acwr = computeAcwr(loadHistoryFor(profile, history), date);
-  return computeDayLight({
+  const light = computeDayLight({
     readiness: score.total,
     hrvLow: check.hrvVs === 'bajo',
     loadHigh: !acwr.coldStart && acwr.zone === 'alta',
     soreStrong: check.soreness === 'alto' || Object.values(check.soreZones ?? {}).some((level) => level === 2),
     feltBad: check.overall === 'mal',
+    shortNight: isShortNight(check),
     nearCompetition: comp !== null && (comp.phase === 'pico-1' || comp.phase === 'pico' || comp.phase === 'taper' || comp.phase === 'activacion'),
   });
+  return light && withDayChoice(light, profile.dayChoice?.[check.date]);
+}
+
+/**
+ * El semáforo con lo que has elegido: un color por encima o por debajo. No se sube desde verde ni se baja desde rojo, y desde rojo solo se llega
+ * a ámbar. Si la elección no cabe (el color cambió), manda el semáforo.
+ */
+export function withDayChoice(light: DayLightInfo, choice: -1 | 0 | 1 | undefined): DayLightInfo {
+  if (!choice) return light;
+  const color: DayLightColor | undefined = COLORS[COLORS.indexOf(light.color) + choice];
+  return color ? { color, reasons: light.reasons, choice, proposed: light.color } : light;
+}
+
+/** El color que dice CÓMO LLEGAS (el del semáforo), hayas elegido lo que hayas elegido. */
+export const feltLight = (light: DayLightInfo): DayLightColor => light.proposed ?? light.color;
+
+/** Lo que se lee junto al nombre del día: lo que significa o lo que has elegido. */
+export function lightShort(light: DayLightInfo): string {
+  if (light.choice === -1) return 'vas más suave';
+  if (light.choice === 1) return light.color === 'verde' ? 'entrenas completo' : 'subido a ámbar';
+  return LIGHT_LABEL[light.color].short;
+}
+
+/** Guarda cómo quieres entrenar ese día. Ir más suave quita además la dureza que hubieras subido. */
+export function withTodayChoice(profile: AthleteProfile, dateIso: string, choice: -1 | 0 | 1): AthleteProfile {
+  const next = { ...profile, dayChoice: { ...(profile.dayChoice ?? {}), [dateIso]: choice } };
+  return choice === -1 && next.hardness?.[dateIso] ? { ...next, hardness: { ...next.hardness, [dateIso]: 0 as const } } : next;
+}
+
+/** ¿Depende de tu elección que hoy se haga el test de «Tu nivel»? No si ya lo aplaza otra cosa (una descarga, la competición…). */
+export const levelTestDue = (session: Pick<DailySession, 'levelTest' | 'levelTestPostponed' | 'deloadReason'>): boolean =>
+  !session.deloadReason && (Boolean(session.levelTest) || session.levelTestPostponed?.reason === 'preparacion');
+
+export interface LightOption {
+  choice: -1 | 0 | 1;
+  label: string;
+  text: string;
+  /** Si hoy toca un test de «Tu nivel»: con esta opción se mantiene (si no, se aplaza). */
+  keepsTest: boolean;
+}
+
+const AMBER_TEXT = '1 serie menos de fuerza y oly, WOD un 25 % más corto y 1 sola superserie de accesorio.';
+const RECOVERY_TEXT = 'Recuperación activa: movilidad, técnica ligera y aeróbico suave.';
+
+/** Las formas de entrenar que se ofrecen según tu semáforo (`lowCheckIn`: el check-in de hoy ya marca poca energía). */
+export function lightOptions(proposed: DayLightColor, lowCheckIn: boolean): LightOption[] {
+  const own = { verde: 'La sesión completa, tal como está prevista.', ambar: AMBER_TEXT, rojo: RECOVERY_TEXT }[proposed];
+  const first: LightOption = { choice: 0, label: 'Como propone', text: own, keepsTest: proposed === 'verde' && !lowCheckIn };
+  if (proposed === 'verde') return [first, { choice: -1, label: 'Más suave', text: AMBER_TEXT, keepsTest: false }];
+  if (proposed === 'rojo') return [first, { choice: 1, label: 'Subir a ámbar', text: AMBER_TEXT, keepsTest: false }];
+  return [
+    first,
+    { choice: 1, label: 'Completo', text: 'La sesión prevista, sin recortes.', keepsTest: true },
+    { choice: -1, label: 'Más suave', text: RECOVERY_TEXT, keepsTest: false },
+  ];
 }
 
 /** Lo que el semáforo hace a la sesión de hoy, en una frase para "por qué mi sesión es así". */
 export function lightReason(light: DayLightInfo, applied: { push: boolean; hasAccessory: boolean }): string {
   const why = light.reasons.join(', ');
+  if (light.choice) {
+    const start = `${LIGHT_LABEL[feltLight(light)].name} (${why})`;
+    if (light.color === 'verde') return `${start}: has elegido entrenar completo, sin los recortes. Las cargas siguen ajustadas por tu check-in; para si algo no va.`;
+    if (light.choice === 1) return `${start}: has elegido subir a ámbar — una serie menos de fuerza y un WOD más corto en vez de recuperación.`;
+    if (light.color === 'rojo') return `${start}: has elegido ir más suave — recuperación activa: movilidad, técnica ligera y aeróbico suave.`;
+    return `${start}: has elegido ir más suave — una serie menos de fuerza, un WOD más corto${applied.hasAccessory ? ' y una sola superserie de accesorio' : ''}.`;
+  }
   if (light.color === 'rojo') return `Día rojo (${why}): hoy no toca entrenar duro, la sesión es recuperación activa — movilidad, técnica ligera y aeróbico suave. Mañana te lo agradecerá.`;
   if (light.color === 'ambar') {
     return `Día ámbar (${why}): mantienes el estímulo con menos coste — una serie menos de fuerza, un WOD más corto${applied.hasAccessory ? ' y una sola superserie de accesorio' : ''}.`;

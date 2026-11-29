@@ -120,6 +120,11 @@ export function dayAdvice(input: DayAdviceInput): DayAdvice {
 
   const near = comp?.phase === 'taper' ? `A ${comp.daysToEvent} días de competir` : null;
 
+  if (light?.choice) {
+    const how = light.color === 'rojo' ? 'una sesión de recuperación activa' : light.color === 'ambar' ? 'la sesión recortada' : 'la sesión completa';
+    if (light.choice === -1) return { lead: 'Hoy vas más suave.', reason: `Lo has elegido tú: ${how}.`, tone: 'info', icon: 'down' };
+    return { lead: 'Atento a cómo respondes.', reason: `${withStop(light.reasons.join(', '))} Has elegido ${how}, por encima de lo recomendado.`, tone: 'mid', icon: 'alert' };
+  }
   if (light?.color === 'rojo') {
     return { lead: 'Hoy toca recuperar, no entrenar.', reason: `${withStop(light.reasons.join(', '))} El coach ha dejado una sesión de recuperación activa.`, tone: 'bad', icon: 'alert' };
   }

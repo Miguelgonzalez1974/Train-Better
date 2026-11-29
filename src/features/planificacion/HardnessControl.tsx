@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ShieldAlert, ThumbsUp, TriangleAlert } from 'lucide-react';
 import type { AthleteProfile, DailySession, HardnessLogEntry, SessionHistoryEntry, StrainTarget } from '../../data/athlete/types';
+import { feltLight } from '../../engine/dayLight';
 import { generateSessionForDate } from '../../engine/generateSession';
 import { hardnessAdvice, hardnessChanges, hardnessMode, hardnessSituation, type HardnessAdvice, type HardnessContext, type HardnessLevel } from '../../engine/hardness';
 import { learnHardness, personalHardnessNote } from '../../engine/hardnessLearning';
@@ -21,8 +22,10 @@ const TONE: Record<HardnessAdvice['tone'], { box: string; Icon: typeof ThumbsUp;
 const GAUGE_MAX = 80;
 
 export function hardnessContextOf(session: DailySession): HardnessContext {
+  // Cuenta cómo llegas (el semáforo), hayas elegido lo que hayas elegido.
+  const felt = session.dayLight ? feltLight(session.dayLight) : null;
   return {
-    light: session.dayLight?.color === 'ambar' ? 'ambar' : session.dayLight?.color === 'verde' ? 'verde' : null,
+    light: felt === 'ambar' || felt === 'verde' ? felt : null,
     phase: session.competition?.phase ?? null,
     daysToEvent: session.competition?.daysToEvent ?? null,
     deload: session.mesocycleWeek === 4,

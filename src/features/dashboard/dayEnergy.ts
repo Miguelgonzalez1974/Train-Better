@@ -1,6 +1,6 @@
 import type { AthleteProfile, DailySession, DayWorkout, NightFeel, SessionHistoryEntry, WorkoutKind, WorkSetEntry } from '../../data/athlete/types';
 import { MOBILITY_ZONE_LABEL } from '../../data/mobility';
-import { clampEnergy, costOfSrpe, daySpend, nightAdjust, shiftIso, sleepGain, CARRY_SHARE } from '../../engine/energy';
+import { clampEnergy, costOfSrpe, daySpend, nightAdjust, shiftIso, shortNightPenalty, sleepGain, CARRY_SHARE } from '../../engine/energy';
 import { dayBonuses, NO_BONUS } from '../../engine/energyBonus';
 import { isRestMarked } from '../../engine/restDays';
 import { loadHistoryFor } from '../../engine/readinessAt';
@@ -201,5 +201,6 @@ export function tomorrowEstimate(profile: AthleteProfile, history: SessionHistor
   const bonuses = dayBonuses(profile, history);
   const spend = (iso: string) => daySpend(load.find((h) => h.date === iso), bonuses.get(iso));
   const carry = Math.round(CARRY_SHARE[0] * spend(dateIso) + CARRY_SHARE[1] * spend(shiftIso(dateIso, -1)));
-  return clampEnergy(energy + sleepGain(energy, hours) - carry);
+  const short = shortNightPenalty({ sleepHours: hours }, profile.readinessLog?.find((c) => c.date === dateIso));
+  return clampEnergy(energy + sleepGain(energy, hours) - short - carry);
 }

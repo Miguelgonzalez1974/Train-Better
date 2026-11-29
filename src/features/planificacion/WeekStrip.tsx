@@ -6,6 +6,7 @@ import { addDaysIso, getDayPlan, getWeekdayIndex, toLocalIsoDate } from '../../e
 import { generateSessionForDate, hasActiveTrainingStructure, isCachedSessionOrphaned, isCachedSessionStale } from '../../engine/generateSession';
 import { athleteRepository } from '../../data/athlete/athleteRepository';
 import type { AthleteProfile, DailySession, DayLightInfo, Goal, SessionHistoryEntry, LevelTestKey } from '../../data/athlete/types';
+import { feltLight } from '../../engine/dayLight';
 import { Modal } from '../shell/Modal';
 import { CompanionDayBlock } from './CompanionDayBlock';
 import { DaySessionBlocks } from './DaySessionBlocks';
@@ -215,7 +216,7 @@ export function WeekStrip({ profile, history, goals, today = new Date(), onLogge
         const session = isTrainingDay ? sessionFor(date) : null;
         if (!session || session.isRestDay) return { kind: 'rest', strain: 0 };
         const planned = estimatePlannedStrain(session, history);
-        return { kind: 'planned', strain: planned?.strain ?? 0, emphasis: session.dayEmphasis, light: dateIso === todayIso ? session.dayLight?.color : undefined, band: bandInfo, test: session.levelTest?.key };
+        return { kind: 'planned', strain: planned?.strain ?? 0, emphasis: session.dayEmphasis, light: dateIso === todayIso && session.dayLight ? feltLight(session.dayLight) : undefined, band: bandInfo, test: session.levelTest?.key };
       }),
     [weekOffset, profile, history, goals],
   );

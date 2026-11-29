@@ -462,6 +462,8 @@ export interface AthleteProfile {
   customComplexes?: OlyComplex[];
   /** Dureza que el atleta pidió para cada día (1 = «+1», 2 = «+2»; 0 o ausente = como lo programó el coach; el 0 se guarda para que «volver a normal» se sincronice). Ver `engine/hardness.ts`. */
   hardness?: Record<string, 0 | 1 | 2>;
+  /** Cómo elegiste entrenar cada día frente al semáforo (1 = completo o subir a ámbar, -1 = más suave; 0 = como propone, guardado para que se sincronice). Ver `engine/dayLight.ts`. */
+  dayChoice?: Record<string, -1 | 0 | 1>;
   /** Lo que se sabía al subir la dureza de un día (situación, previsión, objetivo, preparación): con ello el coach aprende cómo lo aguantas. Ver `engine/hardnessLearning.ts`. */
   hardnessLog?: HardnessLogEntry[];
   /** Favoritos (salen más) y ocultos (no salen) de la librería de complejos, por id. */
@@ -874,9 +876,14 @@ export interface HardnessLogEntry {
 export type DayLightColor = 'verde' | 'ambar' | 'rojo';
 
 export interface DayLightInfo {
+  /** Con qué color se monta la sesión: el del semáforo o, si has elegido otra cosa, el de tu elección. */
   color: DayLightColor;
   /** Por qué sale ese color, en frases cortas ("Preparación 58 %", "HRV por debajo de tu rango"…). */
   reasons: string[];
+  /** Has elegido algo distinto de lo propuesto (ver `AthleteProfile.dayChoice`): 1 = apretar más, -1 = ir más suave. */
+  choice?: -1 | 1;
+  /** Con elección: el color del semáforo, el que dice cómo llegas. */
+  proposed?: DayLightColor;
 }
 
 export interface DailySession {

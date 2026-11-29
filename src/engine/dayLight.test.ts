@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { computeDayLight, LIGHT_GREEN_FROM, LIGHT_GREEN_FROM_PEAK, LIGHT_RED_UNTIL, LIGHT_RED_UNTIL_PEAK } from './dayLight';
+import { computeDayLight, feltLight, levelTestDue, LIGHT_GREEN_FROM, LIGHT_GREEN_FROM_PEAK, LIGHT_RED_UNTIL, LIGHT_RED_UNTIL_PEAK, lightOptions, withDayChoice, withTodayChoice } from './dayLight';
 import { generateSessionForDate } from './generateSession';
 import { consecutiveDates, makeMacro, makeProfile } from './__fixtures';
 import type { DailySession, ReadinessCheck } from '../data/athlete/types';
@@ -118,5 +118,70 @@ describe('semáforo del día: lo que hace a la sesión', () => {
       const log: ReadinessCheck[] = [{ date: iso(new Date(d.getTime() - 86400000)), ...MIX.rojo }];
       expect(generateSessionForDate({ ...profile, readinessLog: log }, [], d, profile.goals).dayLight).toBeUndefined();
     }
+  });
+});
+
+describe('elegir cómo entrenar frente al semáforo', () => {
+  const light = (color: 'verde' | 'ambar' | 'rojo') => ({ color, reasons: ['x'] });
+
+  it('con menos de 6 h el día no sale verde', () => {
+    expect(computeDayLight({ ...base, readiness: 80, shortNight: true })).toMatchObject({ color: 'ambar', reasons: ['Preparación 80 %', 'noche corta'] });
+    expect(computeDayLight({ ...base, readiness: 55, shortNight: true })!.color).toBe('ambar');
+  });
+
+  it('la elección mueve un paso, guarda cómo llegas y nunca pasa de rojo a completo', () => {
+    expect(withDayChoice(light('ambar'), 1)).toMatchObject({ color: 'verde', proposed: 'ambar', choice: 1 });
+    expect(withDayChoice(light('ambar'), -1)).toMatchObject({ color: 'rojo', proposed: 'ambar', choice: -1 });
+    expect(withDayChoice(light('verde'), -1)).toMatchObject({ color: 'ambar', proposed: 'verde' });
+    expect(withDayChoice(light('rojo'), 1)).toMatchObject({ color: 'ambar', proposed: 'rojo' });
+    expect(withDayChoice(light('verde'), 1)).toEqual(light('verde'));
+    expect(withDayChoice(light('rojo'), -1)).toEqual(light('rojo'));
+    expect(withDayChoice(light('ambar'), 0)).toEqual(light('ambar'));
+    expect(feltLight(withDayChoice(light('ambar'), 1))).toBe('ambar');
+  });
+
+  it('ofrece las opciones según el color y dice si el test se mantiene', () => {
+    expect(lightOptions('verde', false).map((o) => o.choice)).toEqual([0, -1]);
+    expect(lightOptions('ambar', false).map((o) => o.label)).toEqual(['Como propone', 'Completo', 'Más suave']);
+    expect(lightOptions('rojo', false).map((o) => o.label)).toEqual(['Como propone', 'Subir a ámbar']);
+    expect(lightOptions('ambar', false).map((o) => o.keepsTest)).toEqual([false, true, false]);
+    expect(lightOptions('verde', false)[0].keepsTest).toBe(true);
+    expect(lightOptions('verde', true)[0].keepsTest).toBe(false);
+    expect(levelTestDue({ levelTestPostponed: { key: 'fran', reason: 'preparacion' } })).toBe(true);
+    expect(levelTestDue({ levelTestPostponed: { key: 'fran', reason: 'preparacion' }, deloadReason: 'preparacion' })).toBe(false);
+    expect(levelTestDue({ levelTestPostponed: { key: 'fran', reason: 'competicion' } })).toBe(false);
+  });
+
+  it('ir más suave quita la dureza que hubieras subido', () => {
+    const profile = makeProfile({ hardness: { '2026-02-02': 2 } });
+    expect(withTodayChoice(profile, '2026-02-02', -1)).toMatchObject({ dayChoice: { '2026-02-02': -1 }, hardness: { '2026-02-02': 0 } });
+    expect(withTodayChoice(profile, '2026-02-02', 1).hardness).toEqual({ '2026-02-02': 2 });
+  });
+
+  it('en la sesión: «Completo» quita los recortes de un día ámbar y «Más suave» la deja en recuperación', () => {
+    const profile = makeProfile({ trainingDaysPerWeek: 5, macrocycles: [makeMacro({ id: 'choice' })], bodyweightLog: [{ date: '2026-01-01', kg: 82 }] });
+    const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    let seen = 0;
+    for (const d of consecutiveDates('2026-02-02', 14)) {
+      const log: ReadinessCheck[] = [3, 2, 1, 0].map((back) => {
+        const day = new Date(d);
+        day.setDate(day.getDate() - back);
+        return { date: iso(day), sleep: 'mal', soreness: 'alto', stress: 'medio', motivation: 'normal' };
+      });
+      const gen = (choice?: -1 | 1) => generateSessionForDate({ ...profile, readinessLog: log, ...(choice ? { dayChoice: { [iso(d)]: choice } } : {}) }, [], d, []);
+      const amber = gen();
+      if (amber.isRestDay || amber.dayLight?.color !== 'ambar') continue;
+      seen += 1;
+      const full = gen(1);
+      expect(full.dayLight).toMatchObject({ color: 'verde', proposed: 'ambar', choice: 1 });
+      expect(full.coachReasons?.join(' ')).toContain('has elegido entrenar completo');
+      const sets = (s: DailySession) => s.blocks.find((b) => b.block === 'strength' && !b.subgroup)?.sets ?? 0;
+      expect(sets(full)).toBeGreaterThanOrEqual(sets(amber));
+      const soft = gen(-1);
+      expect(soft.dayLight).toMatchObject({ color: 'rojo', proposed: 'ambar', choice: -1 });
+      expect(soft.blocks.some((b) => b.block === 'strength' || b.block === 'oly')).toBe(false);
+      expect(soft.coachReasons?.[0]).toContain('has elegido ir más suave');
+    }
+    expect(seen).toBeGreaterThan(3);
   });
 });

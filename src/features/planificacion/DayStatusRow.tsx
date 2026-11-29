@@ -1,10 +1,11 @@
 import { useState, type ReactNode } from 'react';
 import { Flame, Lightbulb, Wrench } from 'lucide-react';
 import type { DailySession, PainFlag, StrainTarget } from '../../data/athlete/types';
-import { LIGHT_LABEL } from '../../engine/dayLight';
+import { feltLight, LIGHT_LABEL, lightShort } from '../../engine/dayLight';
 import { PAIN_AREA_LABEL } from '../../engine/painFlags';
 import type { PlannedStrain, PlanFit } from '../../engine/plannedStrain';
 import { DayLightPill, lightColor } from '../shell/DayLightPill';
+import { LightChoice, type LightChoiceProps } from '../shell/LightChoice';
 import { PainChips } from './CoachNotices';
 
 const FIT_COLOR: Record<PlanFit, string> = {
@@ -57,6 +58,8 @@ export interface DayStatusProps {
   onSwapWod: () => void;
   onLighter: () => void;
   onShowReasons: (() => void) | null;
+  /** Para cambiar cómo entrenas hoy frente al semáforo; null cuando ya no se puede (empezada, hecha o cambiada a mano). */
+  choose?: Omit<LightChoiceProps, 'light'> | null;
 }
 
 const BTN = 'rounded-full border border-brand-border bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-neutral-300 transition-colors duration-200 hover:border-brand-gold hover:text-brand-gold';
@@ -67,7 +70,7 @@ const BTN = 'rounded-full border border-brand-border bg-white/[0.04] px-3 py-1.5
  * debajo: antes eran seis líneas de texto suelto entre el título y el calentamiento. Lo que importa (molestia activa, competición)
  * sale con color y sin tocar nada.
  */
-export function DayStatusRow({ session, planned, target, fit, painFlags, onRemovePain, hardness, canSwapWod, onSwapWod, onLighter, onShowReasons }: DayStatusProps) {
+export function DayStatusRow({ session, planned, target, fit, painFlags, onRemovePain, hardness, canSwapWod, onSwapWod, onLighter, onShowReasons, choose }: DayStatusProps) {
   const [open, setOpen] = useState<string | null>(null);
   const tiles: Tile[] = [];
 
@@ -117,17 +120,23 @@ export function DayStatusRow({ session, planned, target, fit, painFlags, onRemov
   }
 
   if (session.dayLight) {
-    const meta = LIGHT_LABEL[session.dayLight.color];
+    const felt = feltLight(session.dayLight);
+    const meta = LIGHT_LABEL[felt];
     tiles.push({
       id: 'semaforo',
       value: meta.name.replace('Día ', '').replace(/^./, (c) => c.toUpperCase()),
-      note: target?.readiness != null ? `${Math.round(target.readiness)} %` : meta.short,
+      note: session.dayLight.choice ? 'tu elección' : target?.readiness != null ? `${Math.round(target.readiness)} %` : lightShort(session.dayLight),
       label: 'semáforo',
-      color: lightColor(session.dayLight.color),
+      color: lightColor(felt),
       detail: (
         <div className="flex flex-col items-start gap-1.5">
           <DayLightPill light={session.dayLight} />
           <p>{session.dayLight.reasons.join(' · ')}</p>
+          {choose && (
+            <div className="w-full">
+              <LightChoice light={session.dayLight} {...choose} />
+            </div>
+          )}
           {onShowReasons && (
             <button onClick={onShowReasons} className="font-semibold text-brand-gold underline decoration-dotted">
               Por qué tu sesión es así hoy →

@@ -115,7 +115,8 @@ import { generateCompanionSession } from '../../engine/generateSession';
 import { acceptedCompanionLoad, withExtraLoad } from '../../engine/companionLoad';
 import { clockTime } from '../../engine/energy';
 import { acceptCompanion, companionStatus, declineCompanion, isCompanionTestSession, pauseCompanion, skipCompanion } from '../../engine/strengthCompanion';
-import { LIGHT_LABEL } from '../../engine/dayLight';
+import { feltLight, LIGHT_LABEL, levelTestDue, withTodayChoice } from '../../engine/dayLight';
+import { getReadinessCheckForDate, getReadinessFactor } from '../../engine/readiness';
 import type { WodScaleState } from './WodScaleBox';
 import { buildComplexPool } from '../../engine/olyComplexes';
 import { ReviewDeck } from './ReviewDeck';
@@ -415,11 +416,11 @@ export function Planificacion({ onNavigateToObjetivos, onNavigateToPerfil }: Pla
   // El coach te sugiere subirla solo si ya sabe que la aguantas en esta situación (ver `suggestHardness`).
   const hardnessSuggestion = useMemo(
     () =>
-      session && canHarder && !session.hardness
+      session && canHarder && !session.hardness && session.dayLight?.choice !== -1
         ? suggestHardness({
             learning: hardnessLearn,
             situation: hardnessSituation(hardnessContextOf(session)),
-            light: session.dayLight?.color === 'verde' ? 'verde' : session.dayLight?.color === 'ambar' ? 'ambar' : null,
+            light: hardnessContextOf(session).light,
             offered: true,
             planned: plannedStrain ? plannedStrain.strain : null,
             target: strainTarget,
@@ -1403,7 +1404,7 @@ export function Planificacion({ onNavigateToObjetivos, onNavigateToPerfil }: Pla
     restDay: Boolean(session?.isRestDay && !session.competition?.eventDay),
     completed: completedInfo,
     hasTrainingSession: Boolean(session && !session.isRestDay && !editMode && !alreadyCompletedToday),
-    light: session?.dayLight ? { color: session.dayLight.color, name: LIGHT_LABEL[session.dayLight.color].name } : null,
+    light: session?.dayLight ? { color: feltLight(session.dayLight), name: LIGHT_LABEL[feltLight(session.dayLight)].name } : null,
     planned: plannedStrain ? plannedStrain.strain : null,
     fit: planFitResult ? { kind: planFitResult.fit, diff: planFitResult.diff } : null,
     target: strainTarget ? { low: strainTarget.low, high: strainTarget.high } : null,
@@ -1680,7 +1681,7 @@ export function Planificacion({ onNavigateToObjetivos, onNavigateToPerfil }: Pla
             screen="planificacion"
             tileContext={{
               session: session.isRestDay ? 'rest' : alreadyCompletedToday ? 'done' : todayWorkLog.length > 0 ? 'in-progress' : 'pending',
-              tired: session.dayLight ? session.dayLight.color !== 'verde' : false,
+              tired: session.dayLight ? feltLight(session.dayLight) !== 'verde' : false,
               pain: activePainFlags.length > 0,
             }}
             dock={{ stats: dockStats({ low: strainTarget?.low ?? null, high: strainTarget?.high ?? null, real: null, planned: plannedStrain?.strain ?? null }) }}
@@ -1715,6 +1716,15 @@ export function Planificacion({ onNavigateToObjetivos, onNavigateToPerfil }: Pla
             onSwapWod={handleRegenerate}
             onLighter={() => handlePickType('recovery')}
             onShowReasons={(session.coachReasons?.length ?? 0) > 0 ? () => setShowReasons(true) : null}
+            choose={
+              session.date === todayIso && todayWorkLog.length === 0 && session.source !== 'custom' && !session.swapLabel && !session.editedByAthlete
+                ? {
+                    testDue: levelTestDue(session),
+                    lowCheckIn: getReadinessFactor(getReadinessCheckForDate(profile.readinessLog, todayIso)).isLow,
+                    onApply: (choice) => handleSaveProfile(withTodayChoice(profile, todayIso, choice)),
+                  }
+                : null
+            }
           />
         )}
         {showPlanDetail && !session.isRestDay && !editMode && !alreadyCompletedToday && session.profileEmphasis && (
@@ -1829,7 +1839,7 @@ export function Planificacion({ onNavigateToObjetivos, onNavigateToPerfil }: Pla
           history={history}
           todayIso={todayIso}
           commit={commitCompanion}
-          light={session?.dayLight ? { color: session.dayLight.color, name: LIGHT_LABEL[session.dayLight.color].name, reason: session.dayLight.reasons?.[0] } : null}
+          light={session?.dayLight ? { color: feltLight(session.dayLight), name: LIGHT_LABEL[feltLight(session.dayLight)].name, reason: session.dayLight.reasons?.[0] } : null}
         />}
       </>
       )}

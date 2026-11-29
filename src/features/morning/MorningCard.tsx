@@ -18,7 +18,8 @@ import { fillFromNight, withStrapNights, type StrapNight } from '../../engine/st
 import { hrvLogWith } from '../../engine/hrv';
 import type { HrvHistoryEntry } from '../../data/athlete/types';
 import { DayLightPill } from '../shell/DayLightPill';
-import { commitMorning, previewMorning, type MorningResult } from './morningCommit';
+import { LightChoice } from '../shell/LightChoice';
+import { applyDayChoice, commitMorning, previewMorning, type MorningResult } from './morningCommit';
 
 const GOOD = 'rgb(var(--c-state-good))';
 const MID = 'rgb(var(--c-state-mid))';
@@ -279,6 +280,7 @@ export function MorningCard({ mode, onClose }: MorningCardProps) {
                 ) : null}
               </p>
             </div>
+            {result.choose && result.light && <LightChoice light={result.light} {...result.choose} onApply={(choice) => setResult(applyDayChoice(choice, result, history, todayIso))} />}
             <Lines title="Lo que cambia hoy" lines={result.changes} />
             <Lines title="Solo lo apunto" lines={result.notes} />
             <div className="mt-auto flex flex-col gap-1 pt-2">

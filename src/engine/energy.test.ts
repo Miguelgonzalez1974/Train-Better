@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PainFlag, ReadinessCheck, SessionHistoryEntry } from '../data/athlete/types';
-import { CARRY_SHARE, costOfSrpe, eveningEnergy, hoursText, morningEnergy, morningRows, nightAdjust, shiftIso, sleepFraction, sleepGain, type EnergyInput } from './energy';
+import { CARRY_SHARE, costOfSrpe, eveningEnergy, hoursText, morningEnergy, morningRows, nightAdjust, shiftIso, shortNightPenalty, sleepFraction, sleepGain, type EnergyInput } from './energy';
 
 const TODAY = '2026-11-20';
 const day = (back: number) => shiftIso(TODAY, -back);
@@ -123,5 +123,28 @@ describe('la energía de la mañana', () => {
     const rows = morningRows(e);
     expect(rows[0]).toMatchObject({ key: 'anoche', base: true, value: e.from });
     expect(rows.reduce((s, r) => s + r.value, 0)).toBe(e.total);
+  });
+});
+
+describe('la noche corta', () => {
+  it('resta 10 puntos por cada hora por debajo de 6, con tope, y más si es la segunda seguida', () => {
+    expect([6, 5.5, 4.9, 5, 3, 7].map((sleepHours) => shortNightPenalty({ sleepHours }))).toEqual([0, 5, 11, 10, 20, 0]);
+    expect(shortNightPenalty({ sleepHours: 5 }, { sleepHours: 5.5 })).toBe(15);
+    expect(shortNightPenalty({ sleepHours: 5 }, { sleepHours: 7 })).toBe(10);
+  });
+
+  it('solo cuenta con horas reales: sin check-in o sin horas no resta', () => {
+    expect(shortNightPenalty(undefined)).toBe(0);
+    expect(shortNightPenalty({})).toBe(0);
+  });
+
+  it('baja la energía de la mañana y sale en el desglose', () => {
+    const log = (hours: number, yesterday = 8) => [...quietDays().slice(2), check(1, { sleepHours: yesterday }), check(0, { sleepHours: hours })];
+    const short = morningEnergy(input({ readinessLog: log(4.9) }), TODAY);
+    expect(short).toMatchObject({ shortNight: 11, shortNightRepeat: false });
+    expect(short.total).toBe(short.from + short.sleepGain - 11 - short.carry + short.checkin);
+    expect(morningRows(short).find((r) => r.key === 'noche-corta')).toMatchObject({ value: -11, detail: 'Menos de 6 h' });
+    expect(morningEnergy(input({ readinessLog: log(4.9, 5) }), TODAY)).toMatchObject({ shortNight: 16, shortNightRepeat: true });
+    expect(morningRows(morningEnergy(input({ readinessLog: log(7) }), TODAY)).some((r) => r.key === 'noche-corta')).toBe(false);
   });
 });

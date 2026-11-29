@@ -4409,6 +4409,8 @@ function generateDailySessionCore(
   // los días anteriores son simuladas y su nota inventada). Un día que ya es de recuperación no lleva semáforo.
   const naturalRecovery = dayPlan.isRecoveryDay || Boolean(comp?.recoverySession);
   const light = planningPass || naturalRecovery ? null : resolveDayLight(profile, history, date, readinessCheck, comp);
+  // Elegiste «Completo» en un día ámbar: sin recortes, y sin aplazar tests ni el doble WOD por cómo llegas.
+  const fullByChoice = light?.choice === 1 && light.color === 'verde';
 
   // La víspera de una competición es siempre de recuperación activa, caiga en el día de la semana que caiga; y un día rojo
   // del semáforo se convierte en esa misma recuperación activa.
@@ -4514,7 +4516,7 @@ function generateDailySessionCore(
           ? 'rampa'
           : deloadReason
             ? deloadReason === 'preparacion' ? 'preparacion' : 'descarga'
-            : !planningPass && (light?.color === 'ambar' || getReadinessFactor(readinessCheck).isLow)
+            : !planningPass && !fullByChoice && (light?.color === 'ambar' || getReadinessFactor(readinessCheck).isLow)
               ? 'preparacion'
               : testDayFocus
                 ? 'maximo'
@@ -4645,7 +4647,7 @@ function generateDailySessionCore(
   const soreStrong = soreStrongPatterns(readinessCheck?.soreZones);
   const soreCut = !testDayFocus && plannedPattern !== null && soreStrong.has(plannedPattern);
   const amberToday = light?.color === 'ambar' && !testDayFocus;
-  const greenPush = light?.color === 'verde' && !testDayFocus && !comp && week !== 4;
+  const greenPush = light?.color === 'verde' && !light.choice && !testDayFocus && !comp && week !== 4;
   const wodDoseSoft: DayDose = amberToday
     ? { ...wodDoseBase, wodVolume: clampDose(wodDoseBase.wodVolume * AMBER_WOD_VOLUME, 0.5, 1.3) }
     : greenPush
@@ -4707,7 +4709,7 @@ function generateDailySessionCore(
   // simuladas (RPE 7, 60 min) y su carga aguda inventada dispararia un ACWR alto que no existe — el veto por
   // estado real (descarga, ACWR, disponibilidad) se aplica el dia de verdad, no al decidir la estructura.
   const doubleStructuralOk = isDoubleSlotToday && !testDayFocus && !isTaper && !comp?.noDouble && !wodRampActive && weeksSinceStart(macro.startDate, date) > 0;
-  const doubleSafeToday = !deloadReason && acwrZone !== 'alta' && !getReadinessFactor(readinessCheck).isLow && light?.color !== 'ambar';
+  const doubleSafeToday = !deloadReason && acwrZone !== 'alta' && (!getReadinessFactor(readinessCheck).isLow || fullByChoice) && light?.color !== 'ambar';
   const doubleAllowedToday = doubleStructuralOk && (planningPass || doubleSafeToday);
   const doublePlanned = weekLock?.doubleDecided ? weekLock.doubleWod === true : true;
   if (doubleAllowedToday && doublePlanned) {

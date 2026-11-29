@@ -16,7 +16,7 @@ const Q = {
   mid: { sleep: 'regular', soreness: 'leve', stress: 'medio', motivation: 'normal' },
   bad: { sleep: 'mal', soreness: 'alto', stress: 'alto', motivation: 'baja' },
   /** Días flojos sin llegar a malos: la preparación queda entre la mitad y lo bajo. */
-  low: { sleep: 'mal', sleepHours: 5.25, soreness: 'leve', stress: 'alto', motivation: 'normal' },
+  low: { sleep: 'mal', sleepHours: 6.5, soreness: 'leve', stress: 'alto', motivation: 'baja' },
 } as const;
 /** Check-ins de hoy y de los `back` días anteriores. */
 const log = (kind: keyof typeof Q, back = 3, todayExtra: Partial<ReadinessCheck> = {}): ReadinessCheck[] =>
@@ -35,6 +35,12 @@ describe('descarga por tendencia de la preparación', () => {
     expect(sustainedLowReadiness(profile(log('mid')), [], TODAY)).toBeNull();
     const oneBad = [...log('good', 3).slice(0, 3), { date: TODAY, ...Q.bad }];
     expect(sustainedLowReadiness(profile(oneBad), [], TODAY)).toBeNull();
+  });
+
+  it('encadenar noches cortas baja la preparación hasta disparar la descarga', () => {
+    const short = log('low').map((c) => ({ ...c, sleepHours: 4.5 }));
+    expect(sustainedLowReadiness(profile(short), [], TODAY)).toBe('preparacion');
+    expect(sustainedLowReadiness(profile(log('low')), [], TODAY)).toBeNull();
   });
 
   it('sin el check-in de hoy no hay disparador', () => {

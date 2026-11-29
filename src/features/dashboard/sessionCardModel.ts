@@ -162,7 +162,9 @@ function pendingModel(input: SessionCardInput, session: DailySession): SessionCa
   const light = session.dayLight?.color;
   const program = (profile.strengthPrograms ?? []).filter(isCompanionProgram).find((p) => dayIso >= p.startDate && dayIso <= p.endDate);
   const programKind = program ? companionStatus(program, dayIso).kind : null;
-  if (light === 'ambar' || light === 'rojo') line = { icon: 'alert', warn: true, text: `Sesión ajustada: día ${light === 'ambar' ? 'ámbar' : 'rojo'}` };
+  const choice = session.dayLight?.choice;
+  if (choice) line = { icon: 'alert', warn: true, text: choice === -1 ? 'Sesión ajustada: elegiste ir más suave' : light === 'verde' ? 'Entrenas completo: lo elegiste tú' : 'Sesión ajustada: subiste a ámbar' };
+  else if (light === 'ambar' || light === 'rojo') line = { icon: 'alert', warn: true, text: `Sesión ajustada: día ${light === 'ambar' ? 'ámbar' : 'rojo'}` };
   else if (programKind === 'oferta' || programKind === 'aceptada') line = { icon: 'plus', text: 'Hoy también toca el programa de fuerza' };
   else if (main) {
     const tops = topsBefore(workLog, logIdOf(main), dayIso);

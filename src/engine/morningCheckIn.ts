@@ -243,7 +243,7 @@ export interface MorningDescribeInput {
   /** HRV y pulso de hoy frente a tu rango y tu media (ver `computeHrvPart`). */
   hrv: HrvPart;
   /** El semáforo de hoy (ver `engine/dayLight.ts`) y si en un día verde hay permiso para apretar (no en descarga ni cerca de competir). */
-  light?: { color: DayLightColor; push: boolean } | null;
+  light?: { color: DayLightColor; push: boolean; choice?: -1 | 1 } | null;
   /** El simulacro de la competición: hoy es el día, o fue ayer (y entonces se enseña cómo respondiste, si se midió). */
   simulacro?: { when: 'hoy' } | { when: 'ayer'; result: SimulacroResult } | null;
   /** Lo aprendido de ti que hoy ajusta el peso de cada factor en contra (ver `learnedScoreShift`). */
@@ -251,7 +251,7 @@ export interface MorningDescribeInput {
   /** Agujetas fuertes en la zona del patrón de fuerza de hoy: la fuerza lleva una serie menos (ver `DailySession.soreStrengthCut`). */
   soreStrengthCut?: boolean;
   /** Las horas que has contado y lo que te devuelven (ver `engine/energy.ts`): se cuenta como uno de los cambios. */
-  sleep?: { hours: number; gain: number };
+  sleep?: { hours: number; gain: number; penalty?: number };
 }
 
 const fmtHours = (h: number) => {
@@ -277,7 +277,10 @@ export function describeMorning(input: MorningDescribeInput): { changes: Morning
   };
 
   // El semáforo cambia la estructura de la sesión: lo primero que se dice.
-  if (day === 'training' && light) {
+  if (day === 'training' && light?.choice) {
+    const what = light.color === 'rojo' ? 'recuperación activa — movilidad, técnica ligera y aeróbico suave' : light.color === 'ambar' ? 'una serie menos de fuerza y un WOD más corto' : 'la sesión completa, sin los recortes del semáforo';
+    add(changes, light.choice === 1 ? { icon: 'trend-up', tone: 'mid', text: `Lo has elegido: ${what}` } : { icon: 'trend-down', tone: 'info', text: `Lo has elegido: ${what}` });
+  } else if (day === 'training' && light) {
     if (light.color === 'rojo') add(changes, { icon: 'shield', tone: 'bad', text: 'Día rojo: cambio la sesión por recuperación activa — movilidad, técnica ligera y aeróbico suave' });
     else if (light.color === 'ambar') {
       add(changes, { icon: 'trend-down', tone: 'mid', text: `Día ámbar: una serie menos de fuerza y un WOD más corto${hasAccessory ? ', con una sola superserie de accesorio' : ''}` });
@@ -320,6 +323,8 @@ export function describeMorning(input: MorningDescribeInput): { changes: Morning
     add(changes, { icon: 'moon', tone: 'sleep', text: `Dormir ${fmtHours(sleep.hours)} te devuelve ${sleep.gain} ${sleep.gain === 1 ? 'punto' : 'puntos'} de energía` });
   }
 
+  if (sleep?.penalty) add(changes, { icon: 'moon', tone: 'warn', text: `Noche corta: te resta ${sleep.penalty} ${sleep.penalty === 1 ? 'punto' : 'puntos'} de energía` });
+
   for (const { flag, answer } of flags) {
     const area = PAIN_AREA_LABEL[flag.area].toLowerCase();
     if (answer === 'paso') add(changes, { icon: 'shield-check', tone: 'good', text: `Quito el aviso de ${area}: la carga vuelve poco a poco` });
@@ -356,7 +361,7 @@ export function describeMorning(input: MorningDescribeInput): { changes: Morning
   }
 
   const shortSleep = (check.sleepHours !== undefined && check.sleepHours < 7) || (check.sleepQuality !== undefined && check.sleepQuality <= 2);
-  if (shortSleep) {
+  if (shortSleep && !sleep?.penalty) {
     const what = check.sleepHours !== undefined && check.sleepHours < 7 ? `Sueño corto (${fmtHours(check.sleepHours)})` : 'Sueño de mala calidad';
     add(notes, { icon: 'moon', tone: 'sleep', text: `${what}: hoy recuperas menos` });
   }

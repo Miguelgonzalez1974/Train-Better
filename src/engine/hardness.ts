@@ -56,7 +56,9 @@ export function hardnessUnavailableReason(session: Pick<DailySession, 'isRestDay
   if (c?.phase === 'activacion') return 'Hoy no se puede subir: es la activación, una sesión corta y técnica para llegar fresco.';
   if (c?.phase === 'vispera') return 'Hoy no se puede subir: es la víspera, descanso activo.';
   if (c?.phase === 'post') return 'Hoy no se puede subir: estás recuperando tras la competición.';
-  if (session.dayLight?.color === 'rojo') return 'Hoy no se puede subir: tu semáforo está en rojo y la sesión es de recuperación.';
+  if (session.dayLight?.color === 'rojo') {
+    return session.dayLight.choice ? 'Hoy no se puede subir: has elegido una sesión de recuperación.' : 'Hoy no se puede subir: tu semáforo está en rojo y la sesión es de recuperación.';
+  }
   if (session.blocks.some((b) => b.format === 'Test 1RM')) return 'Hoy no se puede subir: es un día de test de máximos.';
   return null;
 }

@@ -4,6 +4,7 @@
  *   - Por la mañana sales con lo que te quedó anoche, más lo que has recuperado durmiendo (una parte de lo que te falta hasta 100, según las
  *     horas), menos lo que arrastras (parte de lo entrenado los dos últimos días o las agujetas, lo mayor), tu estrés y tu ánimo, un HRV
  *     bajo, una carga fuera de lo seguro y las molestias. Esa cifra es tu PREPARACIÓN y no se mueve en todo el día.
+ *   - Una noche corta (menos de 6 h contadas por ti o por la pulsera) además RESTA, y más si encadenas dos.
  *   - Cada entreno resta: 1 punto por cada 20 de RPE × minutos.
  *   - Un descanso que decides, la movilidad y una recuperación suave SUMAN (ver `energyBonus.ts`); esa recuperación no resta ni se arrastra.
  *   - Por la noche, si contestas cómo acabas el día, tu respuesta corrige la cifra con la que te vas a dormir. «Bien» y «Normal» nunca la bajan;
@@ -33,6 +34,12 @@ export const SLEEP_CURVE: readonly (readonly [number, number])[] = [
 ];
 /** Las horas que se suponen un día sin check-in. */
 export const ASSUMED_SLEEP_HOURS = 7;
+/** Una noche de menos de estas horas, además de devolver poco, RESTA: si no, dormir mal apenas se notaba viniendo descansado. */
+export const SHORT_NIGHT_HOURS = 6;
+export const SHORT_NIGHT_PER_HOUR = 10;
+export const SHORT_NIGHT_MAX = 20;
+/** Lo que resta de más una noche corta cuando la anterior también lo fue. */
+export const SHORT_NIGHT_REPEAT = 5;
 /** Lo que se arrastra a la mañana siguiente y a la segunda de lo gastado entrenando (un entreno duro no se borra en una noche). */
 export const CARRY_SHARE = [0.25, 0.1] as const;
 export const SORENESS_POINTS: Record<ReadinessCheck['soreness'], number> = { ninguno: 0, leve: 4, alto: 10 };
@@ -73,6 +80,16 @@ export function sleepFraction(hours: number): number {
     }
   }
   return SLEEP_CURVE[SLEEP_CURVE.length - 1][1];
+}
+
+/** ¿Fue una noche corta? Solo con las horas reales del check-in: sin check-in, o sin horas, no se supone nada. */
+export const isShortNight = (check: Pick<ReadinessCheck, 'sleepHours'> | undefined): boolean => check?.sleepHours !== undefined && check.sleepHours < SHORT_NIGHT_HOURS;
+
+/** Lo que resta una noche corta: 10 puntos por cada hora por debajo de 6 (tope 20), y 5 más si la anterior también lo fue. */
+export function shortNightPenalty(check: Pick<ReadinessCheck, 'sleepHours'> | undefined, previous?: Pick<ReadinessCheck, 'sleepHours'>): number {
+  if (!isShortNight(check)) return 0;
+  const base = Math.min(SHORT_NIGHT_MAX, Math.round((SHORT_NIGHT_HOURS - (check?.sleepHours ?? SHORT_NIGHT_HOURS)) * SHORT_NIGHT_PER_HOUR));
+  return base + (isShortNight(previous) ? SHORT_NIGHT_REPEAT : 0);
 }
 
 /** Los puntos que se recuperan durmiendo `hours` partiendo de `from`. */
@@ -122,6 +139,9 @@ export interface MorningEnergy {
   /** Las horas salen de tu check-in; si no, se suponen. */
   sleepKnown: boolean;
   sleepGain: number;
+  /** Lo que resta una noche corta (ver `shortNightPenalty`) y si la anterior también lo fue. */
+  shortNight: number;
+  shortNightRepeat: boolean;
   /** Lo que arrastras: lo entrenado los dos últimos días o las agujetas, lo que reste más. */
   carry: number;
   carryFrom: 'entreno' | 'agujetas' | null;
@@ -162,6 +182,8 @@ export function morningEnergy(input: EnergyInput, dateIso: string): MorningEnerg
     const from = previous;
     const sleepHours = check ? nightHours(check) : ASSUMED_SLEEP_HOURS;
     const gain = sleepGain(from, sleepHours);
+    const before = checks.get(shiftIso(day, -1));
+    const shortNight = shortNightPenalty(check, before);
     const trained = Math.round(CARRY_SHARE[0] * spend(shiftIso(day, -1)) + CARRY_SHARE[1] * spend(shiftIso(day, -2)));
     const sore = check ? SORENESS_POINTS[check.soreness] : 0;
     const carry = Math.max(trained, sore);
@@ -172,7 +194,7 @@ export function morningEnergy(input: EnergyInput, dateIso: string): MorningEnerg
     const loadPenalty = !acwr.coldStart && acwr.acwr !== null ? LOAD_PENALTY[acwr.zone] : 0;
     const areas = [...new Set(painOn(input.painFlags, day).map((f) => PAIN_AREA_LABEL[f.area].toLowerCase()))];
     const painPenalty = Math.min(PAIN_PENALTY_MAX, areas.length * PAIN_PENALTY_EACH);
-    const total = clampEnergy(from + gain - carry + checkin - hrv.penalty - loadPenalty - painPenalty);
+    const total = clampEnergy(from + gain - shortNight - carry + checkin - hrv.penalty - loadPenalty - painPenalty);
 
     if (day >= dateIso) {
       const feel = nights.get(shiftIso(day, -1));
@@ -183,6 +205,8 @@ export function morningEnergy(input: EnergyInput, dateIso: string): MorningEnerg
         sleepHours,
         sleepKnown: check !== undefined,
         sleepGain: gain,
+        shortNight,
+        shortNightRepeat: shortNight > 0 && isShortNight(before),
         carry,
         carryFrom: carry === 0 ? null : sore > trained ? 'agujetas' : 'entreno',
         checkin,
@@ -201,7 +225,7 @@ export function morningEnergy(input: EnergyInput, dateIso: string): MorningEnerg
 export const NIGHT_LABEL: Record<NightFeel, string> = { reventado: 'Reventado', cansado: 'Cansado', normal: 'Normal', bien: 'Bien' };
 
 export interface MorningRow {
-  key: 'anoche' | 'sueno' | 'arrastre' | 'animo' | 'hrv' | 'carga' | 'molestias';
+  key: 'anoche' | 'sueno' | 'noche-corta' | 'arrastre' | 'animo' | 'hrv' | 'carga' | 'molestias';
   label: string;
   /** La primera fila es de dónde partes; las demás suman o restan puntos. */
   value: number;
@@ -224,6 +248,7 @@ export function morningRows(e: MorningEnergy): MorningRow[] {
     { key: 'anoche', label: 'Anoche acabaste en', value: e.from, base: true, detail: e.nightFeel ? `Con tu respuesta: «${NIGHT_LABEL[e.nightFeel]}»` : undefined },
     { key: 'sueno', label: `Sueño · ${hoursText(e.sleepHours)}`, value: e.sleepGain, detail: e.sleepKnown ? undefined : 'Horas supuestas: falta el check-in' },
   ];
+  if (e.shortNight > 0) rows.push({ key: 'noche-corta', label: 'Noche corta', value: -e.shortNight, detail: e.shortNightRepeat ? `Menos de ${SHORT_NIGHT_HOURS} h, y ya van dos seguidas` : `Menos de ${SHORT_NIGHT_HOURS} h` });
   if (e.carry > 0) rows.push({ key: 'arrastre', label: e.carryFrom === 'agujetas' ? 'Agujetas' : 'Lo entrenado estos días', value: -e.carry });
   if (e.checkin !== 0) rows.push({ key: 'animo', label: 'Estrés y ánimo', value: e.checkin });
   if (e.hrv.penalty > 0) rows.push({ key: 'hrv', label: 'HRV y pulso', value: -e.hrv.penalty, detail: e.hrv.detail || undefined });

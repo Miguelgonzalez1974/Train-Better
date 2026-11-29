@@ -1,4 +1,5 @@
 import type { DailySession, SessionHistoryEntry, WodSplitsRecord } from '../../data/athlete/types';
+import { feltLight } from '../../engine/dayLight';
 import { wodCapFor, type WodCap } from '../../engine/wodCap';
 import { pickGhost, wodTrackInfo } from '../../engine/wodGhost';
 import { paceTip } from '../../engine/wodPace';
@@ -7,7 +8,9 @@ import type { TrackConfig } from './TrainingTimer';
 
 /** Un día suave no empuja a correr contra el fantasma: descarga, intensidad baja o semáforo ámbar o rojo. */
 export function isSoftDay(session: DailySession): boolean {
-  return Boolean(session.deloadReason) || session.dayLight?.color === 'ambar' || session.dayLight?.color === 'rojo' || session.dayIntensity === 'baja';
+  const light = session.dayLight;
+  const tired = Boolean(light && (light.color !== 'verde' || feltLight(light) !== 'verde'));
+  return Boolean(session.deloadReason) || tired || session.dayIntensity === 'baja';
 }
 
 /**
