@@ -431,6 +431,8 @@ export interface AthleteProfile {
   testPlan?: { enabled?: boolean; skipped?: string[] };
   /** Los resultados de WOD escalados que cuentan con descuento (con su `factor`), aparte de `levelLog`, que es solo Rx. Ver `engine/scaling.ts`. */
   levelScaledLog?: LevelResult[];
+  /** El pulso leído de la pulsera en cada cronómetro de WOD (ver `engine/wodHeart.ts`). De momento no cambia la energía. */
+  wodHeartLog?: WodHeartRecord[];
   /** Año de nacimiento: solo para comparar tus marcas con gente de tu edad (`engine/levelReference.ts`). Sin él no se compara. */
   birthYear?: number;
   /** Tests de tiempo apuntados a mano en «Tu nivel» (remo 2 km, carrera 5 km, Fran). Uno por fecha y test. */
@@ -884,6 +886,27 @@ export interface DayLightInfo {
   choice?: -1 | 1;
   /** Con elección: el color del semáforo, el que dice cómo llegas. */
   proposed?: DayLightColor;
+}
+
+export interface WodHeartRecord {
+  date: string;
+  /** Cuándo arrancó el cronómetro (ms): con la fecha, identifica el registro. */
+  startedAt: number;
+  updatedAt: number;
+  /** Segundos con el cronómetro en marcha (sin pausas) y, de ellos, cuántos con lectura. */
+  durationSec: number;
+  coveredSec: number;
+  avg: number;
+  max: number;
+  /** El pulso más alto mantenido unos segundos: con él se revisa el máximo de referencia. */
+  sustainedMax: number;
+  /** Segundos en cada zona, de la 1 a la 5. */
+  zones: number[];
+  /** El máximo y el reposo con los que se repartieron las zonas. */
+  maxRef: number;
+  rest: number;
+  /** Pulsaciones que bajó en el minuto siguiente a parar; ausente si no se pudo medir. */
+  recovery?: number;
 }
 
 export interface DailySession {

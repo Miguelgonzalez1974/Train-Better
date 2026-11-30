@@ -6,6 +6,8 @@ import { clockBus, clockState, type ClockScope } from '../../lib/clockState';
 import { WodRibbon } from './WodRibbon';
 import { RexPaceCard } from './RexPaceCard';
 import { ClockBpm, HeartRatePanel, StripBpm } from './HeartRate';
+import { WodHeartCard } from './WodHeartCard';
+import { wodHeart } from '../../lib/wodHeartRecorder';
 import { amrapDeltaText, amrapStanding, deltaText, ghostPosition, liveDelta, marksToSegments, trackTotal, type Ghost, type TrackMode, type WodTrackInfo } from '../../engine/wodGhost';
 import { paceGhost, type PaceTip } from '../../engine/wodPace';
 
@@ -764,6 +766,7 @@ export function TrainingTimer({
     else wakeLock.release();
   };
   const resetWorkout = () => {
+    if (!preview) wodHeart.finish();
     // Reiniciar tras una parada cierra esa tanda: la siguiente (p.ej. la parte 2 de un doble WOD) cuenta aparte.
     if (workoutElapsed >= 1) workoutRunRef.current += 1;
     setWorkoutRunning(false);
@@ -883,6 +886,7 @@ export function TrainingTimer({
     else wakeLock.release();
   };
   const resetEmom = () => {
+    if (!preview) wodHeart.finish();
     setEmomRunning(false);
     setEmomDone(false);
     setEmomRound(0);
@@ -970,6 +974,7 @@ export function TrainingTimer({
     else wakeLock.release();
   };
   const resetTabata = () => {
+    if (!preview) wodHeart.finish();
     setTabataRunning(false);
     setTabataDone(false);
     setTabataPhase('work');
@@ -991,6 +996,17 @@ export function TrainingTimer({
     return () => document.removeEventListener('visibilitychange', onVisibility);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workoutRunning, emomRunning, tabataRunning, screenLockOn]);
+
+  // El pulso de la pulsera se graba mientras corre cualquiera de los cronómetros del WOD (el descanso entre series no cuenta).
+  const wodClockRunning = workoutRunning || emomRunning || tabataRunning;
+  useEffect(() => {
+    if (!preview) wodHeart.setRunning(wodClockRunning);
+  }, [wodClockRunning, preview]);
+  useEffect(() => {
+    if (preview) return;
+    wodHeart.recover();
+    return () => wodHeart.finish();
+  }, [preview]);
 
   // Cuenta atrás de preparación (Entreno/EMOM/Tabata) — arranque en frío solamente, nunca al reanudar.
   const [preStartFor, setPreStartFor] = useState<'workout' | 'emom' | 'tabata' | null>(null);
@@ -1479,6 +1495,7 @@ export function TrainingTimer({
       </div>
 
       <HeartRatePanel />
+      {!preview && mode !== 'rest' && <WodHeartCard />}
 
       {preStartFor === mode ? (
         <button onClick={skipPreStart} className="flex w-full flex-col items-center gap-1 py-2" aria-label="Saltar cuenta atrás y empezar ya">

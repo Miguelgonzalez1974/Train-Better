@@ -30,6 +30,9 @@ import {
 } from '../../engine/liftSets';
 import { clockBus } from '../../lib/clockState';
 import { fmtKgValue } from '../../lib/format';
+import { costOfSrpe } from '../../engine/energy';
+import { dayHeart, dayHeartSummary } from '../../engine/wodHeart';
+import { useWodHeart } from './WodHeartCard';
 import { useVisibleViewport } from '../../lib/useVisibleViewport';
 import { blockOrderOf } from './DaySessionBlocks';
 import { groupWodByPart } from './wodPartGroups';
@@ -169,6 +172,9 @@ export interface ReviewDeckProps {
 export function ReviewDeck(p: ReviewDeckProps) {
   const { session, todayWorkLog, skips, onSkip, commitRef } = p;
   const visible = useVisibleViewport();
+  // El pulso de los WOD de este día (si se grabó): se enseña al cerrar, al lado de lo que resta tu RPE. Se refresca si llega la bajada de pulso.
+  useWodHeart();
+  const heart = dayHeartSummary(dayHeart(athleteRepository.getProfile().wodHeartLog, session.date));
 
   const cards = useMemo<Card[]>(() => {
     const out: Card[] = [{ kind: 'start', key: 'start' }];
@@ -805,6 +811,26 @@ export function ReviewDeck(p: ReviewDeckProps) {
               ))}
             </div>
           </div>
+
+          {heart && (
+            <div className="mt-4 rounded-2xl p-3.5 text-sm" style={{ background: 'rgba(255,255,255,0.08)' }} data-testid="review-heart">
+              <p style={{ color: soft }}>El cronómetro del WOD marcó {heart.minutes} min.</p>
+              <p className="mt-2.5 text-xs font-bold uppercase tracking-[0.14em]" style={{ color: th.accent }}>Energía que resta</p>
+              <p className="mt-1.5 flex justify-between gap-3 text-white">
+                <span>Con tu RPE y minutos</span>
+                <b className="num">{costOfSrpe(p.rpe * p.durationMin)}</b>
+              </p>
+              <p className="mt-2 flex justify-between gap-3 border-t border-white/10 pt-2 text-white">
+                <span>Tu RPE, solo esos {heart.minutes} min</span>
+                <b className="num">{costOfSrpe(p.rpe * heart.minutes)}</b>
+              </p>
+              <p className="mt-1 flex justify-between gap-3" style={{ color: soft }}>
+                <span>Tu pulso en esos minutos (en prueba)</span>
+                <b className="num text-white">{heart.points ?? 'poca señal'}</b>
+              </p>
+              <p className="mt-1.5 text-xs" style={{ color: soft }}>De momento solo cuenta la primera.</p>
+            </div>
+          )}
 
           {p.test && (
             <div className="mt-5 rounded-2xl p-3.5" style={{ background: 'rgba(255,255,255,0.08)' }}>

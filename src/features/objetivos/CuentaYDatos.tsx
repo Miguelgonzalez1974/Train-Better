@@ -1,4 +1,5 @@
 import { clearIntervals } from '../../lib/intervals';
+import { wodHeart } from '../../lib/wodHeartRecorder';
 import { useState } from 'react';
 import { confirmSheet } from '../../lib/confirmSheet';
 import { toast } from '../../lib/toast';
@@ -97,6 +98,7 @@ export function CuentaYDatos() {
             onClick={() => {
               // La clave de la pulsera es de quien la puso: no se queda en el dispositivo al cerrar sesión.
               clearIntervals();
+              wodHeart.discard();
               void supabase?.auth.signOut();
             }} className="self-start text-xs text-neutral-400 underline decoration-dotted hover:text-neutral-200">
             Cerrar sesión

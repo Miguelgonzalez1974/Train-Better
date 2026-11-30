@@ -1,3 +1,4 @@
+import { mergeHeartLog } from '../../engine/wodHeart';
 import type { AthleteProfile, DailySession, DiagnosisAreaKey, DiagnosisCheck, ExtraFoodEntry, SessionHistoryEntry, StrainTarget, WorkSetEntry } from './types';
 import { REST_DATES_LIMIT } from '../../engine/restDays';
 import { mergePrs } from './prSync';
@@ -481,6 +482,7 @@ export function mergeProfile(
     // Registro del WOD: una línea por fecha, gana la local (es lo que acabas de anotar).
     wodLog: mergeByKey(remote.wodLog, local.wodLog, (e) => e.date, (e) => e.date, 400),
     // Parciales del WOD (modo fantasma): una entrada por fecha y parte, gana la local.
+    wodHeartLog: remote.wodHeartLog || local.wodHeartLog ? mergeHeartLog(remote.wodHeartLog, local.wodHeartLog) : undefined,
     wodGhosts: mergeByKey(remote.wodGhosts, local.wodGhosts, (e) => `${e.date}|${e.part}`, (e) => e.date, 120),
     // Resultados de WOD para «Tu nivel»: uno por fecha y parte, gana el local.
     levelLog: remote.levelLog || local.levelLog ? mergeByKey(remote.levelLog, local.levelLog, (e) => `${e.date}|${e.part}`, (e) => e.date, 400) : undefined,

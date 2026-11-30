@@ -1,3 +1,4 @@
+import { mergeHeartLog } from '../../engine/wodHeart';
 import { AthleteProfile, BodyweightEntry, DailySession, DEFAULT_PROFILE, LevelResult, WodScalingEntry, PrLogEntry, ProgressionRecord, ProgressionSettings, ReadinessCheck, SESSION_GEN_VERSION, SessionHistoryEntry, SetFeedbackEntry, WorkSetEntry } from './types';
 
 import { isExcludedMovement } from '../movements/excluded';
@@ -241,7 +242,9 @@ export const localAthleteRepository: AthleteRepository = {
     const prev = migrateProfile(readJson<AthleteProfile & { mesocycleStartDate?: string }>(PROFILE_KEY, DEFAULT_PROFILE));
     const prLog = appendPrChanges(prev, profile);
     const prsAt = stampPrChanges(prev, profile);
-    localStorage.setItem(PROFILE_KEY, JSON.stringify({ ...profile, prLog, ...(prsAt ? { prsAt } : {}) }));
+    // El pulso de los WOD solo crece: una pantalla con el perfil de antes de grabarlo no puede borrarlo al guardar.
+    const wodHeartLog = prev.wodHeartLog || profile.wodHeartLog ? mergeHeartLog(prev.wodHeartLog, profile.wodHeartLog) : undefined;
+    localStorage.setItem(PROFILE_KEY, JSON.stringify({ ...profile, prLog, ...(prsAt ? { prsAt } : {}), ...(wodHeartLog ? { wodHeartLog } : {}) }));
   },
   getHistory() {
     return readJson<SessionHistoryEntry[]>(HISTORY_KEY, []);
