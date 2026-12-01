@@ -71,6 +71,9 @@ import { describeDayForAsk } from './rexAskDay';
 import { markRingHintSeen, ringHintSeen } from '../../lib/ringHint';
 import { DayHeader, DaySelector, dayLabel, ringDayLabel, shiftDay, useDaySwipe } from './DashNav';
 import { DayRows } from './DayRows';
+import { HeartLines } from './HeartLines';
+import { dayHeart } from '../../engine/wodHeart';
+import { PartGuard } from '../shell/PartGuard';
 import { buildSessionCard } from './sessionCardModel';
 import { ActivityScreen, type ActivityScreenProps } from './ActivityScreen';
 import { buildActivityDetail } from './activityDetail';
@@ -918,6 +921,7 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
         onNavigateToPlanificacion={onNavigateToPlanificacion}
         onAddWorkout={() => setWorkoutSheet({ editing: null })}
         onEditWorkout={(id) => setWorkoutSheet({ editing: (profile.workouts ?? []).find((w) => w.id === id) ?? null })}
+        pulse={dayHeart(profile.wodHeartLog, dayIso).length > 0 ? <PartGuard name="el pulso del WOD" fallback={null}><HeartLines key={dayIso} records={dayHeart(profile.wodHeartLog, dayIso)} /></PartGuard> : undefined}
         // Tu nivel: tus mediciones, solo hoy.
         extra={
           <>

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Brain, Pencil, TrendingUp } from 'lucide-react';
-import { SET_FEEL_LABEL, RPE_CHECKIN_OPTIONS, feelFromRpe } from '../../engine/setFeedback';
+import { RpeBar } from './RpeBar';
 
 interface RpeCheckInProps {
   /** Solo hace falta cuando la tarjeta no vive ya pegada al nombre del movimiento (ej. el mazo de anotar,
@@ -69,21 +69,14 @@ export function RpeCheckIn({ movementName, topSet, loggedRpe, estimated1rm, onRa
         {movementName && `${movementName}: `}
         {topSet.kg} kg × {topSet.reps} — ¿a qué RPE?
       </p>
-      <div className={large ? 'grid grid-cols-5 gap-1.5' : 'flex flex-wrap gap-1.5'}>
-        {RPE_CHECKIN_OPTIONS.map((rpe) => (
-          <button
-            key={rpe}
-            onClick={() => {
-              onRate(rpe);
-              setEditing(false);
-            }}
-            className={`flex flex-col items-center rounded-lg border border-brand-border bg-white/[0.03] transition-colors duration-200 hover:border-brand-gold hover:bg-white/[0.06] active:bg-white/10 ${large ? 'px-1 py-2.5' : 'px-2.5 py-1.5'}`}
-          >
-            <span className={`font-bold text-white ${large ? 'text-xl' : 'text-sm'}`}>{rpe}</span>
-            <span className={`text-neutral-400 ${large ? 'text-[11px]' : 'text-[11px]'}`}>{SET_FEEL_LABEL[feelFromRpe(rpe)]}</span>
-          </button>
-        ))}
-      </div>
+      <RpeBar
+        value={loggedRpe ?? undefined}
+        onChange={(rpe) => {
+          onRate(rpe);
+          setEditing(false);
+        }}
+        label="Esfuerzo de la serie más pesada"
+      />
       <p className={`mt-2.5 flex items-start gap-1.5 text-neutral-500 ${large ? 'text-xs' : 'text-[11px]'}`}>
         <Brain size={11} strokeWidth={2.5} className="mt-0.5 shrink-0 text-brand-neon" />
         Calibra la carga futura de este levantamiento.

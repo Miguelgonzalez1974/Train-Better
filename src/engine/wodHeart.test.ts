@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { WodHeartRecord } from '../data/athlete/types';
-import { addSample, coverageOf, dayHeartSummary, heartPoints, heartReference, maxHrByAge, mergeHeartLog, summarizeWod, zoneOf } from './wodHeart';
+import { addSample, coverageOf, dayHeartSummary, dominantZone, heartPoints, heartReference, maxHrByAge, mergeHeartLog, summarizeWod, zoneOf, zoneRanges } from './wodHeart';
 
 const REF = { rest: 49, maxRef: 172 };
 const run = (samples: number[]) => ({ date: '2026-12-07', startedAt: 1000, samples });
@@ -40,6 +40,30 @@ describe('referencias de pulso', () => {
 
   it('reparte las zonas por el recorrido entre reposo y máximo', () => {
     expect([100, 123, 137, 148, 160].map((bpm) => zoneOf(bpm, REF))).toEqual([1, 2, 3, 4, 5]);
+  });
+});
+
+describe('las zonas', () => {
+  it('dan las pulsaciones de cada una, las mismas con las que se cuentan', () => {
+    const ref = { rest: 49, maxRef: 178 };
+    expect(zoneRanges(ref)).toEqual([
+      { from: null, to: 126 },
+      { from: 127, to: 139 },
+      { from: 140, to: 152 },
+      { from: 153, to: 165 },
+      { from: 166, to: null },
+    ]);
+    for (const [rest, maxRef] of [[49, 178], [49, 172], [50, 175], [60, 180]]) {
+      zoneRanges({ rest, maxRef }).forEach(({ from, to }, i) => {
+        if (from !== null) expect([zoneOf(from - 1, { rest, maxRef }), zoneOf(from, { rest, maxRef })]).toEqual([i, i + 1]);
+        if (to !== null) expect(zoneOf(to, { rest, maxRef })).toBe(i + 1);
+      });
+    }
+  });
+
+  it('dice en cuál se ha estado más', () => {
+    expect(dominantZone({ zones: [130, 50, 175, 584, 90] })).toBe(3);
+    expect(dominantZone({ zones: [0, 0, 60, 60, 0] })).toBe(3);
   });
 });
 

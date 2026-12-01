@@ -30,6 +30,7 @@ export function DayRows({
   onAddWorkout,
   onEditWorkout,
   extra,
+  pulse,
 }: {
   isToday: boolean;
   /** La sesión de hoy (solo para el rótulo de la competición cercana). */
@@ -60,6 +61,8 @@ export function DayRows({
   onEditWorkout: (id: string) => void;
   /** La tarjeta «Tu nivel» (solo hoy), al final de «Tu día». */
   extra?: ReactNode;
+  /** El pulso grabado en los WOD de ese día, debajo del entreno. */
+  pulse?: ReactNode;
 }) {
   const sessionRow = sessionEnergy?.done ? sessionEnergy : undefined;
   // El descanso encabeza; luego lo hecho en su orden (la movilidad detrás de los entrenos) y, al final, lo que falta.
@@ -85,7 +88,7 @@ export function DayRows({
         </p>
       )}
       {!hideCard && <SessionCard model={card} energy={sessionEnergy} onOpenPlan={onNavigateToPlanificacion} onOpenDone={onOpenDone} />}
-      <ActivityList rows={rows} onAdd={onAddWorkout} onRest={onRest} suggestion={suggestion} />
+      <ActivityList rows={rows} onAdd={onAddWorkout} onRest={onRest} suggestion={suggestion} pulse={pulse} />
       {morning}
       {extra}
     </section>

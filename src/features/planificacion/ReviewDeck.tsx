@@ -39,7 +39,7 @@ import { groupWodByPart } from './wodPartGroups';
 import { WodResultBig } from './WodResultBig';
 import { GhostSummaryCard } from './GhostSummaryCard';
 import { RexWodReading } from './RexWodReading';
-import { RPE_META } from './SessionFeelFields';
+import { RpeBar } from './RpeBar';
 import { WodScaleBox, type WodScaleState } from './WodScaleBox';
 import { SwapButton } from './SwapMovement';
 import { MovementFigureButton } from './MovementFigure';
@@ -578,36 +578,14 @@ export function ReviewDeck(p: ReviewDeckProps) {
                 ))
               : rows.map((_, idx) => rowView(idx))}
           </div>
-
-          {hasLoad && !c.entry.complex && edit.done > 0 && (
-            <div className="mt-5 border-t pt-4" style={{ borderColor: 'rgba(255,255,255,0.18)' }} data-testid="review-lift-rpe">
-              <p className="text-center text-sm font-bold text-white">¿Cómo de dura fue la serie más pesada?</p>
-              <div className="mt-3 grid grid-cols-5 gap-1.5" role="radiogroup" aria-label="Esfuerzo de la serie más pesada">
-                {[6, 7, 8, 9, 10].map((n) => {
-                  const on = edit.rpe === n;
-                  return (
-                    <button
-                      key={n}
-                      role="radio"
-                      aria-checked={on}
-                      onClick={() => patch(setRpe(edit, on ? undefined : n))}
-                      className="flex h-12 items-center justify-center rounded-xl text-lg font-extrabold transition-transform active:scale-95"
-                      style={{ background: RPE_META[n].color, color: '#000', outline: on ? '3px solid #fff' : 'none', outlineOffset: 2, opacity: on || edit.rpe === undefined ? 1 : 0.55 }}
-                    >
-                      {n}
-                    </button>
-                  );
-                })}
-              </div>
-              {edit.rpe !== undefined && (
-                <p className="mt-2 text-center text-sm font-bold" style={{ color: RPE_META[edit.rpe].color }}>
-                  {RPE_META[edit.rpe].label}
-                  <span className="font-medium" style={{ color: soft }}> · {RPE_META[edit.rpe].hint}</span>
-                </p>
-              )}
-            </div>
-          )}
         </div>
+        {/* Fija sobre el botón: se ve sin bajar, por muchas series que haya. */}
+        {hasLoad && !c.entry.complex && edit.done > 0 && (
+          <div className="border-t border-white/15 px-5 pt-2.5" data-testid="review-lift-rpe">
+            <p className="mb-1.5 text-center text-xs font-bold text-white">¿Cómo de dura fue la serie más pesada?</p>
+            <RpeBar value={edit.rpe} onChange={(rpe) => patch(setRpe(edit, rpe))} onClear={() => patch(setRpe(edit, undefined))} label="Esfuerzo de la serie más pesada" />
+          </div>
+        )}
         <div className="px-5 pb-5 pt-1">
           <Primary onClick={() => goTo(i + 1)} testId="review-next">
             Siguiente <ArrowRight size={20} strokeWidth={2.75} />
@@ -766,28 +744,15 @@ export function ReviewDeck(p: ReviewDeckProps) {
   // ───────── Cierre ─────────
   const renderEnd = () => {
     const th = THEME.end;
-    const meta = RPE_META[p.rpe] ?? RPE_META[7];
     const step = (d: number) => p.onDuration(Math.max(10, Math.min(240, p.durationMin + d)));
     return (
       <>
         {header('Cierre', th.accent, NotebookPen)}
         <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-3 pt-3">
           <h2 className="text-[clamp(1.4rem,7.5vw,1.75rem)] font-extrabold leading-tight text-white">¿Cómo lo has sentido?</h2>
-          <div className="mt-3 grid grid-cols-5 gap-1.5" role="radiogroup" aria-label="Esfuerzo percibido (RPE)" data-testid="review-rpe">
-            {Array.from({ length: 10 }, (_, k) => k + 1).map((n) => {
-              const color = RPE_META[n].color;
-              const on = p.rpe === n;
-              return (
-                <button key={n} role="radio" aria-checked={on} onClick={() => p.onRpe(n)} className="flex h-12 items-center justify-center rounded-xl text-lg font-extrabold transition-transform active:scale-95" style={{ background: color, color: '#000', outline: on ? '3px solid #fff' : 'none', outlineOffset: 2, opacity: on ? 1 : 0.62 }}>
-                  {n}
-                </button>
-              );
-            })}
+          <div className="mt-3">
+            <RpeBar value={p.rpe} onChange={p.onRpe} label="Esfuerzo percibido (RPE)" testId="review-rpe" />
           </div>
-          <p className="mt-3 text-center text-sm font-bold" style={{ color: meta.color }}>
-            {meta.label}
-            <span className="font-medium" style={{ color: soft }}> · {meta.hint}</span>
-          </p>
 
           <div className="mt-5 flex flex-col items-center gap-2">
             <p className="text-xs font-bold uppercase tracking-[0.14em]" style={{ color: th.accent }}>Duración total de la sesión</p>

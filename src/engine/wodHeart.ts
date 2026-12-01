@@ -65,6 +65,15 @@ export function zoneOf(bpm: number, { rest, maxRef }: HeartReference): number {
   return 1 + ZONE_FROM.filter((from) => part >= from).length;
 }
 
+/** Las pulsaciones de cada zona (1 a 5); `from` null = desde el principio, `to` null = sin techo. */
+export function zoneRanges({ rest, maxRef }: HeartReference): { from: number | null; to: number | null }[] {
+  const starts = ZONE_FROM.map((part) => Math.ceil(rest + part * (maxRef - rest) - 1e-9));
+  return [0, 1, 2, 3, 4].map((i) => ({ from: i === 0 ? null : starts[i - 1], to: i === 4 ? null : starts[i] - 1 }));
+}
+
+/** La zona (índice 0 a 4) en la que más tiempo se ha estado; con empate, la más alta. */
+export const dominantZone = ({ zones }: Pick<WodHeartRecord, 'zones'>): number => zones.reduce((best, seconds, i) => (seconds >= zones[best] ? i : best), 0);
+
 /** Anota la lectura del segundo `second` (0 = sin dato) y rellena el hueco corto que venga de la anterior. */
 export function addSample(samples: number[], second: number, bpm: number): void {
   if (second < 0) return;

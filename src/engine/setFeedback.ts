@@ -23,9 +23,6 @@ export function feelFromRpe(rpe: number): SetFeel {
   return 'muy-duro';
 }
 
-/** Opciones del selector de RPE tras la serie más pesada — rango en el que Epley (`estimateE1RMFromRpe`) da una estimación fiable. */
-export const RPE_CHECKIN_OPTIONS = [6, 7, 8, 9, 10];
-
 /**
  * Extrae las reps de una serie principal de trabajo solo si son un número limpio (1-12) — descarta
  * escaleras de carga ("5-3-1"), el rango del primer técnico de oly ("2-3") y formatos sin número

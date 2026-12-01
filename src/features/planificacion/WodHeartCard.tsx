@@ -4,6 +4,7 @@ import { athleteRepository } from '../../data/athlete/athleteRepository';
 import { toLocalIsoDate } from '../../engine/periodization';
 import { coverageOf, dayHeart, MIN_COVERAGE } from '../../engine/wodHeart';
 import { wodHeart } from '../../lib/wodHeartRecorder';
+import { ZoneRows } from '../shell/HeartZones';
 import { PartGuard } from '../shell/PartGuard';
 import { useHeartRate } from './HeartRate';
 
@@ -31,7 +32,6 @@ function Card() {
   if (state.running || !record) return null;
   const measuring = state.recoveryUntil !== null && status === 'connected' ? Math.ceil((state.recoveryUntil - Math.max(now, record.updatedAt)) / 1000) : 0;
   const coverage = coverageOf(record);
-  const longest = Math.max(1, ...record.zones);
 
   return (
     <section className="mb-3 rounded-lg bg-white/5 px-3 py-2.5" aria-label="Tu pulso en el WOD" data-testid="wod-heart">
@@ -59,21 +59,10 @@ function Card() {
         </p>
       )}
       <div className="mt-2">
-        {[5, 4, 3, 2, 1].map((zone) => {
-          const seconds = record.zones[zone - 1] ?? 0;
-          return (
-            <div key={zone} className="mt-1 grid grid-cols-[1.5rem_minmax(0,1fr)_2.5rem] items-center gap-2 text-[11px] text-neutral-400">
-              <span>Z{zone}</span>
-              <span>
-                <span className="block h-1.5 rounded-full bg-brand-orange" style={{ width: `${(seconds / longest) * 100}%` }} />
-              </span>
-              <span className="num text-right text-neutral-300">{mmss(seconds)}</span>
-            </div>
-          );
-        })}
+        <ZoneRows record={record} />
       </div>
       <p className="mt-2 text-[11px] leading-snug text-neutral-500">
-        Zonas con máximo de {record.maxRef} y reposo de {record.rest}.
+        Según tu máximo de {record.maxRef} y reposo de {record.rest}.
         {coverage < MIN_COVERAGE && ' Poca señal: con este WOD no calculo la energía.'}
       </p>
     </section>
