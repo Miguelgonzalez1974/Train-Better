@@ -594,6 +594,8 @@ export interface AthleteProfile {
       split?: boolean;
       /** Fecha ISO en que se decidio este bloqueo — permite saber si un dia perdido de la semana ocurrio DESPUES de planificar (y hay que re-planificar los dias que quedan). */
       plannedOn?: string;
+      /** Versión del motor (`SESSION_GEN_VERSION`) con la que se planificó: un bloqueo de una versión muy anterior se replanifica (ver `WEEK_LOCKS_MIN_GEN`). */
+      gen?: number;
     }
   >;
 }
@@ -854,7 +856,10 @@ export interface SessionBlockResult {
  * dispositivos" se auto-cura tras cada deploy sin tocar nada a mano. Las sesiones propias
  * (`source: 'custom'`), las elegidas a mano (`swapLabel`) y las ya registradas no se tocan.
  */
-export const SESSION_GEN_VERSION = 84;
+export const SESSION_GEN_VERSION = 85;
+
+/** Los bloqueos semanales planificados con una versión anterior a esta (o sin sello) se replanifican en los días que quedan: venían de un motor con fallos. */
+export const WEEK_LOCKS_MIN_GEN = 85;
 
 /** Un día en que el atleta subió la dureza: lo que se sabía en ese momento, para compararlo después con lo que pasó. */
 export interface HardnessLogEntry {

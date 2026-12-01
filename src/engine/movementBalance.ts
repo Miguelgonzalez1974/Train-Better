@@ -109,10 +109,13 @@ export function avoidPatternRepeat(
 }
 
 /** Mismo criterio que `avoidPatternRepeat`, pero para la familia de oly (solo snatch/clean, sin alternativa mas alla de la otra). */
+/** La familia de oly solo se evita si fue AYER: el día de por medio puede repetirse (snatch lunes y miércoles, clean martes y viernes). */
+export const OLY_REPEAT_LOOKBACK_DAYS = 1;
+
 export function avoidOlyFamilyRepeat(candidate: OlyFamily, history: SessionHistoryEntry[], referenceDate: Date): OlyFamily {
-  if (!wasOlyFamilyRecentlyDominant(candidate, history, referenceDate)) return candidate;
+  if (!wasOlyFamilyRecentlyDominant(candidate, history, referenceDate, OLY_REPEAT_LOOKBACK_DAYS)) return candidate;
   const alternative: OlyFamily = candidate === 'snatch' ? 'clean' : 'snatch';
-  return wasOlyFamilyRecentlyDominant(alternative, history, referenceDate) ? candidate : alternative;
+  return wasOlyFamilyRecentlyDominant(alternative, history, referenceDate, OLY_REPEAT_LOOKBACK_DAYS) ? candidate : alternative;
 }
 
 /** Patrones de fuerza que `computeWeakPoints` puede marcar directamente como MovementPattern validos. */

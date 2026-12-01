@@ -1,6 +1,6 @@
 import { planWeekLocks } from './generateSession';
 import { getWeekdayIndex, toLocalIsoDate, usesWeeklySplit } from './periodization';
-import type { AthleteProfile, DailySession, Goal, SessionHistoryEntry } from '../data/athlete/types';
+import { WEEK_LOCKS_MIN_GEN, type AthleteProfile, type DailySession, type Goal, type SessionHistoryEntry } from '../data/athlete/types';
 
 /** Lunes (fecha) de la semana de calendario que contiene `iso`. */
 export function mondayOfWeek(iso: string): Date {
@@ -51,10 +51,12 @@ export function resolveWeekLocks(
   // adaptativo, o la semana se planifico antes de existir el split): estan viejos y se re-planifican ya.
   const split = usesWeeklySplit(profile);
   const staleMode = remainingLocked.some((d) => Boolean(locks[d]?.split) !== split);
+  // Bloqueos de los días que quedan planificados por un motor anterior al arreglo del oly (o sin sello): se re-planifican ya. Un día ya entrenado se queda como está.
+  const staleEngine = remainingLocked.some((d) => !trained.has(d) && (locks[d]?.gen ?? 0) < WEEK_LOCKS_MIN_GEN);
   const missed = lockedDates.filter((d) => d < todayIso && !trained.has(d));
   const lastMissed = missed.length > 0 ? missed[missed.length - 1] : null;
   const needsReplan =
-    staleMode || (lastMissed !== null && remainingLocked.some((d) => (locks[d]?.plannedOn ?? '') <= lastMissed));
+    staleMode || staleEngine || (lastMissed !== null && remainingLocked.some((d) => (locks[d]?.plannedOn ?? '') <= lastMissed));
   if (!needsReplan) return profile;
 
   const protectedSessions: Record<string, DailySession> = {};
@@ -70,7 +72,7 @@ export function resolveWeekLocks(
   });
   const next = { ...locks };
   for (const d of weekDates) {
-    if (d >= todayIso && !protectedSessions[d]) delete next[d];
+    if (d >= todayIso && !protectedSessions[d] && !trained.has(d)) delete next[d];
   }
   return { ...profile, weeklyLocks: { ...next, ...replanned } };
 }

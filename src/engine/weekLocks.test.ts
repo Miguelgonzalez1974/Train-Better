@@ -3,7 +3,7 @@ import { generateSessionForDate, isCachedSessionStale, toHistoryEntry } from './
 import { resolveWeekLocks } from './weekLocks';
 import { toLocalIsoDate } from './periodization';
 import { historyStamp } from '../data/athlete/historyStamp';
-import { makeProfile, consecutiveDates } from './__fixtures';
+import { makeMacro, makeProfile, makeStrengthGoal, consecutiveDates } from './__fixtures';
 import { SESSION_GEN_VERSION, type AthleteProfile, type DailySession, type SessionHistoryEntry } from '../data/athlete/types';
 
 const START = '2026-01-05'; // lunes, semana 1 del macro fixture
@@ -127,5 +127,66 @@ describe('resolveWeekLocks', () => {
     const other = { ...lock, strengthMovementId: 'definitely-not-the-cached-one' };
     expect(isCachedSessionStale(session, other)).toBe(true);
     expect(isCachedSessionStale({ ...session, editedByAthlete: true }, other)).toBe(false);
+  });
+});
+
+describe('semana con un objetivo de snatch y bloqueos de un motor anterior', () => {
+  const macro = makeMacro({ id: 'real', startDate: '2026-11-09', endDate: '2027-04-04' });
+  const base = makeProfile({ trainingDaysPerWeek: 6, macrocycles: [macro], goals: [makeStrengthGoal('snatch')] });
+  const [L, M, X, J, V] = consecutiveDates('2026-11-30', 5);
+  /** La familia del oly del día: la del levantamiento principal o, en un día de complejo, la del complejo. */
+  const mainOly = (s: DailySession) => s.blocks.find((b) => b.block === 'oly' && !b.subgroup && b.reps !== '2-3' && !b.complex)?.movementId ?? s.blocks.find((b) => b.block === 'oly' && b.complex)?.complex?.id;
+  const family = (id: string | undefined) => (!id ? '-' : id.includes('snatch') || id.startsWith('sn') ? 'S' : 'C');
+
+  /** La semana como la dejó el motor con el fallo: martes, miércoles y viernes con snatch, y sin sello de versión. */
+  const staleWeek = () => {
+    const planned = resolveWeekLocks(base, [], base.goals, iso(L), L);
+    const weeklyLocks = Object.fromEntries(
+      Object.entries(planned.weeklyLocks ?? {}).map(([date, lock]) => {
+        const { gen: _gen, ...rest } = lock;
+        const leaked = [iso(M), iso(X), iso(V)].includes(date);
+        return [date, leaked ? { ...rest, olyMovementId: 'snatch', olyComplexId: undefined } : rest];
+      }),
+    );
+    return { ...planned, weeklyLocks } as AthleteProfile;
+  };
+  const today = new Date('2026-12-01T21:00:00');
+
+  it('con el objetivo de snatch, la semana alterna y nunca repite familia dos días seguidos', () => {
+    for (const n of [5, 6] as const) {
+      const profile = makeProfile({ trainingDaysPerWeek: n, macrocycles: [macro], goals: base.goals });
+      for (let w = 0; w < 8; w++) {
+        const monday = new Date(2026, 10, 30 + 7 * w, 12);
+        const locked = resolveWeekLocks(profile, [], profile.goals, iso(monday), monday);
+        const days = consecutiveDates(iso(monday), 5).map((d) => family(mainOly(generateSessionForDate(locked, [], d, profile.goals))));
+        days.forEach((f, i) => {
+          if (i > 0 && f !== '-') expect(f, `${n} días, semana ${w}: ${days.join(' ')}`).not.toBe(days[i - 1]);
+        });
+      }
+    }
+  });
+
+  it('replanifica desde hoy: lo de hoy se queda y el miércoles pasa a clean porque hoy fue snatch', () => {
+    const stale = staleWeek();
+    // Lo que hizo: el martes, snatch (por el fallo).
+    const entry = (date: string): SessionHistoryEntry => ({ date, mesocycleWeek: 4, movementIds: ['snatch', 'back-squat'], rxOrScaled: 'rx', rpe: 7, durationMin: 60 });
+    const history = [entry(iso(L)), entry(iso(M))];
+    const next = resolveWeekLocks(stale, history, base.goals, iso(M), today);
+    expect(next).not.toBe(stale);
+    // Lo de hoy no se toca.
+    expect(next.weeklyLocks?.[iso(M)]).toEqual(stale.weeklyLocks?.[iso(M)]);
+    // Lo que queda: clean el miércoles, recuperación el jueves, clean el viernes.
+    const week = [X, J, V].map((d) => family(mainOly(generateSessionForDate(next, history, d, base.goals))));
+    expect(week).toEqual(['C', '-', 'C']);
+    for (const d of [X, V]) expect(next.weeklyLocks?.[iso(d)]?.gen).toBe(SESSION_GEN_VERSION);
+    // Y no vuelve a replanificar.
+    expect(resolveWeekLocks(next, history, base.goals, iso(M), today)).toBe(next);
+  });
+
+  it('un día que aún no está anotado también se replanifica, con el plan ya sin el fallo', () => {
+    const stale = staleWeek();
+    const next = resolveWeekLocks(stale, [], base.goals, iso(M), today);
+    const week = [M, X, J, V].map((d) => family(mainOly(generateSessionForDate(next, [], d, base.goals))));
+    expect(week).toEqual(['C', 'S', '-', 'C']);
   });
 });

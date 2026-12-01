@@ -1452,7 +1452,8 @@ function buildOlyBlock(
 
     if (pref.movementId && !candidates.some((c) => c.id === pref.movementId)) {
       const preferredMovement = getMovementById(pref.movementId);
-      const sameFamily = preferredMovement && (family === 'snatch' ? preferredMovement.id.includes('snatch') : true);
+      // El movimiento del objetivo solo entra en su propia familia: con un objetivo de snatch, un día de clean sigue siendo de clean.
+      const sameFamily = preferredMovement && (family === 'snatch' ? preferredMovement.id.includes('snatch') : preferredMovement.id.includes('clean') || preferredMovement.id.includes('jerk'));
       if (preferredMovement && sameFamily) candidates = [...candidates, preferredMovement];
     }
 
@@ -5655,6 +5656,8 @@ export function planWeekLocks(
       if (!workingHistory.some((h) => h.date === dateIso)) workingHistory = [...workingHistory, toHistoryEntry(fixed, 'rx', 7, 60)];
       continue;
     }
+    // Un día que ya está en el historial real (entrenado) no se planifica de nuevo: cuenta tal cual para los siguientes.
+    if (workingHistory.some((h) => h.date === dateIso)) continue;
     // Simulacion de planificacion: ver `planningPass` (el veto por estado real no aplica al decidir la estructura).
     planningPass = true;
     let session: DailySession;
@@ -5689,7 +5692,7 @@ export function planWeekLocks(
     // que ese dia no cambie de estructura (doble <-> normal) al regenerarse.
     const doubleWod = session.doubleWod ? true : undefined;
     if (strengthMovementId || olyMovementId || olyComplexId || accessoryMovements || wodBenchmarkId || doubleWod) {
-      locks[dateIso] = { strengthMovementId, olyMovementId, olyComplexId, accessoryMovements, wodBenchmarkId, doubleWod, doubleDecided: isDoubleWodEnabled() ? true : undefined, split: usesWeeklySplit(profile) ? true : undefined, plannedOn: options?.plannedOn };
+      locks[dateIso] = { strengthMovementId, olyMovementId, olyComplexId, accessoryMovements, wodBenchmarkId, doubleWod, doubleDecided: isDoubleWodEnabled() ? true : undefined, split: usesWeeklySplit(profile) ? true : undefined, plannedOn: options?.plannedOn, gen: SESSION_GEN_VERSION };
     }
     workingHistory = [...workingHistory, toHistoryEntry(session, 'rx', 7, 60)];
   }
