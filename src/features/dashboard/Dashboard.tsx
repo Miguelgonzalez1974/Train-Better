@@ -72,6 +72,7 @@ import { markRingHintSeen, ringHintSeen } from '../../lib/ringHint';
 import { DayHeader, DaySelector, dayLabel, ringDayLabel, shiftDay, useDaySwipe } from './DashNav';
 import { DayRows } from './DayRows';
 import { HeartLines } from './HeartLines';
+import { dayWodLabels } from './heartDay';
 import { dayHeart } from '../../engine/wodHeart';
 import { PartGuard } from '../shell/PartGuard';
 import { buildSessionCard } from './sessionCardModel';
@@ -921,7 +922,7 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
         onNavigateToPlanificacion={onNavigateToPlanificacion}
         onAddWorkout={() => setWorkoutSheet({ editing: null })}
         onEditWorkout={(id) => setWorkoutSheet({ editing: (profile.workouts ?? []).find((w) => w.id === id) ?? null })}
-        pulse={dayHeart(profile.wodHeartLog, dayIso).length > 0 ? <PartGuard name="el pulso del WOD" fallback={null}><HeartLines key={dayIso} records={dayHeart(profile.wodHeartLog, dayIso)} /></PartGuard> : undefined}
+        pulse={dayHeart(profile.wodHeartLog, dayIso).length > 0 ? <PartGuard name="el pulso del WOD" fallback={null}><HeartLines key={dayIso} dayIso={dayIso} labels={dayWodLabels(profile, history, dayIso, isToday ? todaySession : null)} /></PartGuard> : undefined}
         // Tu nivel: tus mediciones, solo hoy.
         extra={
           <>

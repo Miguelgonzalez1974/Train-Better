@@ -574,10 +574,13 @@ function TabataConfigRow({
 export function TrainingTimer({
   caps,
   track,
+  heartLabels,
   scope = 'main',
 }: {
   caps?: Partial<Record<1 | 2, WodCap | null>>;
   track?: Partial<Record<1 | 2, TrackConfig | null>>;
+  /** De qué entreno es el pulso que se graba, por parte del WOD (ver `wodLabelsOf`). */
+  heartLabels?: Partial<Record<1 | 2, string>>;
   /** `preview`: el reloj de la vista previa de otro día — cronometra el WOD de ese día sin guardar nada y se pinta por encima de su ventana. */
   scope?: ClockScope;
 } = {}) {
@@ -999,8 +1002,10 @@ export function TrainingTimer({
 
   // El pulso de la pulsera se graba mientras corre cualquiera de los cronómetros del WOD (el descanso entre series no cuenta).
   const wodClockRunning = workoutRunning || emomRunning || tabataRunning;
+  const heartLabel = workoutRunning ? (heartLabels?.[runPart] ?? 'Cronómetro') : emomRunning ? 'EMOM' : tabataRunning ? 'Tabata' : undefined;
   useEffect(() => {
-    if (!preview) wodHeart.setRunning(wodClockRunning);
+    if (!preview) wodHeart.setRunning(wodClockRunning, heartLabel);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wodClockRunning, preview]);
   useEffect(() => {
     if (preview) return;

@@ -74,6 +74,27 @@ describe('grabación del pulso del WOD', () => {
     expect(log()).toHaveLength(2);
   });
 
+  it('guarda de qué entreno es; el nombre que le pongas manda y un registro borrado no vuelve', () => {
+    const { recorder, beat, log, env } = setup();
+    recorder.setRunning(true, 'Fran');
+    beat(70, 150);
+    recorder.setRunning(false);
+    expect(log()[0].label).toBe('Fran');
+    env.save({ ...log()[0], label: 'Row · Wall Ball', updatedAt: 71_000 });
+    recorder.setRunning(true, 'Fran');
+    beat(70, 150);
+    recorder.setRunning(false);
+    expect(log()).toHaveLength(1);
+    expect(log()[0]).toMatchObject({ label: 'Row · Wall Ball', durationSec: 140 });
+    env.save({ ...log()[0], deleted: true, updatedAt: 141_000 });
+    recorder.setRunning(true);
+    beat(70, 150);
+    recorder.setRunning(false);
+    expect(log()).toHaveLength(1);
+    expect(log()[0].deleted).toBe(true);
+    expect(log()[0].durationSec).toBe(140);
+  });
+
   it('sin pulsera no guarda nada', () => {
     const { recorder, wait, saved } = setup();
     recorder.setRunning(true);

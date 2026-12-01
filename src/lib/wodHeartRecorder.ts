@@ -26,6 +26,8 @@ interface Run {
   /** Desde cuándo corre el tramo abierto; null en pausa. */
   since: number | null;
   samples: number[];
+  /** De qué entreno es (ver `WodHeartRecord.label`). */
+  label?: string;
 }
 
 export interface WodHeartState {
@@ -79,7 +81,12 @@ export function createWodHeartRecorder(env: WodHeartEnv) {
     const profile = env.profile();
     // El máximo de referencia sale de los demás WOD: este todavía se está contando.
     const others = (profile.wodHeartLog ?? []).filter((x) => recordKey(x) !== recordKey(r));
-    return summarizeWod(r, Math.floor(activeMs(r) / 1000), heartReference({ ...profile, wodHeartLog: others }, r.date), env.now());
+    const stored = (profile.wodHeartLog ?? []).find((x) => recordKey(x) === recordKey(r));
+    // Un registro que borraste no vuelve; y el nombre que le hayas puesto manda sobre el del cronómetro.
+    if (stored?.deleted) return null;
+    const record = summarizeWod(r, Math.floor(activeMs(r) / 1000), heartReference({ ...profile, wodHeartLog: others }, r.date), env.now());
+    const label = stored?.label ?? r.label;
+    return record && label ? { ...record, label } : record;
   };
   function commit(record: WodHeartRecord) {
     env.save(record);
@@ -131,13 +138,13 @@ export function createWodHeartRecorder(env: WodHeartEnv) {
     },
     snapshot: () => state,
     /** El cronómetro del WOD arranca, sigue o se para. */
-    setRunning(running: boolean) {
+    setRunning(running: boolean, label?: string) {
       if (!running) return stop();
       if (run && run.since !== null) return;
       endWatch();
       recent = [];
       if (run) run.since = env.now();
-      else run = { date: env.today(), startedAt: env.now(), activeMs: 0, since: env.now(), samples: [] };
+      else run = { date: env.today(), startedAt: env.now(), activeMs: 0, since: env.now(), samples: [], ...(label ? { label } : {}) };
       draftAt = env.now();
       set({ running: true });
     },
@@ -175,15 +182,18 @@ export function createWodHeartRecorder(env: WodHeartEnv) {
   };
 }
 
+/** Guarda (o cambia) un registro de pulso en el perfil sin perder los demás. */
+export function saveWodHeart(record: WodHeartRecord): void {
+  const profile = athleteRepository.getProfile();
+  athleteRepository.saveProfile({ ...profile, wodHeartLog: mergeHeartLog(profile.wodHeartLog, [record]) });
+}
+
 export const wodHeart = createWodHeartRecorder({
   monitor: heartRate,
   now: () => Date.now(),
   today: () => toLocalIsoDate(new Date()),
   profile: () => athleteRepository.getProfile(),
-  save: (record) => {
-    const profile = athleteRepository.getProfile();
-    athleteRepository.saveProfile({ ...profile, wodHeartLog: mergeHeartLog(profile.wodHeartLog, [record]) });
-  },
+  save: saveWodHeart,
   storage: typeof localStorage === 'undefined' ? null : localStorage,
 });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { WodHeartRecord } from '../data/athlete/types';
-import { addSample, coverageOf, dayHeartSummary, dominantZone, heartPoints, heartReference, maxHrByAge, mergeHeartLog, summarizeWod, zoneOf, zoneRanges } from './wodHeart';
+import { addSample, coverageOf, dayHeart, dayHeartSummary, dominantZone, heartClock, heartPoints, heartReference, maxHrByAge, mergeHeartLog, summarizeWod, zoneOf, zoneRanges } from './wodHeart';
 
 const REF = { rest: 49, maxRef: 172 };
 const run = (samples: number[]) => ({ date: '2026-12-07', startedAt: 1000, samples });
@@ -40,6 +40,22 @@ describe('referencias de pulso', () => {
 
   it('reparte las zonas por el recorrido entre reposo y máximo', () => {
     expect([100, 123, 137, 148, 160].map((bpm) => zoneOf(bpm, REF))).toEqual([1, 2, 3, 4, 5]);
+  });
+});
+
+describe('nombre, hora y borrado', () => {
+  it('los borrados no cuentan ni para el día ni para el máximo de referencia', () => {
+    const log = [record(), record({ startedAt: 2000, deleted: true, sustainedMax: 190 })];
+    expect(dayHeart(log, '2026-12-07')).toHaveLength(1);
+    expect(heartReference({ birthYear: 1974, wodHeartLog: log }, '2026-12-07').maxRef).toBe(172);
+  });
+
+  it('la hora solo sale si es real, y el nombre viaja en el resumen', () => {
+    expect(heartClock(1)).toBeNull();
+    const at = new Date(2026, 11, 7, 18, 5).getTime();
+    expect(heartClock(at)).toBe('18:05');
+    expect(summarizeWod({ ...run(Array(100).fill(130)), label: 'Fran' }, 100, REF, 1)?.label).toBe('Fran');
+    expect(summarizeWod(run(Array(100).fill(130)), 100, REF, 1)).not.toHaveProperty('label');
   });
 });
 

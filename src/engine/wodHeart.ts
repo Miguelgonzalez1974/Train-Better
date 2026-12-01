@@ -48,7 +48,7 @@ export interface HeartReference {
  * reposo, el de esa mañana o, sin él, la mediana de las dos últimas semanas.
  */
 export function heartReference(profile: Pick<AthleteProfile, 'birthYear' | 'readinessLog' | 'hrvHistory' | 'wodHeartLog'>, dateIso: string): HeartReference {
-  const seen = (profile.wodHeartLog ?? []).map((r) => r.sustainedMax);
+  const seen = (profile.wodHeartLog ?? []).filter((r) => !r.deleted).map((r) => r.sustainedMax);
   const maxRef = Math.max(maxHrByAge(profile.birthYear, dateIso) ?? DEFAULT_MAX_HR, ...seen);
   const since = new Date(`${dateIso}T12:00:00`);
   since.setDate(since.getDate() - REST_DAYS);
@@ -87,7 +87,7 @@ export function addSample(samples: number[], second: number, bpm: number): void 
 
 /** El resumen de un cronómetro; null si es demasiado corto o no llegó ninguna lectura. */
 export function summarizeWod(
-  run: { date: string; startedAt: number; samples: number[] },
+  run: { date: string; startedAt: number; samples: number[]; label?: string },
   durationSec: number,
   reference: HeartReference,
   now: number,
@@ -111,6 +111,7 @@ export function summarizeWod(
     zones,
     maxRef: used.maxRef,
     rest: used.rest,
+    ...(run.label ? { label: run.label } : {}),
   };
 }
 
@@ -122,9 +123,16 @@ export function heartPoints(r: WodHeartRecord): number | null {
   return Math.round(r.zones.reduce((sum, seconds, i) => sum + (seconds / 60) * (i + 1), 0) / LOAD_PER_POINT);
 }
 
-/** Los WOD con pulso de un día, en orden. */
+/** La hora de inicio de un cronómetro («18:32»); null si no es una hora real (un registro de prueba). */
+export function heartClock(startedAt: number): string | null {
+  if (!(startedAt > 1e12)) return null;
+  const d = new Date(startedAt);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+/** Los WOD con pulso de un día, en orden (sin los borrados). */
 export const dayHeart = (log: WodHeartRecord[] | undefined, dateIso: string): WodHeartRecord[] =>
-  (log ?? []).filter((r) => r.date === dateIso).sort((a, b) => a.startedAt - b.startedAt);
+  (log ?? []).filter((r) => r.date === dateIso && !r.deleted).sort((a, b) => a.startedAt - b.startedAt);
 
 /** El día de un vistazo: cuánto marcó el cronómetro y lo que diría el pulso (null si en alguno faltó señal). */
 export function dayHeartSummary(records: WodHeartRecord[]): { minutes: number; points: number | null } | null {

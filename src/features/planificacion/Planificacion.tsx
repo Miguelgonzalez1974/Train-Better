@@ -120,6 +120,7 @@ import { getReadinessCheckForDate, getReadinessFactor } from '../../engine/readi
 import type { WodScaleState } from './WodScaleBox';
 import { buildComplexPool } from '../../engine/olyComplexes';
 import { ReviewDeck } from './ReviewDeck';
+import { wodLabelsOf } from './wodHeartLabels';
 import { buildClosedEntry, liftRpeEntry, patchBlock, recordProgressionFor, withLoggedBlocks, type BlockLog } from './sessionClose';
 import { TrainingTimer, type TrackConfig } from './TrainingTimer';
 import { isSoftDay } from './clockProps';
@@ -1489,7 +1490,7 @@ export function Planificacion({ onNavigateToObjetivos, onNavigateToPerfil }: Pla
       <Modal open={showReasons} onClose={() => setShowReasons(false)} title="Por qué tu sesión es así hoy">
         <CoachReasonsList reasons={session?.coachReasons ?? []} />
       </Modal>
-      {session && !session.isRestDay && <TrainingTimer caps={wodCaps} track={trackConfigs} />}
+      {session && !session.isRestDay && <TrainingTimer caps={wodCaps} track={trackConfigs} heartLabels={wodLabelsOf(session.blocks)} />}
       {reviewMode && session && !session.isRestDay && !alreadyCompletedToday && (
         <ReviewDeck
           session={session}

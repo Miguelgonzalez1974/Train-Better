@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { Check, Heart } from 'lucide-react';
 import { athleteRepository } from '../../data/athlete/athleteRepository';
 import { toLocalIsoDate } from '../../engine/periodization';
-import { coverageOf, dayHeart, MIN_COVERAGE } from '../../engine/wodHeart';
+import { coverageOf, dayHeart, heartClock, MIN_COVERAGE } from '../../engine/wodHeart';
 import { wodHeart } from '../../lib/wodHeartRecorder';
 import { ZoneRows } from '../shell/HeartZones';
 import { PartGuard } from '../shell/PartGuard';
@@ -28,7 +28,7 @@ function Card() {
   const { now, status } = useHeartRate();
   const todayIso = toLocalIsoDate(new Date());
   const stored = dayHeart(athleteRepository.getProfile().wodHeartLog, todayIso);
-  const record = state.record?.date === todayIso ? state.record : stored[stored.length - 1];
+  const record = stored[stored.length - 1];
   if (state.running || !record) return null;
   const measuring = state.recoveryUntil !== null && status === 'connected' ? Math.ceil((state.recoveryUntil - Math.max(now, record.updatedAt)) / 1000) : 0;
   const coverage = coverageOf(record);
@@ -38,7 +38,8 @@ function Card() {
       <div className="flex items-center justify-between gap-2">
         <p className="flex items-center gap-1.5 text-[13px] font-semibold text-neutral-100">
           <Heart size={14} strokeWidth={2.5} className="text-brand-orange" aria-hidden="true" />
-          Tu pulso en el WOD
+          <span>{record.label ?? 'Tu pulso en el WOD'}</span>
+          {heartClock(record.startedAt) && <span className="num font-normal text-neutral-400">· {heartClock(record.startedAt)}</span>}
         </p>
         <span className="flex items-center gap-1 text-[11px] font-semibold text-good">
           <Check size={12} strokeWidth={3} aria-hidden="true" />
@@ -46,7 +47,7 @@ function Card() {
         </span>
       </div>
       <p className="text-[11px] text-neutral-500">
-        {mmss(record.durationSec)} · {coverage >= 0.99 ? 'sin cortes' : `con señal el ${Math.round(coverage * 100)} % del tiempo`}
+        duró {mmss(record.durationSec)} · {coverage >= 0.99 ? 'sin cortes' : `con señal el ${Math.round(coverage * 100)} % del tiempo`}
       </p>
       <div className="mt-2 grid grid-cols-3 gap-1.5">
         <Figure value={String(record.avg)} label="media" />
