@@ -2,11 +2,10 @@ import { useState } from 'react';
 import { ChevronDown, Heart } from 'lucide-react';
 import type { WodHeartRecord } from '../../data/athlete/types';
 import { coverageOf, dominantZone, heartPoints } from '../../engine/wodHeart';
-import { ZONE_META, ZoneBar, ZoneLegend, ZoneRows, zoneTime } from '../shell/HeartZones';
+import { ZoneBar, ZoneLegend, ZoneRows, zoneTime } from '../shell/HeartZones';
 
 function HeartLine({ record }: { record: WodHeartRecord }) {
   const [open, setOpen] = useState(false);
-  const main = dominantZone(record);
   const points = heartPoints(record);
   return (
     <div className="rounded-[10px] bg-white/[0.05]" data-testid="heart-line">
@@ -22,14 +21,7 @@ function HeartLine({ record }: { record: WodHeartRecord }) {
           {record.avg} media · {record.max} máximo{record.recovery === undefined ? '' : ` · −${record.recovery} en 1 min`}
         </span>
         <ZoneBar zones={record.zones} />
-        {!open && (
-          <>
-            <ZoneLegend />
-            <span className="text-xs text-neutral-300">
-              Sobre todo <b className="font-semibold text-white">{ZONE_META[main].name.toLowerCase()}</b>: <span className="num">{zoneTime(record.zones[main])}</span>
-            </span>
-          </>
-        )}
+        {!open && <ZoneLegend main={dominantZone(record)} />}
       </button>
       {open && (
         <div className="px-3 pb-3">

@@ -23,13 +23,13 @@ export function ZoneBar({ zones }: { zones: number[] }) {
   );
 }
 
-/** La leyenda de la barra: el color y el nombre de cada zona, en su mismo orden. */
-export function ZoneLegend() {
+/** La leyenda de la barra en una sola fila pequeña: el color y el nombre de cada zona, en su mismo orden; en negrita, `main` (en la que más se ha estado). */
+export function ZoneLegend({ main }: { main: number }) {
   return (
-    <span className="flex flex-wrap gap-x-2.5 gap-y-1 text-[11px] text-neutral-400">
-      {ZONE_META.map((z) => (
-        <span key={z.name} className="flex items-center gap-1">
-          <Dot color={z.color} />
+    <span className="flex flex-wrap justify-between gap-x-1 gap-y-0.5 whitespace-nowrap text-[10px] leading-tight text-neutral-400" data-testid="zone-legend">
+      {ZONE_META.map((z, i) => (
+        <span key={z.name} className={`flex items-center gap-[3px] ${i === main ? 'font-bold text-white' : ''}`}>
+          <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: z.color }} aria-hidden="true" />
           {z.name}
         </span>
       ))}
