@@ -227,7 +227,7 @@ export function DayRing({
   const over = effort !== null && effort > target.high;
   const plannedValue = planned?.strain ?? null;
   const estimated = isToday && readiness.estimated && !trained && energy.gained === 0;
-  const now = energy.energy;
+  const now = energy.shown;
   const word = now === null ? 'Sin datos' : estimated ? 'Estimada' : 'Energía';
   /** Con cuánta se salió, si ya queda menos: es el tramo suave del aro. */
   const started = now !== null && !estimated && energy.morning !== null && energy.morning > now ? energy.morning : null;

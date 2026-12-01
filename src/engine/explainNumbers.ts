@@ -2,7 +2,8 @@ import type { StrainTarget } from '../data/athlete/types';
 import type { AcwrResult } from './loadMetrics';
 import { strainFit, type PlanFit, type PlannedStrain } from './plannedStrain';
 import type { ReadinessScore } from './readinessScore';
-import { morningRows } from './energy';
+import { DAY_DRAIN_FROM, DAY_DRAIN_TO, DAY_DRAIN_TOTAL, morningRows } from './energy';
+import type { DayCurve } from './dayCurve';
 import type { StrainStatus } from './strain';
 
 /**
@@ -36,6 +37,8 @@ export interface Explanation {
   foot: string;
   /** El primero es el botón principal. */
   actions: { label: string; action: ExplainAction }[];
+  /** La curva del día (solo la energía). */
+  curve?: DayCurve | null;
 }
 
 const comma = (n: number) => String(n).replace('.', ',');
@@ -88,7 +91,16 @@ export interface EnergyExplainInput {
   pending: number;
   projected: number | null;
   isToday: boolean;
+  /** Lo que se enseña como energía (la calculada menos el gasto del día); sin él, `energy`. */
+  shown?: number | null;
+  /** El gasto del día hasta ahora (o entero, en un día pasado). */
+  drain?: number;
+  /** A la hora en que sueles entrenar y con cuánta energía llegarías (solo hoy, antes de entrenar). */
+  arrival?: { hour: number; energy: number } | null;
+  curve?: DayCurve | null;
 }
+
+const hourText = (h: number) => `${Math.floor(h)}:${h % 1 ? '30' : '00'}`;
 
 /** La energía que queda: con cuánta se salió, lo que ha restado cada entreno y cómo corrige la respuesta de la noche. */
 export function explainEnergy(i: EnergyExplainInput): Explanation {
@@ -103,18 +115,33 @@ export function explainEnergy(i: EnergyExplainInput): Explanation {
       actions: [{ label: 'Ver la preparación', action: 'ver-preparacion' }],
     };
   }
+  const shown = i.shown ?? i.energy;
+  const drain = i.drain ?? 0;
   const rows: ExplainRow[] = [{ kind: 'plain', label: i.isToday ? 'Has salido con' : 'Saliste con', value: `${i.morning} %` }];
+  if (drain > 0) rows.push({ kind: 'delta', label: i.isToday ? 'Gasto del día, hasta ahora' : 'Gasto del día', value: -drain });
   for (const d of i.done) rows.push({ kind: 'delta', label: d.name, value: (d.gain ?? 0) - d.cost });
   if (i.energy !== i.computed) rows.push({ kind: 'delta', label: 'Tu respuesta de la noche', value: i.energy - i.computed });
-  if (i.pending > 0 && i.projected !== null) rows.push({ kind: 'plain', label: 'Si haces lo que falta', value: `${i.projected} %` });
+  if (i.pending > 0 && i.projected !== null) {
+    if (i.arrival) {
+      rows.push({ kind: 'plain', label: `Entreno previsto, ~${hourText(i.arrival.hour)}`, value: `≈ −${i.pending}` });
+      rows.push({ kind: 'plain', label: 'Llegarás al entreno con', value: `≈ ${i.arrival.energy} %` });
+    }
+    rows.push({ kind: 'plain', label: 'Si haces lo que falta', value: `${i.projected} %` });
+  }
+  const first = drain > 0 && i.done.length === 0 && i.isToday;
   return {
     id: 'energia',
-    lead: i.isToday ? `Te queda un ${i.energy} %.` : `Acabaste con un ${i.energy} %.`,
+    lead: i.isToday ? `Te queda un ${shown} %.` : `Acabaste con un ${shown} %.`,
     tone: 'neutral',
-    text: i.done.length === 0 ? 'Aún no has gastado nada: es la energía con la que sales.' : 'Cada entreno resta 1 punto por cada 20 de RPE por minutos. El descanso, la movilidad y la recuperación suave suman.',
+    text: first
+      ? `Es tu energía de ahora: sales con ${i.morning} %, el día te gasta unos ${DAY_DRAIN_TOTAL} puntos entre las ${DAY_DRAIN_FROM}:00 y las ${DAY_DRAIN_TO}:00 y el entreno restará lo suyo.`
+      : i.done.length === 0
+        ? 'Aún no has gastado nada: es la energía con la que sales.'
+        : 'Cada entreno resta 1 punto por cada 20 de RPE por minutos. El descanso, la movilidad y la recuperación suman.',
     rows,
-    foot: 'Es una estimación con tu RPE, la duración y tu sueño. Si dices cómo acabas el día, se corrige.',
+    foot: drain > 0 ? 'Estimada: el gasto del día es un valor estándar (no se mide) y el sueño lo recupera. Si dices cómo acabas el día, se corrige.' : 'Es una estimación con tu RPE, la duración y tu sueño. Si dices cómo acabas el día, se corrige.',
     actions: [{ label: 'Ir a la sesión', action: 'planificacion' }],
+    curve: i.curve ?? null,
   };
 }
 

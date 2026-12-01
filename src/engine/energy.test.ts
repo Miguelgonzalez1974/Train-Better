@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PainFlag, ReadinessCheck, SessionHistoryEntry } from '../data/athlete/types';
-import { CARRY_SHARE, costOfSrpe, eveningEnergy, hoursText, morningEnergy, morningRows, nightAdjust, shiftIso, shortNightPenalty, sleepFraction, sleepGain, type EnergyInput } from './energy';
+import { CARRY_SHARE, costOfSrpe, eveningEnergy, hoursText, morningEnergy, morningRows, nightAdjust, shiftIso, shortNightPenalty, sleepFraction, sleepGain, dayDrain, dayDrainRaw, type EnergyInput } from './energy';
 
 const TODAY = '2026-11-20';
 const day = (back: number) => shiftIso(TODAY, -back);
@@ -146,5 +146,13 @@ describe('la noche corta', () => {
     expect(morningRows(short).find((r) => r.key === 'noche-corta')).toMatchObject({ value: -11, detail: 'Menos de 6 h' });
     expect(morningEnergy(input({ readinessLog: log(4.9, 5) }), TODAY)).toMatchObject({ shortNight: 16, shortNightRepeat: true });
     expect(morningRows(morningEnergy(input({ readinessLog: log(7) }), TODAY)).some((r) => r.key === 'noche-corta')).toBe(false);
+  });
+});
+
+describe('el gasto del día', () => {
+  it('baja de 0 a 20 entre las 7:00 y las 23:00, y fuera de ese rango se queda en los extremos', () => {
+    expect([5, 7, 11, 15, 19, 23, 26].map(dayDrain)).toEqual([0, 0, 5, 10, 15, 20, 20]);
+    expect(dayDrainRaw(9)).toBeCloseTo(2.5, 5);
+    expect(dayDrain(8.9)).toBe(2);
   });
 });

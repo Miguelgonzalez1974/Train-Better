@@ -12,6 +12,7 @@ import type { RexSuggestion, RexTarget } from './rexDashboard';
 import type { RexScreen } from './rexAskRouter';
 import { RexTileGrid, type PanelTile } from './RexTileGrid';
 import { ExplainRows } from './ExplainRows';
+import { DayCurveChart } from './DayCurveChart';
 import { TILE_ICONS } from './rexTileIcons';
 import { GLOBAL_TILES, groupOfSection, loadTilePrefs, saveTilePrefs, type TileContext, type TilePrefs } from './rexTiles';
 
@@ -659,6 +660,7 @@ export function RexCorner({
                         {answer.text}
                       </p>
                       {answer.rows && answer.rows.length > 0 && <ExplainRows rows={answer.rows} />}
+                      {answer.curve && <DayCurveChart curve={answer.curve} />}
                       {answer.foot && <p className="mt-2 text-[11px] leading-snug text-neutral-500">{answer.foot}</p>}
                       {answer.actions.length > 0 && (
                         <div className="mt-2 flex flex-wrap gap-1.5">

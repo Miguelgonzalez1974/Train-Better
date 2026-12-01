@@ -6,7 +6,7 @@ import { explainEnergy } from '../../engine/explainNumbers';
 import { companionTrainedDates } from '../../engine/companionLoad';
 import { loadHistoryFor } from '../../engine/readinessAt';
 import { ensureStrainTarget } from '../../engine/strainTarget';
-import { buildDayEnergy, hourOf, shareOut, tomorrowEstimate, workoutName } from './dayEnergy';
+import { buildDayEnergy, hourOf, shareOut, tomorrowEstimate, usualTrainingHour, workoutName } from './dayEnergy';
 
 const DAY = '2026-11-26';
 const session = {
@@ -105,6 +105,63 @@ describe('el día en energía', () => {
       { kind: 'plain', label: 'Si haces lo que falta', value: '46 %' },
     ]);
     expect(explainEnergy({ morning: null, done: [], energy: null, computed: null, pending: 0, projected: null, isToday: true }).rows).toEqual([]);
+  });
+});
+
+describe('el gasto del día', () => {
+  it('sin hora no cuenta nada: lo de siempre', () => {
+    const day = buildDayEnergy(input(makeProfile()));
+    expect(day).toMatchObject({ drain: 0, energy: 42, shown: 42 });
+  });
+
+  it('hoy baja con las horas y se enseña restado, sin tocar la energía de la cadena', () => {
+    const at = (hour: number) => buildDayEnergy({ ...input(makeProfile(), []), hour });
+    expect(at(7)).toMatchObject({ drain: 0, energy: 70, shown: 70 });
+    expect(at(15)).toMatchObject({ drain: 10, energy: 70, shown: 60 });
+    expect(at(23)).toMatchObject({ drain: 20, energy: 70, shown: 50 });
+    expect(at(26).drain).toBe(20);
+  });
+
+  it('un día pasado lleva el gasto entero y uno futuro, nada; lo previsto cuenta desde lo que se enseña', () => {
+    expect(buildDayEnergy({ ...input(makeProfile()), hour: 23 })).toMatchObject({ energy: 42, shown: 22 });
+    expect(buildDayEnergy({ ...input(makeProfile(), []), hour: 0 }).shown).toBe(70);
+    const planned = buildDayEnergy({ ...input(makeProfile(), []), hour: 15, plannedSession: { rpe: 7, minutes: 80 } });
+    expect(planned).toMatchObject({ shown: 60, pending: 28, projected: 42, shownProjected: 32 });
+  });
+
+  it('sin preparación no hay gasto ni energía que enseñar', () => {
+    expect(buildDayEnergy({ ...input(makeProfile()), morning: null, hour: 15 })).toMatchObject({ drain: 0, shown: null, shownProjected: null });
+  });
+
+  it('suma el descanso o la respuesta de la noche como ajuste', () => {
+    const profile = { ...makeProfile(), nightLog: [{ date: DAY, feel: 'bien' as const }] };
+    expect(buildDayEnergy({ ...input(profile), hour: 23 })).toMatchObject({ energy: 56, adjust: 14, shown: 36 });
+  });
+
+  it('Rex lo explica con el gasto del día y con cuánta energía llegas al entreno', () => {
+    const e = explainEnergy({
+      morning: 86, done: [], energy: 86, computed: 86, pending: 15, projected: 61, isToday: true,
+      shown: 76, drain: 10, arrival: { hour: 18, energy: 72 },
+    });
+    expect(e.lead).toBe('Te queda un 76 %.');
+    expect(e.text).toContain('el día te gasta unos 20 puntos entre las 7:00 y las 23:00');
+    expect(e.rows).toEqual([
+      { kind: 'plain', label: 'Has salido con', value: '86 %' },
+      { kind: 'delta', label: 'Gasto del día, hasta ahora', value: -10 },
+      { kind: 'plain', label: 'Entreno previsto, ~18:00', value: '≈ −15' },
+      { kind: 'plain', label: 'Llegarás al entreno con', value: '≈ 72 %' },
+      { kind: 'plain', label: 'Si haces lo que falta', value: '61 %' },
+    ]);
+    expect(e.foot).toContain('valor estándar');
+    expect(explainEnergy({ morning: 86, done: [], energy: 66, computed: 66, pending: 0, projected: null, isToday: false, shown: 46, drain: 20 }).lead).toBe('Acabaste con un 46 %.');
+  });
+
+  it('la hora a la que sueles entrenar sale de cuándo cerraste las sesiones', () => {
+    const closed = (date: string, closedAt: string, durationMin: number): SessionHistoryEntry => ({ ...entry, date, closedAt, durationMin });
+    expect(usualTrainingHour([])).toBeNull();
+    expect(usualTrainingHour([closed('2026-11-24', '19:00', 60)])).toBeNull();
+    expect(usualTrainingHour([closed('2026-11-24', '19:00', 60), closed('2026-11-25', '19:10', 70), closed('2026-11-26', '18:40', 40)])).toBe(18);
+    expect(usualTrainingHour([entry, { ...entry, date: '2026-11-25', closedAt: undefined }])).toBeNull();
   });
 });
 

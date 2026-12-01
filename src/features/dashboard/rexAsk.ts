@@ -10,6 +10,7 @@ import type { DataQuestion, WhyAbout } from './rexData';
 import type { AdaptRequest } from '../../lib/sessionAdapt';
 import type { PartKey } from '../../engine/sessionParts';
 import type { ExplainRow } from '../../engine/explainNumbers';
+import type { DayCurve } from '../../engine/dayCurve';
 import type { PainArea } from '../../data/athlete/types';
 import type { PainFollowUp } from '../../engine/painFlags';
 import type { NewRexNote, NoteSelector } from '../../engine/rexNotes';
@@ -83,6 +84,8 @@ export interface AskAnswer {
   rows?: ExplainRow[];
   /** Una nota al pie, más pequeña. */
   foot?: string;
+  /** La curva de la energía del día (solo la respuesta sobre la energía). */
+  curve?: DayCurve | null;
 }
 
 /** Minúsculas, sin acentos y con los espacios normalizados. */

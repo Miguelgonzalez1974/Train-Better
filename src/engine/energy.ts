@@ -5,6 +5,8 @@
  *     horas), menos lo que arrastras (parte de lo entrenado los dos últimos días o las agujetas, lo mayor), tu estrés y tu ánimo, un HRV
  *     bajo, una carga fuera de lo seguro y las molestias. Esa cifra es tu PREPARACIÓN y no se mueve en todo el día.
  *   - Una noche corta (menos de 6 h contadas por ti o por la pulsera) además RESTA, y más si encadenas dos.
+ *   - A lo largo del día, la energía que se ENSEÑA baja además por estar activo (`dayDrain`): una convención, no una medición. La cadena de días
+ *     (lo que usa mañana) no lo cuenta; se recupera durmiendo.
  *   - Cada entreno resta: 1 punto por cada 20 de RPE × minutos.
  *   - Un descanso que decides, la movilidad y una recuperación suave SUMAN (ver `energyBonus.ts`); esa recuperación no resta ni se arrastra.
  *   - Por la noche, si contestas cómo acabas el día, tu respuesta corrige la cifra con la que te vas a dormir. «Bien» y «Normal» nunca la bajan;
@@ -91,6 +93,20 @@ export function shortNightPenalty(check: Pick<ReadinessCheck, 'sleepHours'> | un
   const base = Math.min(SHORT_NIGHT_MAX, Math.round((SHORT_NIGHT_HOURS - (check?.sleepHours ?? SHORT_NIGHT_HOURS)) * SHORT_NIGHT_PER_HOUR));
   return base + (isShortNight(previous) ? SHORT_NIGHT_REPEAT : 0);
 }
+
+/**
+ * El gasto del día por estar activo: unos 20 puntos entre las 7:00 y las 23:00 de un día normal, repartidos por horas. Es una convención (no se mide);
+ * solo cambia la energía que se enseña durante el día, no la preparación de mañana.
+ */
+export const DAY_DRAIN_TOTAL = 20;
+export const DAY_DRAIN_FROM = 7;
+export const DAY_DRAIN_TO = 23;
+
+/** Lo que lleva gastado el día a esa hora, sin redondear (la curva). */
+export const dayDrainRaw = (hour: number): number => DAY_DRAIN_TOTAL * Math.max(0, Math.min(1, (hour - DAY_DRAIN_FROM) / (DAY_DRAIN_TO - DAY_DRAIN_FROM)));
+
+/** Lo mismo, redondeado: el número que se enseña. */
+export const dayDrain = (hour: number): number => Math.round(dayDrainRaw(hour));
 
 /** Los puntos que se recuperan durmiendo `hours` partiendo de `from`. */
 export const sleepGain = (from: number, hours: number): number => Math.round((100 - from) * sleepFraction(hours));

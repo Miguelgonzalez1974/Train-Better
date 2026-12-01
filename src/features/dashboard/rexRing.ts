@@ -56,5 +56,6 @@ export function explanationToAnswer(exp: Explanation): AskAnswer {
     actions: exp.actions.map((a) => ({ label: a.label, target: ACTION_TARGET[a.action] })),
     rows: exp.rows,
     foot: exp.foot || undefined,
+    ...(exp.curve ? { curve: exp.curve } : {}),
   };
 }

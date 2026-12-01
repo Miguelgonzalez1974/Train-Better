@@ -1,6 +1,6 @@
 import type { AthleteProfile, DailySession, DayWorkout, NightFeel, SessionHistoryEntry, WorkoutKind, WorkSetEntry } from '../../data/athlete/types';
 import { MOBILITY_ZONE_LABEL } from '../../data/mobility';
-import { clampEnergy, costOfSrpe, daySpend, nightAdjust, shiftIso, shortNightPenalty, sleepGain, CARRY_SHARE } from '../../engine/energy';
+import { clampEnergy, costOfSrpe, dayDrain, daySpend, nightAdjust, shiftIso, shortNightPenalty, sleepGain, CARRY_SHARE } from '../../engine/energy';
 import { dayBonuses, NO_BONUS } from '../../engine/energyBonus';
 import { isRestMarked } from '../../engine/restDays';
 import { loadHistoryFor } from '../../engine/readinessAt';
@@ -63,6 +63,14 @@ export interface DayEnergy {
   /** Lo que costaría lo que queda por hacer y con cuánto se acabaría. */
   pending: number;
   projected: number | null;
+  /** Lo que lleva gastado el día por estar activo (ver `dayDrain`): crece con las horas hoy, entero en un día pasado. */
+  drain: number;
+  /** Lo que sumaron el descanso, la movilidad y la respuesta de la noche (lo que no son entrenos ni gasto del día). */
+  adjust: number;
+  /** La energía que se ENSEÑA: la que queda menos el gasto del día. `energy` sigue siendo la de la cadena (la que usa mañana). */
+  shown: number | null;
+  /** Con cuánta se acabaría lo que queda por hacer, contando el gasto del día. */
+  shownProjected: number | null;
   /** El esfuerzo del día (0-100) con todo lo hecho. */
   effort: number;
 }
@@ -100,6 +108,8 @@ export interface DayEnergyInput {
   plannedProgram?: { rpe: number; minutes: number } | null;
   /** Las series anotadas: de ellas sale la línea pequeña de la sesión. */
   workLog?: WorkSetEntry[];
+  /** La hora del día para el gasto del día: la de ahora hoy, la de cierre (23) en un día pasado, 0 en uno futuro. Sin ella, no se cuenta gasto del día. */
+  hour?: number;
 }
 
 export function buildDayEnergy(input: DayEnergyInput): DayEnergy {
@@ -180,6 +190,8 @@ export function buildDayEnergy(input: DayEnergyInput): DayEnergy {
   const nightFeel = profile.nightLog?.find((n) => n.date === dateIso)?.feel;
   const computed = morning === null ? null : clampEnergy(morning - spent + bonus.total);
   const energy = computed === null ? null : nightAdjust(computed, nightFeel);
+  const drain = morning === null || input.hour === undefined ? 0 : dayDrain(input.hour);
+  const shown = energy === null ? null : clampEnergy(energy - drain);
   return {
     morning,
     // El descanso encabeza el día; después, lo entrenado en su orden, la movilidad y lo que falta.
@@ -191,8 +203,28 @@ export function buildDayEnergy(input: DayEnergyInput): DayEnergy {
     energy,
     pending,
     projected: energy === null ? null : clampEnergy(energy - pending),
+    drain,
+    adjust: bonus.total + (energy !== null && computed !== null ? energy - computed : 0),
+    shown,
+    shownProjected: shown === null ? null : clampEnergy(shown - pending),
     effort: strainFromSrpe(done.reduce((s, i) => s + i.rpe * i.minutes, 0)),
   };
+}
+
+/** «19:40» del cierre de las sesiones pasadas → la hora a la que soléis entrenar (la mediana del inicio, a medias horas); null con menos de 2 datos. */
+export function usualTrainingHour(history: SessionHistoryEntry[]): number | null {
+  const starts = [...history]
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .slice(-20)
+    .flatMap((h) => {
+      const end = hourOf(h.closedAt);
+      return end === null || !(h.durationMin > 0) ? [] : [Math.max(0, end - h.durationMin / 60)];
+    })
+    .sort((a, b) => a - b);
+  if (starts.length < 2) return null;
+  const mid = starts.length / 2;
+  const median = starts.length % 2 ? starts[Math.floor(mid)] : (starts[mid - 1] + starts[mid]) / 2;
+  return Math.round(median * 2) / 2;
 }
 
 /** Con cuánta energía se amanecería mañana si se acaba así y se duermen esas horas (sin el check-in, que luego lo ajusta). */

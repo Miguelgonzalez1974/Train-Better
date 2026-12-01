@@ -48,7 +48,9 @@ import { resolveTodaySession } from './todaySession';
 import type { StrainView } from './StrainRing';
 import { isoDiffDays, toLocalIsoDate } from '../../engine/periodization';
 import { BalanceBox, DayRing } from './DayRing';
-import { buildDayEnergy, isTraining, tomorrowEstimate } from './dayEnergy';
+import { buildDayEnergy, isTraining, tomorrowEstimate, usualTrainingHour } from './dayEnergy';
+import { buildDayCurve } from '../../engine/dayCurve';
+import { clampEnergy, DAY_DRAIN_TO, dayDrain } from '../../engine/energy';
 import { MobilitySuggestion } from './MobilitySuggestion';
 import { shiftIso } from '../../engine/energy';
 import { MOBILITY_ZONE_LABEL, type MobilityZone } from '../../data/mobility';
@@ -116,6 +118,11 @@ import { NutritionModal } from './NutritionModal';
 
 /** Desde esta hora sale la pregunta de cómo acabas el día. */
 const NIGHT_FROM_HOUR = 20;
+/** La hora de ahora, en horas («19,5» = las 19:30). */
+const hourNow = (): number => {
+  const d = new Date();
+  return d.getHours() + d.getMinutes() / 60;
+};
 
 interface DashboardProps {
   onNavigateToPlanificacion: () => void;
@@ -333,6 +340,12 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
     withProgram: companionExtra !== null,
   });
 
+  // La hora de ahora (cada 5 minutos): el gasto del día hace bajar la energía que se enseña a lo largo del día.
+  const [nowHour, setNowHour] = useState(hourNow);
+  useEffect(() => {
+    const id = window.setInterval(() => setNowHour(hourNow()), 5 * 60 * 1000);
+    return () => window.clearInterval(id);
+  }, []);
   // El día elegido contado en energía: con cuánta saliste, lo que resta cada cosa y lo que queda (ver `dayEnergy.ts`).
   const dayMacroSession = isToday ? (todayEntry ? todayCached : todaySession) : (profile.sessionCache?.[dayIso] ?? null);
   const dayEnergyInput = {
@@ -344,6 +357,8 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
     plannedSession: isToday && !todayEntry && todaySession ? estimatePlannedStrain(todaySession, history, strainLearned.bias, null) : null,
     plannedProgram: isToday ? companionExtra : null,
     workLog: athleteRepository.getWorkLog(),
+    // Hoy, la hora de ahora; un día pasado, el gasto entero; uno futuro, nada.
+    hour: isToday ? nowHour : dayIso > todayIso ? 0 : DAY_DRAIN_TO,
   };
   const dayEnergy = buildDayEnergy(dayEnergyInput);
   /** Lo que restaría un entreno aún sin guardar: la misma cuenta que luego sale en su fila. */
@@ -677,6 +692,22 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
     }
   }
 
+  /** La curva del día y, antes de entrenar, con cuánta energía llegarías a la hora en que sueles hacerlo. */
+  const pendingSession = dayEnergy.items.find((i) => !i.done && i.kind === 'sesion');
+  const usualHour = isToday && pendingSession ? usualTrainingHour(history) : null;
+  const plannedAt = usualHour !== null && usualHour > nowHour ? usualHour : null;
+  const energyArrival = plannedAt !== null && dayEnergy.shown !== null ? { hour: plannedAt, energy: clampEnergy(dayEnergy.shown + dayDrain(nowHour) - dayDrain(plannedAt)) } : null;
+  const energyCurve =
+    dayEnergy.morning === null || dayEnergy.shown === null
+      ? null
+      : buildDayCurve({
+          morning: dayEnergy.morning,
+          nowHour: isToday ? nowHour : null,
+          done: dayEnergy.items.filter((i) => i.done).map((i) => ({ name: i.name, hour: i.start, cost: i.cost })),
+          adjust: dayEnergy.adjust,
+          pending: plannedAt !== null && pendingSession ? { name: pendingSession.name, hour: plannedAt, cost: pendingSession.cost } : null,
+        });
+
   /** «Pregúntale a Rex»: lo que cuenta de cada número del anillo (con el desglose real), y a dónde lleva cada botón de su globo. */
   const explanations = {
     preparacion: explainReadiness(shown.readiness),
@@ -686,8 +717,12 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
       energy: dayEnergy.energy,
       computed: dayEnergy.computed,
       pending: dayEnergy.pending,
-      projected: dayEnergy.projected,
+      projected: dayEnergy.shownProjected,
       isToday,
+      shown: dayEnergy.shown,
+      drain: dayEnergy.drain,
+      arrival: energyArrival,
+      curve: energyCurve,
     }),
     carga: explainLoad(shown.acwr, shown.readiness.loadPenalty),
     realizado: explainDone({
