@@ -184,6 +184,22 @@ const TONE_TEXT: Record<ClockTone, string> = { neon: 'text-brand-neon', gold: 't
 const TONE_BG: Record<ClockTone, string> = { neon: 'bg-brand-neon', gold: 'bg-brand-gold', orange: 'bg-brand-orange' };
 const TONE_TINT: Record<ClockTone, string> = { neon: 'bg-brand-neon/25', gold: 'bg-brand-gold/25', orange: 'bg-brand-orange/30' };
 
+/**
+ * La cifra del tiempo en el panel del reloj (el de dentro de la pantalla, no el de pantalla completa): con la pulsera conectada va dentro del
+ * arco de zonas de pulso, más pequeña que sola; sin ella, la cifra grande de siempre. `orange`: terminado, último minuto o límite alcanzado.
+ */
+function PanelClock({ time, orange, small }: { time: string; orange: boolean; small?: boolean }) {
+  const { connected } = useShownBpm();
+  if (!connected) {
+    return <p className={`py-1 text-center ${small ? 'text-[4.5rem]' : 'text-[5.5rem]'} font-bold leading-none tabular-nums ${orange ? 'text-brand-orange' : 'text-white'}`}>{time}</p>;
+  }
+  return (
+    <div className="relative mx-auto my-1 h-52 w-full max-w-[17rem]">
+      <ClockGauge time={time} backing={false} timeClass={orange ? 'text-brand-orange' : 'text-white'} />
+    </div>
+  );
+}
+
 interface FullscreenClockProps {
   label: string;
   sub?: string;
@@ -1524,7 +1540,7 @@ export function TrainingTimer({
         </button>
       ) : mode === 'rest' ? (
         <>
-          <p className={`py-1 text-center text-[5.5rem] font-bold leading-none tabular-nums ${done ? 'text-brand-orange' : 'text-white'}`}>{mmss(remaining)}</p>
+          <PanelClock time={mmss(remaining)} orange={done} />
 
           <div className="my-2.5 grid grid-cols-4 gap-1.5">
             {PRESETS.map((p) => (
@@ -1567,9 +1583,7 @@ export function TrainingTimer({
             editable={!workoutRunning && !capHit}
             onChange={setCapOverride}
           />
-          <p className={`py-1 text-center ${trackView && trackView.labels.length > 6 ? 'text-[4.5rem]' : 'text-[5.5rem]'} font-bold leading-none tabular-nums ${capHit || lastMinute ? 'text-brand-orange' : 'text-white'}`}>
-            {mmss(workoutElapsed)}
-          </p>
+          <PanelClock time={mmss(workoutElapsed)} orange={capHit || lastMinute} small={Boolean(trackView && trackView.labels.length > 6)} />
           {effectiveCap && (
             <div className="mb-2">
               <div className="h-2.5 overflow-hidden rounded-full bg-white/10" role="progressbar" aria-label="Avance hasta el límite de tiempo" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(capProgress * 100)}>
@@ -1707,9 +1721,7 @@ export function TrainingTimer({
               <p className={`text-center text-xl font-bold uppercase tracking-wide ${emomDone ? 'text-brand-orange' : 'text-brand-gold'}`}>
                 {emomDone ? '¡EMOM completo!' : `Minuto ${emomRound} de ${emomTotalRounds}`}
               </p>
-              <p className={`py-1 text-center text-[5.5rem] font-bold leading-none tabular-nums ${emomDone ? 'text-brand-orange' : 'text-white'}`}>
-                {emomDone ? `${emomTotalRounds}/${emomTotalRounds}` : mmss(emomRemaining)}
-              </p>
+              <PanelClock time={emomDone ? `${emomTotalRounds}/${emomTotalRounds}` : mmss(emomRemaining)} orange={emomDone} />
               <p className="mb-1 mt-1 text-center text-[11px] text-neutral-500">
                 {emomDone ? 'Bien hecho.' : 'Termina el trabajo y descansa lo que quede del minuto.'}
               </p>
@@ -1750,9 +1762,7 @@ export function TrainingTimer({
               <p className={`text-center text-xs font-bold uppercase tracking-wide ${tabataDone ? 'text-brand-orange' : tabataPhase === 'work' ? 'text-brand-orange' : 'text-brand-gold'}`}>
                 {tabataDone ? '¡Tabata completo!' : tabataPhase === 'work' ? 'Trabajo' : 'Descanso'}
               </p>
-              <p className={`py-1 text-center text-[5.5rem] font-bold leading-none tabular-nums ${tabataDone ? 'text-brand-orange' : 'text-white'}`}>
-                {tabataDone ? `${tabataTotalRounds}/${tabataTotalRounds}` : mmss(tabataRemaining)}
-              </p>
+              <PanelClock time={tabataDone ? `${tabataTotalRounds}/${tabataTotalRounds}` : mmss(tabataRemaining)} orange={tabataDone} />
               <p className="mb-1 mt-1 text-center text-xl font-bold text-neutral-200">
                 {tabataDone ? 'Bien hecho.' : `Ronda ${tabataRound} de ${tabataTotalRounds}`}
               </p>

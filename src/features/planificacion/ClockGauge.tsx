@@ -19,7 +19,7 @@ const arc = (from: number, to: number): string => `M${point(from)} A${RADIUS} ${
  * (de Muy suave a Máxima, con los colores de siempre) con una marca que dice dónde estás. Debajo del tiempo, el pulso y el nombre de la
  * zona. Sin pulsera no se usa: el reloj se queda como era. La marca y el color usan el pulso suavizado, no saltan con una lectura mala.
  */
-export function ClockGauge({ time }: { time: string }) {
+export function ClockGauge({ time, backing = true, timeClass = 'text-white' }: { time: string; backing?: boolean; timeClass?: string }) {
   const { bpm } = useShownBpm();
   const reference = useReference();
   const position = bpm === null ? null : gaugePosition(bpm, reference);
@@ -28,12 +28,12 @@ export function ClockGauge({ time }: { time: string }) {
   return (
     <svg
       viewBox="0 0 300 262"
-      className="absolute inset-0 h-full w-full"
+      className={`absolute inset-0 h-full w-full ${timeClass}`}
       role="img"
       aria-label={zone ? `Pulso ${text}, zona ${zone.name}. Tiempo ${time}` : `Sin lectura de pulso. Tiempo ${time}`}
       data-testid="hr-fullscreen"
     >
-      <path d={arc(GAUGE_START_DEG, GAUGE_START_DEG + GAUGE_ZONE_DEG * 5)} fill="none" stroke="#000" strokeOpacity={0.6} strokeWidth={30} strokeLinecap="round" />
+      {backing && <path d={arc(GAUGE_START_DEG, GAUGE_START_DEG + GAUGE_ZONE_DEG * 5)} fill="none" stroke="#000" strokeOpacity={0.6} strokeWidth={30} strokeLinecap="round" />}
       {ZONE_META.map((z, i) => (
         <path
           key={z.name}
@@ -49,7 +49,7 @@ export function ClockGauge({ time }: { time: string }) {
           <circle cx={CX + RADIUS} cy={CY} r={9} fill="#fff" stroke={zone?.color} strokeWidth={4} />
         </g>
       )}
-      <text x={CX} y={168} textAnchor="middle" fill="#fff" fontSize={time.length > 5 ? 50 : 64} fontWeight={900} style={{ fontVariantNumeric: 'tabular-nums' }} aria-live="off">
+      <text x={CX} y={168} textAnchor="middle" fill="currentColor" fontSize={time.length > 5 ? 50 : 64} fontWeight={900} style={{ fontVariantNumeric: 'tabular-nums' }} aria-live="off">
         {time}
       </text>
       <text x={CX} y={212} textAnchor="middle" fill={zone?.color ?? '#a3a3a3'} fontSize={30} fontWeight={900} style={{ fontVariantNumeric: 'tabular-nums' }}>
