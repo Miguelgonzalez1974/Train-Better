@@ -4,6 +4,7 @@ import { strainFit, type PlanFit, type PlannedStrain } from './plannedStrain';
 import type { ReadinessScore } from './readinessScore';
 import { DAY_DRAIN_FROM, DAY_DRAIN_TO, DAY_DRAIN_TOTAL, morningRows } from './energy';
 import type { DayCurve } from './dayCurve';
+import type { StrapBlock } from './strapDay';
 import type { StrainStatus } from './strain';
 
 /**
@@ -39,6 +40,8 @@ export interface Explanation {
   actions: { label: string; action: ExplainAction }[];
   /** La curva del día (solo la energía). */
   curve?: DayCurve | null;
+  /** Lo que ha medido la pulsera (solo la energía): informa, no cambia nada. */
+  strap?: StrapBlock | null;
 }
 
 const comma = (n: number) => String(n).replace('.', ',');
@@ -98,6 +101,7 @@ export interface EnergyExplainInput {
   /** A la hora en que sueles entrenar y con cuánta energía llegarías (solo hoy, antes de entrenar). */
   arrival?: { hour: number; energy: number } | null;
   curve?: DayCurve | null;
+  strap?: StrapBlock | null;
 }
 
 const hourText = (h: number) => `${Math.floor(h)}:${h % 1 ? '30' : '00'}`;
@@ -142,6 +146,7 @@ export function explainEnergy(i: EnergyExplainInput): Explanation {
     foot: drain > 0 ? 'Estimada: el gasto del día es un valor estándar (no se mide) y el sueño lo recupera. Si dices cómo acabas el día, se corrige.' : 'Es una estimación con tu RPE, la duración y tu sueño. Si dices cómo acabas el día, se corrige.',
     actions: [{ label: 'Ir a la sesión', action: 'planificacion' }],
     curve: i.curve ?? null,
+    strap: i.strap ?? null,
   };
 }
 

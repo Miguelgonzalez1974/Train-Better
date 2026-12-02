@@ -57,5 +57,6 @@ export function explanationToAnswer(exp: Explanation): AskAnswer {
     rows: exp.rows,
     foot: exp.foot || undefined,
     ...(exp.curve ? { curve: exp.curve } : {}),
+    ...(exp.strap ? { strap: exp.strap } : {}),
   };
 }

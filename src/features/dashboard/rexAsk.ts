@@ -11,6 +11,7 @@ import type { AdaptRequest } from '../../lib/sessionAdapt';
 import type { PartKey } from '../../engine/sessionParts';
 import type { ExplainRow } from '../../engine/explainNumbers';
 import type { DayCurve } from '../../engine/dayCurve';
+import type { StrapBlock } from '../../engine/strapDay';
 import type { PainArea } from '../../data/athlete/types';
 import type { PainFollowUp } from '../../engine/painFlags';
 import type { NewRexNote, NoteSelector } from '../../engine/rexNotes';
@@ -86,6 +87,8 @@ export interface AskAnswer {
   foot?: string;
   /** La curva de la energía del día (solo la respuesta sobre la energía). */
   curve?: DayCurve | null;
+  /** Lo que ha medido la pulsera (la respuesta sobre la energía). */
+  strap?: StrapBlock | null;
 }
 
 /** Minúsculas, sin acentos y con los espacios normalizados. */

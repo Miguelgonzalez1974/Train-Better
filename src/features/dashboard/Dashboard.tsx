@@ -50,6 +50,8 @@ import { isoDiffDays, toLocalIsoDate } from '../../engine/periodization';
 import { BalanceBox, DayRing } from './DayRing';
 import { buildDayEnergy, isTraining, tomorrowEstimate, usualTrainingHour } from './dayEnergy';
 import { buildDayCurve } from '../../engine/dayCurve';
+import { buildStrapBlock } from '../../engine/strapDay';
+import { useStrapDay } from './useStrapDay';
 import { clampEnergy, DAY_DRAIN_TO, dayDrain } from '../../engine/energy';
 import { MobilitySuggestion } from './MobilitySuggestion';
 import { shiftIso } from '../../engine/energy';
@@ -346,6 +348,8 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
     const id = window.setInterval(() => setNowHour(hourNow()), 5 * 60 * 1000);
     return () => window.clearInterval(id);
   }, []);
+  // Lo que ha medido la pulsera ese día (Zepp → Intervals): actividades y pasos. Solo informa.
+  const strapDay = useStrapDay(dayIso, isToday ? 10 * 60 * 1000 : null);
   // El día elegido contado en energía: con cuánta saliste, lo que resta cada cosa y lo que queda (ver `dayEnergy.ts`).
   const dayMacroSession = isToday ? (todayEntry ? todayCached : todaySession) : (profile.sessionCache?.[dayIso] ?? null);
   const dayEnergyInput = {
@@ -692,6 +696,9 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
     }
   }
 
+  /** La hora de la sesión ya hecha (de cuándo se cerró y cuánto duró): con ella se casa lo que Zepp detectó. */
+  const doneSession = dayEnergy.items.find((i) => i.kind === 'sesion' && i.done);
+  const sessionWindow = doneSession && doneSession.start !== null ? { startHour: doneSession.start, endHour: doneSession.start + doneSession.minutes / 60 } : null;
   /** La curva del día y, antes de entrenar, con cuánta energía llegarías a la hora en que sueles hacerlo. */
   const pendingSession = dayEnergy.items.find((i) => !i.done && i.kind === 'sesion');
   const usualHour = isToday && pendingSession ? usualTrainingHour(history) : null;
@@ -723,6 +730,7 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
       drain: dayEnergy.drain,
       arrival: energyArrival,
       curve: energyCurve,
+      strap: buildStrapBlock(strapDay, sessionWindow, isToday),
     }),
     carga: explainLoad(shown.acwr, shown.readiness.loadPenalty),
     realizado: explainDone({

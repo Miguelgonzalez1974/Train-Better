@@ -1,5 +1,6 @@
 import { HR_MAX, HR_MIN, HRV_MAX_RMSSD, HRV_MIN_RMSSD } from '../engine/hrv';
 import type { StrapNight } from '../engine/strapNights';
+import type { StrapActivity, StrapDay } from '../engine/strapDay';
 
 /**
  * Las noches de la pulsera a través de Intervals.icu (la pulsera sincroniza con Zepp y Zepp con Intervals). Solo se LEE. La clave se guarda
@@ -69,25 +70,78 @@ export function nightsFrom(data: unknown): StrapNight[] {
   return out;
 }
 
-export async function fetchNights(credentials: IntervalsCredentials, oldestIso: string, newestIso: string, fetchFn: typeof fetch = fetch): Promise<StrapNight[]> {
+/** Una lectura de Intervals (solo GET): la clave va en la cabecera, nunca en la dirección. */
+async function getJson(credentials: IntervalsCredentials, path: string, fetchFn: typeof fetch): Promise<unknown> {
   let auth: string;
   try {
     auth = btoa(`API_KEY:${credentials.apiKey}`);
   } catch {
     throw new IntervalsError('clave');
   }
-  const url = `https://intervals.icu/api/v1/athlete/${encodeURIComponent(credentials.athleteId)}/wellness?oldest=${oldestIso}&newest=${newestIso}`;
+  const url = `https://intervals.icu/api/v1/athlete/${encodeURIComponent(credentials.athleteId)}/${path}`;
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), TIMEOUT_MS);
   try {
     const response = await fetchFn(url, { headers: { Authorization: `Basic ${auth}` }, cache: 'no-store', signal: abort.signal });
     if (response.status === 401 || response.status === 403 || response.status === 404) throw new IntervalsError('clave');
     if (!response.ok) throw new IntervalsError('red');
-    return nightsFrom(await response.json());
+    return await response.json();
   } catch (error) {
     if (error instanceof IntervalsError) throw error;
     throw new IntervalsError('red');
   } finally {
     clearTimeout(timer);
   }
+}
+
+export async function fetchNights(credentials: IntervalsCredentials, oldestIso: string, newestIso: string, fetchFn: typeof fetch = fetch): Promise<StrapNight[]> {
+  return nightsFrom(await getJson(credentials, `wellness?oldest=${oldestIso}&newest=${newestIso}`, fetchFn));
+}
+
+const isDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+
+/** Los pasos de un día, de la lista de «wellness»; null si no vienen o no tienen sentido. */
+export function stepsFrom(data: unknown, dateIso: string): number | null {
+  if (!Array.isArray(data)) return null;
+  const row = (data as Record<string, unknown>[]).find((r) => r?.id === dateIso);
+  return within(row?.steps, 1, 200_000) ?? null;
+}
+
+/** Las actividades de la lista de Intervals que se pueden leer (una de Strava llega vacía): su hora, su duración, su pulso y su carga. */
+export function activitiesFrom(data: unknown): StrapActivity[] {
+  if (!Array.isArray(data)) return [];
+  const out: StrapActivity[] = [];
+  for (const row of data as Record<string, unknown>[]) {
+    const start = typeof row?.start_date_local === 'string' ? row.start_date_local.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})/) : null;
+    const seconds = within(row.moving_time, 60, 12 * 3600) ?? within(row.elapsed_time, 60, 12 * 3600);
+    if (!start || seconds === undefined) continue;
+    const trimp = within(row.trimp, 0, 2000) ?? within(row.hr_load, 0, 2000);
+    out.push({
+      id: String(row.id ?? `${start[1]}T${start[2]}:${start[3]}`),
+      date: start[1],
+      startHour: Number(start[2]) + Number(start[3]) / 60,
+      minutes: Math.round((seconds / 60) * 10) / 10,
+      avgHr: within(row.average_heartrate, HR_MIN, 230) ?? null,
+      maxHr: within(row.max_heartrate, HR_MIN, 230) ?? null,
+      trimp: trimp === undefined ? null : trimp,
+      name: typeof row.name === 'string' ? row.name : 'Actividad',
+    });
+  }
+  return out;
+}
+
+/** Lo que ha medido la pulsera ese día: sus actividades y sus pasos. Si una de las dos lecturas falla, se enseña la otra; si fallan las dos, falla. */
+export async function fetchStrapDay(credentials: IntervalsCredentials, dateIso: string, fetchFn: typeof fetch = fetch): Promise<StrapDay> {
+  if (!isDate(dateIso)) throw new IntervalsError('red');
+  const [activities, wellness] = await Promise.allSettled([
+    getJson(credentials, `activities?oldest=${dateIso}&newest=${dateIso}`, fetchFn),
+    getJson(credentials, `wellness?oldest=${dateIso}&newest=${dateIso}`, fetchFn),
+  ]);
+  if (activities.status === 'rejected' && wellness.status === 'rejected') throw activities.reason;
+  return {
+    date: dateIso,
+    steps: wellness.status === 'fulfilled' ? stepsFrom(wellness.value, dateIso) : null,
+    activities: activities.status === 'fulfilled' ? activitiesFrom(activities.value).filter((a) => a.date === dateIso) : [],
+    fetchedAt: Date.now(),
+  };
 }

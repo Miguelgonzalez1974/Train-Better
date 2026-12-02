@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { clearIntervals, fetchNights, IntervalsError, loadIntervals, nightsFrom, saveIntervals } from './intervals';
+import { activitiesFrom, clearIntervals, fetchNights, fetchStrapDay, IntervalsError, loadIntervals, nightsFrom, saveIntervals, stepsFrom } from './intervals';
 
 const store = () => {
   const data = new Map<string, string>();
@@ -52,5 +52,51 @@ describe('Intervals.icu', () => {
     expect(await problem(reply(500))).toBe('red');
     expect(await problem(vi.fn(async () => Promise.reject(new TypeError('sin red'))))).toBe('red');
     expect(await problem(reply(200), { athleteId: 'i1', apiKey: 'ñ€' })).toBe('clave');
+  });
+});
+
+describe('las actividades y los pasos de la pulsera', () => {
+  const row = (over: Record<string, unknown> = {}) => ({ id: 'i1', start_date_local: '2026-12-02T10:24:00', name: 'Morning Entrenamiento', moving_time: 2549, average_heartrate: 122, max_heartrate: 151, trimp: 55.3, ...over });
+
+  it('lee la hora, la duración, el pulso y la carga, y descarta lo que no sirve', () => {
+    expect(activitiesFrom([row(), {}, row({ start_date_local: undefined }), row({ id: 'i2', moving_time: 20 }), row({ id: 'i3', average_heartrate: 900, trimp: undefined, hr_load: 12, moving_time: undefined, elapsed_time: 480 })])).toEqual([
+      { id: 'i1', date: '2026-12-02', startHour: 10.4, minutes: 42.5, avgHr: 122, maxHr: 151, trimp: 55.3, name: 'Morning Entrenamiento' },
+      { id: 'i3', date: '2026-12-02', startHour: 10.4, minutes: 8, avgHr: null, maxHr: 151, trimp: 12, name: 'Morning Entrenamiento' },
+    ]);
+    expect(activitiesFrom({ error: 'x' })).toEqual([]);
+  });
+
+  it('lee los pasos del día pedido', () => {
+    expect(stepsFrom([{ id: '2026-12-01', steps: 2764 }, { id: '2026-12-02', steps: 3099 }], '2026-12-02')).toBe(3099);
+    expect(stepsFrom([{ id: '2026-12-02' }], '2026-12-02')).toBeNull();
+    expect(stepsFrom([{ id: '2026-12-02', steps: 0 }], '2026-12-02')).toBeNull();
+    expect(stepsFrom('nada', '2026-12-02')).toBeNull();
+  });
+
+  it('pide las actividades y los pasos con la clave en la cabecera y se queda con las del día', async () => {
+    const fetchFn = vi.fn(async (url: string, _init?: RequestInit) => ({
+      ok: true,
+      status: 200,
+      json: async () => (url.includes('/activities') ? [row(), row({ id: 'ayer', start_date_local: '2026-12-01T18:00:00' })] : [{ id: '2026-12-02', steps: 3099 }]),
+    }) as Response);
+    const day = await fetchStrapDay(creds, '2026-12-02', fetchFn as unknown as typeof fetch);
+    expect(day).toMatchObject({ date: '2026-12-02', steps: 3099 });
+    expect(day.activities.map((a) => a.id)).toEqual(['i1']);
+    const urls = fetchFn.mock.calls.map(([url]) => url).sort();
+    expect(urls).toEqual([
+      'https://intervals.icu/api/v1/athlete/i123/activities?oldest=2026-12-02&newest=2026-12-02',
+      'https://intervals.icu/api/v1/athlete/i123/wellness?oldest=2026-12-02&newest=2026-12-02',
+    ]);
+    expect(urls.join()).not.toContain('clave');
+  });
+
+  it('si falla una de las dos lecturas enseña la otra; si fallan las dos, falla', async () => {
+    const only = (ok: string) =>
+      vi.fn(async (url: string) => (url.includes(ok) ? ({ ok: true, status: 200, json: async () => (ok === 'wellness' ? [{ id: '2026-12-02', steps: 500 }] : [row()]) } as Response) : ({ ok: false, status: 500, json: async () => ({}) } as Response)));
+    expect(await fetchStrapDay(creds, '2026-12-02', only('wellness') as unknown as typeof fetch)).toMatchObject({ steps: 500, activities: [] });
+    expect((await fetchStrapDay(creds, '2026-12-02', only('activities') as unknown as typeof fetch)).activities).toHaveLength(1);
+    await expect(fetchStrapDay(creds, '2026-12-02', reply(500) as unknown as typeof fetch)).rejects.toMatchObject({ problem: 'red' });
+    await expect(fetchStrapDay(creds, '2026-12-02', reply(401) as unknown as typeof fetch)).rejects.toMatchObject({ problem: 'clave' });
+    await expect(fetchStrapDay(creds, 'hoy', reply(200) as unknown as typeof fetch)).rejects.toBeInstanceOf(IntervalsError);
   });
 });
