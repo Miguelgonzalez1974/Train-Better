@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { Check, Heart } from 'lucide-react';
 import { athleteRepository } from '../../data/athlete/athleteRepository';
 import { toLocalIsoDate } from '../../engine/periodization';
@@ -6,6 +6,8 @@ import { coverageOf, dayHeart, heartClock, MIN_COVERAGE } from '../../engine/wod
 import { wodHeart } from '../../lib/wodHeartRecorder';
 import { ZoneRows } from '../shell/HeartZones';
 import { RecoveryLine } from '../shell/HeartRecovery';
+import { HeartCurve } from '../shell/HeartCurve';
+import { isFullCurve } from '../../engine/heartRecovery';
 import { PartGuard } from '../shell/PartGuard';
 import { useHeartRate } from './HeartRate';
 
@@ -27,11 +29,16 @@ function Card() {
   const state = useWodHeart();
   // Con la pulsera conectada se refresca cada segundo: así corre la cuenta atrás de la bajada.
   const { now, status } = useHeartRate();
+  // Pasados los 5 minutos de la curva, se cierra aunque la pulsera no mande otra lectura.
+  useEffect(() => {
+    if (state.curveUntil !== null && now >= state.curveUntil) wodHeart.tick();
+  }, [now, state.curveUntil]);
   const todayIso = toLocalIsoDate(new Date());
   const stored = dayHeart(athleteRepository.getProfile().wodHeartLog, todayIso);
   const record = stored[stored.length - 1];
   if (state.running || !record) return null;
   const measuring = state.recoveryUntil !== null && status === 'connected' ? Math.ceil((state.recoveryUntil - Math.max(now, record.updatedAt)) / 1000) : 0;
+  const curveLeft = state.curveUntil !== null && status === 'connected' ? Math.ceil((state.curveUntil - now) / 1000) : 0;
   const coverage = coverageOf(record);
 
   return (
@@ -64,6 +71,22 @@ function Card() {
         <p className="mt-2 rounded-lg border border-dashed border-white/25 px-2.5 py-1.5 text-[11px] leading-snug text-neutral-300" aria-live="polite">
           No desconectes: midiendo cuánto baja… <span className="num font-semibold">{mmss(Math.min(60, measuring))}</span>
         </p>
+      )}
+      {measuring <= 0 && curveLeft > 0 && (
+        <p className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-dashed border-white/25 px-2.5 py-1.5 text-[11px] leading-snug text-neutral-300" aria-live="polite" data-testid="curve-measuring">
+          <span>
+            Midiendo tu curva de recuperación… <span className="num font-semibold">{mmss(Math.min(300, curveLeft))}</span>
+          </span>
+          <button type="button" onClick={() => wodHeart.stopMeasuring()} className="shrink-0 rounded-md bg-white/10 px-2 py-1 text-[11px] font-semibold text-neutral-100 hover:bg-white/15">
+            Terminar ya
+          </button>
+        </p>
+      )}
+      {isFullCurve(record.after) && (
+        <div className="mt-2">
+          <p className="mb-1 text-[11px] text-neutral-400">Tu bajada en 5 minutos</p>
+          <HeartCurve record={record} figures={false} />
+        </div>
       )}
       <div className="mt-2">
         <ZoneRows record={record} />

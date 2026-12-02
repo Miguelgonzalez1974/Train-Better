@@ -912,6 +912,11 @@ export interface WodHeartRecord {
   rest: number;
   /** Pulsaciones que bajó en el minuto siguiente a parar; ausente si no se pudo medir. */
   recovery?: number;
+  /**
+   * La curva de bajada de los 5 minutos siguientes a parar: 61 lecturas (una cada 5 s, la primera es el pulso al parar), con 0 donde no hubo
+   * lectura. Ausente si no se pudo medir entera (ver `isFullCurve`): sin ella no se dibuja curva.
+   */
+  after?: number[];
   /** De qué entreno es («Fran», «Row · Wall Ball», «Tabata»…); ausente en los grabados antes de existir. */
   label?: string;
   /** El nombre con el que lo puso el cronómetro, por si lo cambias y quieres volver a él. */

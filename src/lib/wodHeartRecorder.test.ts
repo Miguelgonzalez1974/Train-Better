@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AthleteProfile, WodHeartRecord } from '../data/athlete/types';
+import { isFullCurve } from '../engine/heartRecovery';
 import { mergeHeartLog } from '../engine/wodHeart';
 import { createWodHeartRecorder } from './wodHeartRecorder';
 import type { HrSnapshot } from './heartRateMonitor';
@@ -125,5 +126,82 @@ describe('grabación del pulso del WOD', () => {
     expect(log()[0].durationSec).toBeGreaterThanOrEqual(195);
     reopened.recover();
     expect(log()).toHaveLength(1);
+  });
+
+  describe('la curva de los 5 minutos', () => {
+    /** Un WOD de 2 minutos a 170 y luego `seconds` segundos de bajada, una lectura por segundo, de 170 a 80. */
+    const afterWod = (seconds: number, status = 'connected') => {
+      const s = setup();
+      s.recorder.setRunning(true);
+      s.beat(120, 170);
+      s.recorder.setRunning(false);
+      for (let i = 1; i <= seconds; i++) s.beat(1, Math.round(170 - 90 * (1 - Math.exp(-i / 90))), status);
+      return s;
+    };
+
+    it('guarda la curva si se mide entera, con la cifra de 1 minuto intacta', () => {
+      const { log, recorder } = afterWod(300);
+      const record = log()[0];
+      expect(record.after).toHaveLength(61);
+      expect(isFullCurve(record.after)).toBe(true);
+      expect(record.after?.[0]).toBe(170);
+      expect(record.after?.[60]).toBeLessThan(record.after?.[12] ?? 0);
+      expect(record.recovery).toBeGreaterThan(0);
+      expect(recorder.snapshot().curveUntil).toBeNull();
+    });
+
+    it('un corte corto no la rompe', () => {
+      const s = setup();
+      s.recorder.setRunning(true);
+      s.beat(120, 170);
+      s.recorder.setRunning(false);
+      s.beat(100, 150);
+      s.beat(30, 150, 'reconnecting');
+      s.beat(170, 110);
+      s.beat(1, 100);
+      expect(isFullCurve(s.log()[0].after)).toBe(true);
+    });
+
+    it('si se corta antes de los 5 minutos no queda curva, pero sí la cifra de 1 minuto', () => {
+      const { log, recorder, beat } = afterWod(150);
+      expect(recorder.snapshot().curveUntil).not.toBeNull();
+      // Se cierra ese WOD y se empieza otro antes de los 5 minutos.
+      recorder.finish();
+      recorder.setRunning(true);
+      expect(recorder.snapshot().curveUntil).toBeNull();
+      beat(70, 160);
+      recorder.setRunning(false);
+      expect(log()).toHaveLength(2);
+      expect(log()[0].after).toBeUndefined();
+      expect(log()[0].recovery).toBeGreaterThan(0);
+    });
+
+    it('«Terminar ya» deja de medir y no guarda curva', () => {
+      const { log, recorder, beat } = afterWod(200);
+      recorder.stopMeasuring();
+      beat(120, 90);
+      expect(log()[0].after).toBeUndefined();
+      expect(recorder.snapshot().curveUntil).toBeNull();
+    });
+
+    it('si la pulsera calla justo al final, tick cierra la curva con lo medido', () => {
+      const { log, recorder, wait } = afterWod(296);
+      expect(log()[0].after).toBeUndefined();
+      wait(10);
+      recorder.tick();
+      expect(isFullCurve(log()[0].after)).toBe(true);
+    });
+
+    it('el nombre que le pongas mientras se mide se conserva', () => {
+      const s = setup();
+      s.recorder.setRunning(true, 'Fran');
+      s.beat(120, 170);
+      s.recorder.setRunning(false);
+      s.beat(100, 140);
+      s.env.save({ ...s.log()[0], label: 'Cindy', updatedAt: 220_500 });
+      s.beat(201, 100);
+      expect(s.log()[0].label).toBe('Cindy');
+      expect(isFullCurve(s.log()[0].after)).toBe(true);
+    });
   });
 });

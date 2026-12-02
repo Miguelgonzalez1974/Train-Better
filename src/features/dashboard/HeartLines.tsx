@@ -7,6 +7,8 @@ import { confirmSheet } from '../../lib/confirmSheet';
 import { saveWodHeart } from '../../lib/wodHeartRecorder';
 import { ZoneBar, ZoneLegend, ZoneRows } from '../shell/HeartZones';
 import { RecoveryLine } from '../shell/HeartRecovery';
+import { HeartCurve } from '../shell/HeartCurve';
+import { isFullCurve } from '../../engine/heartRecovery';
 
 /** El nombre que se pone a un cronómetro que no es de ninguno de los entrenos del día. */
 const OTHER = 'Cronómetro';
@@ -60,6 +62,12 @@ function HeartLine({ record, labels, onChanged }: { record: WodHeartRecord; labe
           <ZoneRows record={record} />
           {record.recovery !== undefined && (
             <p className="mt-2 text-[11px] leading-snug text-neutral-500">Recuperación: pulsaciones que baja tu corazón en el minuto después de parar. Más bajada, mejor recuperas.</p>
+          )}
+          {isFullCurve(record.after) && (
+            <div className="mt-3 border-t border-white/10 pt-2.5">
+              <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.03em] text-neutral-400">Tu bajada en 5 minutos</p>
+              <HeartCurve record={record} />
+            </div>
           )}
           <p className="mt-1.5 text-[11px] leading-snug text-neutral-500">
             Según tu máximo de {record.maxRef} y reposo de {record.rest}. Señal el {Math.round(coverageOf(record) * 100)} % del tiempo.

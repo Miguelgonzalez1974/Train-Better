@@ -36,6 +36,69 @@ export function recoveryAverage(log: WodHeartRecord[] | undefined, record: Pick<
   return { avg: Math.round(before.reduce((sum, r) => sum + (r.recovery ?? 0), 0) / before.length), n: before.length };
 }
 
+// --- La curva de los 5 minutos siguientes a parar ---
+
+/** Cuánto se sigue midiendo tras parar el cronómetro y cada cuántos segundos se guarda una lectura. */
+export const CURVE_SEC = 300;
+export const SLOT_SEC = 5;
+/** Las lecturas de una curva: una por cada 5 s, del segundo 0 al 300. */
+export const CURVE_SLOTS = CURVE_SEC / SLOT_SEC + 1;
+/** Con menos de esta parte de las lecturas, la medición no vale como curva. */
+const MIN_FILLED = 0.8;
+/** Y tiene que haber alguna de los últimos 30 s: si no, se cortó antes de acabar. */
+const LAST_SLOTS = 6;
+
+/**
+ * Una medición de 5 minutos que vale para dibujar la curva: las 61 lecturas (con huecos a 0), la de partida y la mayoría del tramo, y alguna
+ * del final. Si no, no hay curva: no se inventa lo que no se midió.
+ */
+export function isFullCurve(after: number[] | undefined): after is number[] {
+  if (!after || after.length < CURVE_SLOTS) return false;
+  const slots = after.slice(0, CURVE_SLOTS);
+  const filled = slots.filter((v) => v > 0).length;
+  return slots[0] > 0 && filled >= Math.ceil(CURVE_SLOTS * MIN_FILLED) && slots.slice(-LAST_SLOTS).some((v) => v > 0);
+}
+
+/** La curva sin huecos: lo que falta entre dos lecturas se une en línea recta. Solo vale si `isFullCurve`. */
+export function smoothCurve(after: number[]): number[] {
+  const out = after.slice(0, CURVE_SLOTS);
+  const known = out.map((v, i) => (v > 0 ? i : -1)).filter((i) => i >= 0);
+  for (let i = 0; i < out.length; i++) {
+    if (out[i] > 0) continue;
+    const prev = [...known].reverse().find((k) => k < i);
+    const next = known.find((k) => k > i);
+    if (prev === undefined && next !== undefined) out[i] = after[next];
+    else if (next === undefined && prev !== undefined) out[i] = after[prev];
+    else if (prev !== undefined && next !== undefined) out[i] = Math.round(after[prev] + ((after[next] - after[prev]) * (i - prev)) / (next - prev));
+  }
+  return out;
+}
+
+export interface CurveFigures {
+  /** Pulsaciones por las que se pasaba de partida (el pulso al parar). */
+  start: number;
+  /** Lo que ha bajado a 1 y a 2 minutos. */
+  drop1: number;
+  drop2: number;
+  /** Segundos hasta llegar a 20 pulsaciones de tu reposo; null si a los 5 minutos aún no. */
+  backSec: number | null;
+  /** El pulso a los 5 minutos. */
+  end: number;
+}
+
+/** Las cifras de la curva: lo que baja a 1 y 2 minutos y cuánto tarda en volver a tu reposo (más 20). */
+export function curveFigures(after: number[], rest: number): CurveFigures {
+  const line = smoothCurve(after);
+  const back = line.findIndex((bpm) => bpm <= rest + 20);
+  return {
+    start: line[0],
+    drop1: line[0] - line[60 / SLOT_SEC],
+    drop2: line[0] - line[120 / SLOT_SEC],
+    backSec: back < 0 ? null : back * SLOT_SEC,
+    end: line[CURVE_SLOTS - 1],
+  };
+}
+
 /** Frase corta sobre cómo va frente a tu media: «3 más que tu media (−24)»; null sin media o con la misma cifra. */
 export function recoveryVsAverage(drop: number, average: { avg: number } | null): string | null {
   if (!average) return null;

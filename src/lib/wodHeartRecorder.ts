@@ -1,6 +1,7 @@
 import { athleteRepository } from '../data/athlete/athleteRepository';
 import type { AthleteProfile, WodHeartRecord } from '../data/athlete/types';
 import { toLocalIsoDate } from '../engine/periodization';
+import { CURVE_SLOTS, isFullCurve } from '../engine/heartRecovery';
 import { addSample, heartReference, mergeHeartLog, recordKey, summarizeWod } from '../engine/wodHeart';
 import { heartRate, type HrSnapshot } from './heartRateMonitor';
 
@@ -14,6 +15,10 @@ const DRAFT_EVERY_MS = 5000;
 /** La bajada se mide con la primera lectura pasado el minuto; más tarde de este margen ya no vale. */
 export const RECOVERY_MS = 60_000;
 const RECOVERY_MARGIN_MS = 10_000;
+/** Tras parar se sigue midiendo la curva de bajada: 5 minutos, una lectura cada 5 s. La lectura del final vale hasta este margen después. */
+export const CURVE_MS = 300_000;
+const CURVE_MARGIN_MS = 8_000;
+const SLOT_MS = 5000;
 /** Para saber desde dónde baja: las últimas lecturas, si son de hace nada. */
 const AT_STOP_READINGS = 5;
 const AT_STOP_FRESH_MS = 5000;
@@ -36,6 +41,8 @@ export interface WodHeartState {
   running: boolean;
   /** Hasta cuándo se está midiendo la bajada de pulso; null si no se mide. */
   recoveryUntil: number | null;
+  /** Hasta cuándo se está midiendo la curva de los 5 minutos; null si no se mide. */
+  curveUntil: number | null;
 }
 
 export interface WodHeartEnv {
@@ -49,9 +56,11 @@ export interface WodHeartEnv {
 
 export function createWodHeartRecorder(env: WodHeartEnv) {
   const listeners = new Set<() => void>();
-  let state: WodHeartState = { record: null, running: false, recoveryUntil: null };
+  let state: WodHeartState = { record: null, running: false, recoveryUntil: null, curveUntil: null };
   let run: Run | null = null;
   let watch: { record: WodHeartRecord; stoppedAt: number; from: number } | null = null;
+  /** La curva que se va midiendo tras parar: una lectura por cada 5 s desde el instante de parar (0 = sin lectura). */
+  let curve: { record: WodHeartRecord; stoppedAt: number; samples: number[] } | null = null;
   let recent: { bpm: number; at: number }[] = [];
   let seenAt: number | null = null;
   let draftAt = 0;
@@ -96,12 +105,36 @@ export function createWodHeartRecorder(env: WodHeartEnv) {
     watch = null;
     if (state.recoveryUntil !== null) set({ recoveryUntil: null });
   }
+  /** La versión más reciente de un registro (por si se le cambió el nombre mientras se medía). */
+  const latest = (record: WodHeartRecord) => (env.profile().wodHeartLog ?? []).find((x) => recordKey(x) === recordKey(record)) ?? record;
+  /** Acaba la medición de la curva: si salió entera se guarda en el registro; si no, no queda curva. */
+  function finishCurve() {
+    const c = curve;
+    curve = null;
+    if (state.curveUntil !== null) set({ curveUntil: null });
+    if (!c || !isFullCurve(c.samples)) return;
+    const stored = latest(c.record);
+    if (stored.deleted) return;
+    commit({ ...stored, after: c.samples, updatedAt: env.now() });
+  }
 
   env.monitor.subscribe(() => {
     const { status, bpm, session } = env.monitor.snapshot();
     if (watch && (status !== 'connected' || env.now() - watch.stoppedAt > RECOVERY_MS + RECOVERY_MARGIN_MS)) endWatch();
     const at = session.lastAt;
-    if (status !== 'connected' || bpm === null || at === null || at === seenAt) return;
+    const fresh = status === 'connected' && bpm !== null && at !== null && at !== seenAt;
+    if (curve) {
+      const elapsed = env.now() - curve.stoppedAt;
+      if (elapsed >= CURVE_MS) {
+        // Pasados los 5 minutos: la lectura de ahora, si es de justo después, cierra la curva.
+        if (fresh && elapsed <= CURVE_MS + CURVE_MARGIN_MS) curve.samples[CURVE_SLOTS - 1] = bpm;
+        finishCurve();
+      } else if (fresh) {
+        const slot = Math.round(elapsed / SLOT_MS);
+        if (slot > 0) curve.samples[slot] = bpm;
+      }
+    }
+    if (!fresh) return;
     seenAt = at;
     if (run && run.since !== null) {
       addSample(run.samples, Math.floor(activeMs(run) / 1000), bpm);
@@ -109,7 +142,7 @@ export function createWodHeartRecorder(env: WodHeartEnv) {
       if (env.now() - draftAt >= DRAFT_EVERY_MS) writeDraft();
     } else if (watch && env.now() - watch.stoppedAt >= RECOVERY_MS) {
       const drop = watch.from - bpm;
-      if (drop > 0) commit({ ...watch.record, recovery: drop, updatedAt: env.now() });
+      if (drop > 0) commit({ ...latest(watch.record), recovery: drop, updatedAt: env.now() });
       endWatch();
     }
   });
@@ -124,8 +157,10 @@ export function createWodHeartRecorder(env: WodHeartEnv) {
       dropDraft();
       const fresh = recent.filter((r) => env.now() - r.at <= AT_STOP_FRESH_MS);
       if (fresh.length > 0) {
-        watch = { record, stoppedAt: env.now(), from: Math.round(fresh.reduce((sum, r) => sum + r.bpm, 0) / fresh.length) };
-        set({ recoveryUntil: env.now() + RECOVERY_MS });
+        const from = Math.round(fresh.reduce((sum, r) => sum + r.bpm, 0) / fresh.length);
+        watch = { record, stoppedAt: env.now(), from };
+        curve = { record, stoppedAt: env.now(), samples: Array.from({ length: CURVE_SLOTS }, (_, i) => (i === 0 ? from : 0)) };
+        set({ recoveryUntil: env.now() + RECOVERY_MS, curveUntil: env.now() + CURVE_MS });
       }
     } else writeDraft();
     set({ running: false });
@@ -142,6 +177,8 @@ export function createWodHeartRecorder(env: WodHeartEnv) {
       if (!running) return stop();
       if (run && run.since !== null) return;
       endWatch();
+      // Otro tramo o WOD: la medición de la bajada de antes se deja (si no llegó a los 5 minutos, no hay curva).
+      finishCurve();
       recent = [];
       if (run) run.since = env.now();
       else run = { date: env.today(), startedAt: env.now(), activeMs: 0, since: env.now(), samples: [], ...(label ? { label } : {}) };
@@ -153,6 +190,15 @@ export function createWodHeartRecorder(env: WodHeartEnv) {
       stop();
       run = null;
       dropDraft();
+    },
+    /** «Terminar ya»: se deja de medir la bajada. Lo ya guardado se queda, pero sin los 5 minutos no hay curva. */
+    stopMeasuring() {
+      endWatch();
+      finishCurve();
+    },
+    /** Pasados los 5 minutos, cierra la curva aunque no haya llegado otra lectura (la pulsera puede haber callado). */
+    tick() {
+      if (curve && env.now() - curve.stoppedAt >= CURVE_MS) finishCurve();
     },
     /** La app se oculta o se va a cerrar: se deja el borrador al día. */
     persist() {
@@ -176,8 +222,9 @@ export function createWodHeartRecorder(env: WodHeartEnv) {
     discard() {
       run = null;
       watch = null;
+      curve = null;
       dropDraft();
-      set({ record: null, running: false, recoveryUntil: null });
+      set({ record: null, running: false, recoveryUntil: null, curveUntil: null });
     },
   };
 }
