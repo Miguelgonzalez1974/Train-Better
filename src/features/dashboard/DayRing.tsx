@@ -29,10 +29,15 @@ export const ZONE_COLOR: Record<AcwrResult['zone'], string> = {
 /** La palabra bajo la cifra de Preparación (las mismas del apartado Preparación: con ganas / normal / cansado). */
 const PREP_WORD: Record<NonNullable<ReadinessScore['level']>, string> = { alta: 'Con ganas', normal: 'Normal', baja: 'Cansado' };
 
-/** El aro de la energía: el círculo entero son 100 puntos. */
+/** Los anillos: el círculo entero son 100 puntos. */
 const R = 42;
 const STROKE = 9;
-const AROUND = 2 * Math.PI * R;
+/** El anillo de dentro de la energía («tras entrenar»): más fino y más cerca del centro. */
+const R_INNER = 31;
+const STROKE_INNER = 5;
+/** La banda del objetivo de esfuerzo: un borde fino por fuera del anillo. */
+const OBJECTIVE_R = 47.5;
+const OBJECTIVE_W = 2.5;
 
 const STRONG = 'font-semibold text-neutral-100';
 
@@ -148,29 +153,30 @@ function Percent() {
 }
 
 /** Un tramo del aro, de `from` a `to` puntos (0 a 100), empezando arriba. */
-function Arc({ from, to, color, opacity = 1, show }: { from: number; to: number; color: string; opacity?: number; show: boolean }) {
-  const length = show ? (Math.max(0, to - from) / 100) * AROUND : 0;
+function Arc({ from, to, color, opacity = 1, show, r = R, width = STROKE }: { from: number; to: number; color: string; opacity?: number; show: boolean; r?: number; width?: number }) {
+  const around = 2 * Math.PI * r;
+  const length = show ? (Math.max(0, to - from) / 100) * around : 0;
   return (
     <circle
       cx="50"
       cy="50"
-      r={R}
+      r={r}
       fill="none"
-      strokeWidth={STROKE}
+      strokeWidth={width}
       stroke={color}
       style={{ stroke: color }}
       opacity={opacity}
-      strokeDasharray={`${length} ${AROUND}`}
-      strokeDashoffset={-((from / 100) * AROUND)}
+      strokeDasharray={`${length} ${around}`}
+      strokeDashoffset={-((from / 100) * around)}
       className="transition-[stroke-dasharray] duration-[900ms] ease-out motion-reduce:transition-none"
     />
   );
 }
 
 /**
- * El estado del día: un solo aro de energía, de un solo color. Lo fuerte es lo que te queda y el tramo suave, lo que ya no tienes de la energía
- * con la que saliste; debajo, una línea lo dice (el reparto por bloques va en las tarjetas). A la izquierda la preparación de la mañana (que no cambia) y la carga; a la
- * derecha el esfuerzo del día frente a tu objetivo. Todo lo que lleva % es energía. Tocar un número le pregunta a Rex de dónde sale.
+ * El estado del día en tres anillos. En el centro, la energía: lo fuerte es lo que te queda, el tramo suave lo que ya no tienes de la energía con la
+ * que saliste y, dentro, un anillo fino con la que te quedaría tras entrenar. A la izquierda la preparación de la mañana (que no cambia) y la carga;
+ * a la derecha el esfuerzo del día, con el objetivo como borde y la marca de lo previsto. Tocar un anillo le pregunta a Rex de dónde sale.
  */
 export function DayRing({
   readiness,
@@ -232,108 +238,166 @@ export function DayRing({
   /** Con cuánta se salió, si ya queda menos: es el tramo suave del aro. */
   const started = now !== null && !estimated && energy.morning !== null && energy.morning > now ? energy.morning : null;
   const prepEstimated = isToday && readiness.estimated;
+  /** Con cuánta energía acabarías tras lo que queda por entrenar hoy: el anillo de dentro. Solo hoy y con la energía ya calculada. */
+  const projected = isToday && !estimated && now !== null && energy.pending > 0 ? energy.shownProjected : null;
   const balance = !isToday && start ? dayBalance({ planned: start.planned, real: strain.real, target, status: strain.status, isToday, prepMorning: null, prepNow: total }) : null;
 
   return (
     <section>
-      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-3 sm:gap-x-5">
-        {/* Preparación */}
-        <div className="flex flex-col items-end text-right">
-          <button onClick={() => ask('preparacion')} className="-mx-1 flex flex-col items-end px-1 py-0.5">
-            <span className="whitespace-nowrap text-[11px] font-semibold uppercase tracking-[0.03em] underline decoration-dotted decoration-1 underline-offset-[3px]" style={{ color: prepTint }}>
+      {/* Los tres anillos: preparación (cómo vienes), energía (cuánto te queda; el interior, con cuánta acabarías tras entrenar) y esfuerzo (lo hecho frente a tu objetivo). */}
+      <div className="mx-auto grid max-w-[26rem] grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1fr)] items-start gap-x-2">
+        {/* Anillo de la preparación */}
+        <div className="flex items-center justify-center self-center">
+          <button
+            type="button"
+            onClick={() => ask('preparacion')}
+            aria-label={total === null ? 'Preparación sin datos. Rex lo explica' : `Preparación ${total} %. Rex lo explica`}
+            className="relative aspect-square w-full max-w-[6.5rem] rounded-full"
+          >
+            <svg viewBox="0 0 100 100" className="h-full w-full overflow-visible" aria-hidden="true">
+              <g transform="rotate(-90 50 50)">
+                <circle cx="50" cy="50" r={R} fill="none" strokeWidth={STROKE} className="stroke-white/[0.07]" />
+                {total !== null && prepTint && <Arc from={0} to={total} color={prepTint} opacity={prepEstimated ? 0.6 : 1} show={filled} />}
+              </g>
+            </svg>
+            <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
+              <span className="num text-[clamp(1.2rem,6vw,1.6rem)] font-semibold leading-none tracking-tight" style={{ color: prepTint }} data-testid="prep-number">
+                {total !== null ? (
+                  <>
+                    {prepEstimated ? '~' : ''}
+                    {total}
+                    <Percent />
+                  </>
+                ) : (
+                  '—'
+                )}
+              </span>
+            </span>
+          </button>
+        </div>
+
+        {/* El anillo de la energía (con el de «tras entrenar» dentro) */}
+        <div className="flex items-center justify-center self-center">
+          <button
+            type="button"
+            onClick={() => ask('energia')}
+            aria-label={
+              now === null
+                ? 'Energía sin datos. Rex lo explica'
+                : `Energía ${now} %${started === null ? '' : `, has salido con ${started} %`}${projected !== null ? `, tras entrenar ${projected} %` : ''}. Rex lo explica`
+            }
+            className={`relative aspect-square w-full max-w-[10rem] rounded-full ${hintPending ? 'animate-ring-hint motion-reduce:animate-none' : ''}`}
+            data-testid="energy-ring"
+          >
+            <svg viewBox="0 0 100 100" className="h-full w-full overflow-visible" aria-hidden="true">
+              <g transform="rotate(-90 50 50)">
+                <circle cx="50" cy="50" r={R} fill="none" strokeWidth={STROKE} className="stroke-white/[0.07]" />
+                {now !== null && estimated && <circle cx="50" cy="50" r={R} fill="none" strokeWidth={STROKE} strokeDasharray="1.6 3" pathLength={100 * 4.6} style={{ stroke: 'rgb(var(--c-white) / 0.28)' }} />}
+                {now !== null && !estimated && (
+                  <>
+                    <Arc from={0} to={now} color="rgb(var(--c-white))" show={filled} />
+                    {started !== null && <Arc from={now} to={started} color="rgb(var(--c-white))" opacity={0.28} show={filled} />}
+                  </>
+                )}
+                {projected !== null && (
+                  <>
+                    <circle cx="50" cy="50" r={R_INNER} fill="none" strokeWidth={STROKE_INNER} className="stroke-white/[0.07]" />
+                    <Arc from={0} to={projected} color={PLAN} r={R_INNER} width={STROKE_INNER} show={filled} />
+                  </>
+                )}
+              </g>
+            </svg>
+            <span className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+              <span className="num text-[clamp(1.7rem,8vw,2.4rem)] font-bold leading-none tracking-tight text-white" data-testid="energy-number">
+                {now === null ? (
+                  '—'
+                ) : (
+                  <>
+                    {estimated ? '~' : ''}
+                    {now}
+                    <Percent />
+                  </>
+                )}
+              </span>
+              <span className="mt-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-neutral-500">{word}</span>
+            </span>
+          </button>
+        </div>
+
+        {/* El anillo del esfuerzo: lo hecho, la banda del objetivo como borde y, antes de entrenar, la marca de lo previsto */}
+        <div className="flex items-center justify-center self-center">
+          <button
+            type="button"
+            onClick={() => ask(effort === null ? 'esfuerzo' : 'realizado')}
+            aria-label={`Esfuerzo ${effort ?? 0}, objetivo ${target.low} a ${target.high}. Rex lo explica`}
+            className="relative aspect-square w-full max-w-[6.5rem] rounded-full"
+          >
+            <svg viewBox="0 0 100 100" className="h-full w-full overflow-visible" aria-hidden="true">
+              <g transform="rotate(-90 50 50)">
+                <circle cx="50" cy="50" r={R} fill="none" strokeWidth={STROKE} className="stroke-white/[0.07]" />
+                <Arc from={0} to={Math.min(100, effort ?? 0)} color={over ? OVER : EFFORT} show={filled} />
+                {!resting && strain.real === null && plannedValue !== null && (
+                  <Arc from={Math.max(0, Math.min(100, plannedValue) - 1.2)} to={Math.min(100, plannedValue) + 1.2} color={PLAN} width={STROKE + 5} show={filled} />
+                )}
+                <Arc from={target.low} to={target.high} color="rgb(var(--c-white) / 0.85)" r={OBJECTIVE_R} width={OBJECTIVE_W} show={filled} />
+              </g>
+            </svg>
+            <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
+              <span className="num text-[clamp(1.2rem,6vw,1.6rem)] font-semibold leading-none tracking-tight" style={{ color: over ? OVER : EFFORT }} data-testid="effort-number">
+                {effort ?? 0}
+              </span>
+            </span>
+          </button>
+        </div>
+
+        {/* Lo que dice cada anillo, debajo */}
+        <div className="flex flex-col items-center text-center">
+          <button onClick={() => ask('preparacion')} className="-mx-1 mt-2 flex flex-col items-center px-1 py-0.5">
+            <span className="whitespace-nowrap text-[11px] font-semibold uppercase tracking-[0.03em]" style={{ color: prepTint }}>
               Preparación
             </span>
-            <span className="num mt-1 text-[2rem] font-semibold leading-none tracking-tight" style={{ color: prepTint }} data-testid="prep-number">
-              {total !== null ? (
-                <>
-                  {prepEstimated ? '~' : ''}
-                  {total}
-                  <Percent />
-                </>
-              ) : (
-                '—'
-              )}
-            </span>
             {total !== null && readiness.level && (
-              <span className="mt-1 text-[11px] font-semibold leading-tight" style={{ color: prepTint }} data-testid="prep-word">
+              <span className="text-[11px] font-semibold leading-tight" style={{ color: prepTint }} data-testid="prep-word">
                 {PREP_WORD[readiness.level]}
               </span>
             )}
           </button>
           {hasLoad ? (
-            <button onClick={() => ask('carga')} className="-mx-1 mt-3 flex flex-col items-end px-1 py-0.5">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.03em] text-neutral-500 underline decoration-dotted decoration-1 underline-offset-[3px]">Carga</span>
-              <span className="flex items-center gap-1 text-sm font-semibold text-neutral-200">
-                <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: ZONE_COLOR[acwr.zone] }} />
-                {ZONE_WORD[acwr.zone]}
-              </span>
+            <button onClick={() => ask('carga')} className="-mx-1 mt-1.5 flex items-center gap-1 px-1 py-0.5 text-[11px] font-semibold text-neutral-400">
+              <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: ZONE_COLOR[acwr.zone] }} />
+              Carga {ZONE_WORD[acwr.zone].toLowerCase()}
             </button>
           ) : (
-            total === null && <span className="mt-3 text-[11px] text-neutral-600">Sin datos</span>
+            total === null && <span className="mt-1.5 text-[11px] text-neutral-600">Sin datos</span>
           )}
         </div>
 
-        {/* El aro de la energía */}
-        <button
-          type="button"
-          onClick={() => ask('energia')}
-          aria-label={now === null ? 'Energía sin datos. Rex lo explica' : `Energía ${now} %${started === null ? '' : `, has salido con ${started} %`}. Rex lo explica`}
-          className={`relative aspect-square w-[min(46vw,11rem)] rounded-full ${hintPending ? 'animate-ring-hint motion-reduce:animate-none' : ''}`}
-          data-testid="energy-ring"
-        >
-          <svg viewBox="0 0 100 100" className="h-full w-full overflow-visible" aria-hidden="true">
-            <g transform="rotate(-90 50 50)">
-              <circle cx="50" cy="50" r={R} fill="none" strokeWidth={STROKE} className="stroke-white/[0.07]" />
-              {now !== null && estimated && <circle cx="50" cy="50" r={R} fill="none" strokeWidth={STROKE} strokeDasharray="1.6 3" pathLength={100 * 4.6} style={{ stroke: 'rgb(var(--c-white) / 0.28)' }} />}
-              {now !== null && !estimated && (
-                <>
-                  <Arc from={0} to={now} color="rgb(var(--c-white))" show={filled} />
-                  {started !== null && <Arc from={now} to={started} color="rgb(var(--c-white))" opacity={0.28} show={filled} />}
-                </>
-              )}
-            </g>
-          </svg>
-          <span className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-            <span className="num text-[2.75rem] font-bold leading-none tracking-tight text-white" data-testid="energy-number">
-              {now === null ? (
-                '—'
-              ) : (
-                <>
-                  {estimated ? '~' : ''}
-                  {now}
-                  <Percent />
-                </>
-              )}
-            </span>
-            <span className="mt-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500">{word}</span>
-          </span>
-        </button>
+        <div className="flex flex-col items-center text-center">
+          {projected !== null && (
+            <button onClick={() => ask('energia')} className="-mx-1 mt-2 flex flex-col items-center px-1 py-0.5" data-testid="energy-projected">
+              <span className="whitespace-nowrap text-[11px] text-neutral-400">tras entrenar</span>
+              <span className="num text-sm font-semibold" style={{ color: PLAN }}>
+                ~{projected} %
+              </span>
+            </button>
+          )}
+        </div>
 
-        {/* Esfuerzo del día frente al objetivo */}
-        <div className="flex flex-col items-start text-left">
-          <button onClick={() => ask(effort === null ? 'esfuerzo' : 'realizado')} className="-mx-1 flex flex-col items-start px-1 py-0.5 text-left">
-            <span className="whitespace-nowrap text-[11px] font-semibold uppercase tracking-[0.03em] underline decoration-dotted decoration-1 underline-offset-[3px]" style={{ color: over ? OVER : EFFORT }}>
+        <div className="flex flex-col items-center text-center">
+          <button onClick={() => ask(effort === null ? 'esfuerzo' : 'realizado')} className="-mx-1 mt-2 flex flex-col items-center px-1 py-0.5">
+            <span className="whitespace-nowrap text-[11px] font-semibold uppercase tracking-[0.03em]" style={{ color: over ? OVER : EFFORT }}>
               Esfuerzo
             </span>
-            <span className="num mt-1 text-[2rem] font-semibold leading-none tracking-tight" style={{ color: over ? OVER : EFFORT }} data-testid="effort-number">
-              {effort ?? 0}
-            </span>
           </button>
-          <button onClick={() => ask('objetivo')} className="-mx-1 flex w-full flex-col items-start px-1 py-0.5 text-left">
-            <span className="relative mt-0.5 block h-[5px] w-full max-w-[4.5rem] rounded-full bg-white/[0.09]" aria-hidden="true">
-              <span className="absolute inset-y-0 rounded-full bg-white/25" style={{ left: `${target.low}%`, width: `${target.high - target.low}%` }} />
-              <span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${Math.min(100, effort ?? 0)}%`, background: over ? OVER : EFFORT }} />
-            </span>
-            <span className="mt-1 whitespace-nowrap text-[11px] text-neutral-500">
+          <button onClick={() => ask('objetivo')} className="-mx-1 flex flex-col items-center px-1 py-0.5">
+            <span className="whitespace-nowrap text-[11px] text-neutral-400">
               obj. {target.low}–{target.high}
             </span>
           </button>
           {!resting && strain.real === null && plannedValue !== null && (
-            <button onClick={() => ask('previsto')} className="-mx-1 mt-2 flex flex-col items-start px-1 py-0.5 text-left">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.03em] underline decoration-dotted decoration-1 underline-offset-[3px]" style={{ color: PLAN }}>
-                Previsto
-              </span>
-              <span className="num text-lg font-semibold leading-none" style={{ color: PLAN }}>
+            <button onClick={() => ask('previsto')} className="-mx-1 mt-1 flex items-baseline gap-1 px-1 py-0.5">
+              <span className="text-[11px] text-neutral-400">previsto</span>
+              <span className="num text-sm font-semibold" style={{ color: PLAN }}>
                 ~{plannedValue}
               </span>
             </button>
