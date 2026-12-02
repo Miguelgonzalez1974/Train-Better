@@ -5,6 +5,7 @@ import { toLocalIsoDate } from '../../engine/periodization';
 import { coverageOf, dayHeart, heartClock, MIN_COVERAGE } from '../../engine/wodHeart';
 import { wodHeart } from '../../lib/wodHeartRecorder';
 import { ZoneRows } from '../shell/HeartZones';
+import { RecoveryLine } from '../shell/HeartRecovery';
 import { PartGuard } from '../shell/PartGuard';
 import { useHeartRate } from './HeartRate';
 
@@ -52,8 +53,13 @@ function Card() {
       <div className="mt-2 grid grid-cols-3 gap-1.5">
         <Figure value={String(record.avg)} label="media" />
         <Figure value={String(record.max)} label="máximo" />
-        <Figure value={record.recovery === undefined ? '—' : `−${record.recovery}`} label="en 1 min" />
+        <Figure value={record.recovery === undefined ? '—' : `−${record.recovery}`} label="recuperación a 1 min" />
       </div>
+      {record.recovery !== undefined && (
+        <p className="mt-2 text-xs text-neutral-300">
+          <RecoveryLine record={record} explain />
+        </p>
+      )}
       {measuring > 0 && (
         <p className="mt-2 rounded-lg border border-dashed border-white/25 px-2.5 py-1.5 text-[11px] leading-snug text-neutral-300" aria-live="polite">
           No desconectes: midiendo cuánto baja… <span className="num font-semibold">{mmss(Math.min(60, measuring))}</span>

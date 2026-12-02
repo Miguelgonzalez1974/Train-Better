@@ -6,6 +6,7 @@ import { coverageOf, dayHeart, dominantZone, heartClock, heartPoints } from '../
 import { confirmSheet } from '../../lib/confirmSheet';
 import { saveWodHeart } from '../../lib/wodHeartRecorder';
 import { ZoneBar, ZoneLegend, ZoneRows } from '../shell/HeartZones';
+import { RecoveryLine } from '../shell/HeartRecovery';
 
 /** El nombre que se pone a un cronómetro que no es de ninguno de los entrenos del día. */
 const OTHER = 'Cronómetro';
@@ -44,14 +45,22 @@ function HeartLine({ record, labels, onChanged }: { record: WodHeartRecord; labe
           <ChevronDown size={15} strokeWidth={2.25} className={`shrink-0 text-neutral-500 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
         </span>
         <span className="num text-xs text-neutral-300">
-          {minutes} min · {record.avg} media · {record.max} máx.{record.recovery === undefined ? '' : ` · −${record.recovery}`}
+          {minutes} min · {record.avg} media · {record.max} máx.
         </span>
+        {record.recovery !== undefined && (
+          <span className="text-xs text-neutral-300">
+            <RecoveryLine record={record} />
+          </span>
+        )}
         <ZoneBar zones={record.zones} />
         {!open && <ZoneLegend main={dominantZone(record)} />}
       </button>
       {open && (
         <div className="px-3 pb-3">
           <ZoneRows record={record} />
+          {record.recovery !== undefined && (
+            <p className="mt-2 text-[11px] leading-snug text-neutral-500">Recuperación: pulsaciones que baja tu corazón en el minuto después de parar. Más bajada, mejor recuperas.</p>
+          )}
           <p className="mt-1.5 text-[11px] leading-snug text-neutral-500">
             Según tu máximo de {record.maxRef} y reposo de {record.rest}. Señal el {Math.round(coverageOf(record) * 100)} % del tiempo.
           </p>
