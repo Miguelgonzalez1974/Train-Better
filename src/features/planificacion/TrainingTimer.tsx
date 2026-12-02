@@ -9,7 +9,7 @@ import { ClockGauge } from './ClockGauge';
 import { HeartRatePanel, StripBpm, useShownBpm } from './HeartRate';
 import { WodHeartCard } from './WodHeartCard';
 import { wodHeart } from '../../lib/wodHeartRecorder';
-import { amrapDeltaText, amrapStanding, deltaText, ghostPosition, liveDelta, marksToSegments, trackTotal, type Ghost, type TrackMode, type WodTrackInfo } from '../../engine/wodGhost';
+import { amrapDeltaText, amrapStanding, deltaText, ghostPosition, liveDelta, marksToSegments, trackTotal, withReps, type Ghost, type TrackMode, type WodTrackInfo } from '../../engine/wodGhost';
 import { paceGhost, type PaceTip } from '../../engine/wodPace';
 
 /**
@@ -244,14 +244,40 @@ const CLOCK_COLORS = {
  */
 function FullscreenClock({ label, sub, time, tone, tint, primary, onReset, extras, rounds, track, progress, onClose }: FullscreenClockProps) {
   const { connected } = useShownBpm();
+  // Apaisado (el móvil tumbado, poca altura): el título y el cierre van encima del reloj, sin fila propia, y los botones en la columna de la
+  // derecha, bajo las rondas o el botón del tramo. Así el arco ocupa casi toda la altura y nada se solapa. Vertical no cambia.
+  const sideTop = progress ? 'landscape:pt-14' : 'landscape:pt-12';
+  const controls = (
+    <div className="flex items-stretch gap-2">
+      {extras?.map((e) => (
+        <button key={e.label} onClick={e.onClick} className="rounded-2xl border-2 border-white/30 px-6 py-4 text-lg font-bold text-white active:bg-white/20 landscape:px-4 landscape:py-2.5 landscape:text-base">
+          {e.label}
+        </button>
+      ))}
+      <button onClick={primary.onClick} className={`flex flex-1 items-center justify-center gap-2 rounded-2xl py-4 text-2xl font-extrabold text-black active:opacity-80 landscape:py-2.5 landscape:text-xl ${TONE_BG[tone]}`}>
+        {primary.running ? <Pause size={26} strokeWidth={3} /> : <Play size={26} strokeWidth={3} />}
+        {primary.label}
+      </button>
+      {onReset && (
+        <button onClick={onReset} aria-label="Reiniciar" className="rounded-2xl border-2 border-white/30 px-5 py-4 text-white active:bg-white/20 landscape:px-4 landscape:py-2.5">
+          <RotateCcw size={24} strokeWidth={2.5} />
+        </button>
+      )}
+    </div>
+  );
   return (
     <div className="fixed inset-0 z-[60] flex flex-col gap-2 bg-black p-4 landscape:pl-[max(1rem,env(safe-area-inset-left))] landscape:pr-[max(1rem,env(safe-area-inset-right))]" style={CLOCK_COLORS} role="dialog" aria-label="Reloj a pantalla completa">
       <div aria-hidden="true" className={`pointer-events-none absolute inset-0 transition-colors duration-300 ${tint ? TONE_TINT[tone] : ''}`} />
-      <div className="relative z-10 flex items-center justify-between gap-3">
-        {/* Apaisado con cinta: «ENTRENO · Quedan 12:20 · cap 15» en una línea, y a la derecha la ronda y la diferencia con el fantasma. */}
-        <div className={`min-w-0 ${track ? 'landscape:flex landscape:items-baseline landscape:gap-3' : ''}`}>
-          <p className={`truncate font-extrabold uppercase tracking-[0.12em] ${TONE_TEXT[tone]} ${track ? 'text-2xl landscape:text-lg' : 'text-2xl'}`}>{label}</p>
-          {sub && <p className={`truncate font-semibold text-white ${track ? 'text-lg landscape:text-base' : 'text-lg'}`}>{sub}</p>}
+      {progress && (
+        <div className="relative z-10 h-3 shrink-0 overflow-hidden rounded-full bg-white/15" role="progressbar" aria-label="Avance hasta el límite de tiempo" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress.value * 100)}>
+          <div className={`h-full rounded-full transition-[width] duration-200 ${progress.warn ? 'bg-brand-orange' : 'bg-brand-neon'}`} style={{ width: `${Math.round(progress.value * 1000) / 10}%` }} />
+        </div>
+      )}
+      {/* Vertical: el título arriba, en su fila. Apaisado: flotando sobre la esquina del reloj (a la derecha, la ronda, la diferencia con el fantasma y el cierre). */}
+      <div className={`relative z-10 order-first flex items-center justify-between gap-3 landscape:pointer-events-none landscape:absolute landscape:inset-x-4 landscape:z-20 ${progress ? 'landscape:top-9' : 'landscape:top-3'}`}>
+        <div className="min-w-0 landscape:max-w-[22%]">
+          <p className={`truncate font-extrabold uppercase tracking-[0.12em] text-2xl landscape:text-xl ${TONE_TEXT[tone]}`}>{label}</p>
+          {sub && <p className="truncate text-lg font-semibold text-white landscape:whitespace-normal landscape:text-base landscape:leading-tight">{sub}</p>}
         </div>
         {track && (
           <div className="ml-auto hidden shrink-0 items-baseline gap-3 landscape:flex" aria-live="polite">
@@ -259,18 +285,12 @@ function FullscreenClock({ label, sub, time, tone, tint, primary, onReset, extra
             {track.delta !== null && <p className={`text-2xl font-black tabular-nums ${track.neutral ? 'text-neutral-200' : track.deltaGood ? 'text-brand-neon' : 'text-brand-orange'}`}>{track.delta}</p>}
           </div>
         )}
-        <div className="flex shrink-0 items-center gap-3">
+        <div className="flex shrink-0 items-center gap-3 landscape:pointer-events-auto">
           <button onClick={onClose} aria-label="Salir de pantalla completa" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white/15 text-white active:bg-white/30">
             <Minimize2 size={22} />
           </button>
         </div>
       </div>
-
-      {progress && (
-        <div className="relative z-10 h-3 overflow-hidden rounded-full bg-white/15" role="progressbar" aria-label="Avance hasta el límite de tiempo" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress.value * 100)}>
-          <div className={`h-full rounded-full transition-[width] duration-200 ${progress.warn ? 'bg-brand-orange' : 'bg-brand-neon'}`} style={{ width: `${Math.round(progress.value * 1000) / 10}%` }} />
-        </div>
-      )}
 
       <div className="relative z-10 flex min-h-0 flex-1 flex-col items-stretch gap-3 landscape:flex-row">
         <div className="relative flex min-h-0 flex-1 items-center justify-center">
@@ -305,9 +325,9 @@ function FullscreenClock({ label, sub, time, tone, tint, primary, onReset, extra
                 </button>
               </div>
             </div>
-            {/* Apaisado: el botón del tramo a la derecha de las cifras, con Deshacer, Pausa y Reiniciar debajo; la cinta va aparte, a todo lo ancho. */}
-            <div className="hidden min-h-0 shrink-0 flex-col justify-center gap-2 landscape:flex landscape:w-[38%]">
-              <button onClick={track.onTap} disabled={track.finished} className="flex min-h-[4.5rem] flex-1 items-center justify-center rounded-2xl bg-brand-neon px-3 text-center text-2xl font-black leading-tight text-black active:opacity-80 disabled:opacity-40">
+            {/* Apaisado: el botón del tramo a la derecha del reloj, con Deshacer, Pausa y Reiniciar debajo; la cinta va aparte, a todo lo ancho. */}
+            <div className={`hidden min-h-0 shrink-0 flex-col justify-end gap-2 landscape:flex landscape:w-[38%] ${sideTop}`}>
+              <button onClick={track.onTap} disabled={track.finished} className="flex min-h-[3.5rem] flex-1 items-center justify-center rounded-2xl bg-brand-neon px-3 text-center text-2xl font-black leading-tight text-black active:opacity-80 disabled:opacity-40">
                 {track.buttonLabel}
               </button>
               <div className="flex items-stretch gap-2">
@@ -328,7 +348,7 @@ function FullscreenClock({ label, sub, time, tone, tint, primary, onReset, extra
           </>
         )}
         {rounds && (
-          <div className="flex shrink-0 items-stretch gap-2 landscape:w-[32%] landscape:flex-col">
+          <div className="flex shrink-0 items-stretch gap-2 landscape:hidden">
             <div className="flex flex-1 flex-col items-center justify-center rounded-2xl border-2 border-white/30 py-2" aria-live="polite">
               <span className="font-black leading-none tabular-nums text-white" style={{ fontSize: 'min(22vh, 18vw)' }}>
                 {rounds.value}
@@ -346,6 +366,31 @@ function FullscreenClock({ label, sub, time, tone, tint, primary, onReset, extra
             </div>
           </div>
         )}
+        {/* Apaisado, sin cinta: las rondas (si las hay) y los botones, en la columna de la derecha. */}
+        {!track && (
+          <div className={`hidden min-h-0 shrink-0 flex-col justify-end gap-2 landscape:flex landscape:w-[38%] ${sideTop}`}>
+            {rounds && (
+              <div className="flex min-h-0 flex-1 flex-col gap-2">
+                <div className="flex min-h-0 flex-1 flex-col items-center justify-center rounded-2xl border-2 border-white/30" aria-live="polite">
+                  <span className="font-black leading-none tabular-nums text-white" style={{ fontSize: 'min(18vh, 10vw)' }}>
+                    {rounds.value}
+                  </span>
+                  <span className="mt-0.5 text-xs font-bold uppercase tracking-wider text-neutral-300">rondas</span>
+                </div>
+                <div className="flex h-[22vh] min-h-[3.5rem] gap-2">
+                  <button onClick={rounds.onSub} aria-label="Restar ronda" className="flex w-14 items-center justify-center rounded-2xl border-2 border-white/30 text-white active:bg-white/20">
+                    <Minus size={24} strokeWidth={3} />
+                  </button>
+                  <button onClick={rounds.onAdd} aria-label="Sumar ronda" className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-brand-neon text-black active:opacity-80">
+                    <span className="text-4xl font-black leading-none">+1</span>
+                    <span className="text-sm font-bold">ronda</span>
+                  </button>
+                </div>
+              </div>
+            )}
+            {controls}
+          </div>
+        )}
       </div>
 
       {/* Apaisado: la cinta de tramos a todo lo ancho del móvil, con los nombres completos. */}
@@ -355,22 +400,7 @@ function FullscreenClock({ label, sub, time, tone, tint, primary, onReset, extra
         </div>
       )}
 
-      <div className={`relative z-10 flex items-stretch gap-2 ${track ? 'landscape:hidden' : ''}`}>
-        {extras?.map((e) => (
-          <button key={e.label} onClick={e.onClick} className="rounded-2xl border-2 border-white/30 px-6 py-4 text-lg font-bold text-white active:bg-white/20">
-            {e.label}
-          </button>
-        ))}
-        <button onClick={primary.onClick} className={`flex flex-1 items-center justify-center gap-2 rounded-2xl py-4 text-2xl font-extrabold text-black active:opacity-80 ${TONE_BG[tone]}`}>
-          {primary.running ? <Pause size={26} strokeWidth={3} /> : <Play size={26} strokeWidth={3} />}
-          {primary.label}
-        </button>
-        {onReset && (
-          <button onClick={onReset} aria-label="Reiniciar" className="rounded-2xl border-2 border-white/30 px-5 py-4 text-white active:bg-white/20">
-            <RotateCcw size={24} strokeWidth={2.5} />
-          </button>
-        )}
-      </div>
+      <div className="relative z-10 landscape:hidden">{controls}</div>
     </div>
   );
 }
@@ -1153,7 +1183,8 @@ export function TrainingTimer({
     const cycle = byMove ? Math.min(Math.floor(done / cycleLen), info.rounds - 1) : 0;
     const start = byMove ? cycle * cycleLen : 0;
     const len = byMove ? cycleLen : trackSegments;
-    const labels = byMove ? info.movements : Array.from({ length: trackSegments }, (_, i) => `R${i + 1}`);
+    // Por movimientos, cada tramo lleva sus repeticiones cuando se conocen (en una escalera cambian con la ronda: «Thruster 21», luego «Thruster 15»).
+    const labels = byMove ? info.movements.map((name) => withReps(name, info.repsByRound, cycle)) : Array.from({ length: trackSegments }, (_, i) => `R${i + 1}`);
     const doneCount = Math.max(0, Math.min(len, done - start));
     let ghostAt: number | null = null;
     if (durations) {
@@ -1161,7 +1192,7 @@ export function TrainingTimer({
       ghostAt = Math.max(0, Math.min(len, (p.finished ? durations.length : p.index + p.frac) - start));
     }
     const lastMark = done > 0 ? marks[done - 1] : 0;
-    const activeName = byMove ? info.movements[done % cycleLen] : `Ronda ${Math.min(done + 1, info.rounds)}`;
+    const activeName = byMove ? withReps(info.movements[done % cycleLen], info.repsByRound, cycle) : `Ronda ${Math.min(done + 1, info.rounds)}`;
     const delta = durations ? liveDelta(durations, marks, workoutElapsed) : null;
     // Por movimientos la cinta enseña una sola vuelta: la fila fina de rondas (apaisado) dice cuántas llevas y cómo fue cada una contra el fantasma.
     const roundStrip =

@@ -6,6 +6,7 @@ import {
   cumulative,
   deltaText,
   ghostPosition,
+  ladderOf,
   liveDelta,
   marksToSegments,
   parseTimeSeconds,
@@ -14,6 +15,7 @@ import {
   summarizeGhost,
   trackLabels,
   trackTotal,
+  withReps,
   wodKeyOf,
   wodTrackInfo,
   type WodTrackInfo,
@@ -35,6 +37,30 @@ describe('rondas de un formato', () => {
     expect(roundsOfFormat('21-15-9 For Time')).toBe(3);
     expect(roundsOfFormat('For Time')).toBe(1);
     expect(roundsOfFormat(undefined)).toBe(1);
+  });
+});
+
+describe('las repeticiones de cada tramo', () => {
+  it('lee la escalera del formato y no confunde un rango de pesos o distancias', () => {
+    expect(ladderOf('21-15-9 reps for time')).toEqual([21, 15, 9]);
+    expect(ladderOf('For time: 10-9-8-7-6-5-4-3-2-1')).toEqual([10, 9, 8, 7, 6, 5, 4, 3, 2, 1]);
+    expect(ladderOf('For time (5 rondas)')).toBeNull();
+    expect(ladderOf('For time: thruster (43-30 kg)')).toBeNull();
+    expect(ladderOf('Run 400-200 m')).toBeNull();
+    expect(ladderOf(undefined)).toBeNull();
+  });
+
+  it('el tramo lleva sus repeticiones y, sin ellas, solo el nombre', () => {
+    expect(withReps('Thruster', [21, 15, 9], 0)).toBe('Thruster 21');
+    expect(withReps('Thruster', [21, 15, 9], 2)).toBe('Thruster 9');
+    expect(withReps('Thruster', undefined, 0)).toBe('Thruster');
+    expect(withReps('Thruster', [21, 15, 9], 5)).toBe('Thruster');
+  });
+
+  it('una escalera trae las repeticiones por ronda en la información del WOD; un formato por rondas, no', () => {
+    expect(wodTrackInfo(three('21-15-9 reps for time'), 1, 'time')!.repsByRound).toEqual([21, 15, 9]);
+    expect(wodTrackInfo(three(), 1, 'time')!.repsByRound).toBeUndefined();
+    expect(wodTrackInfo(three('21-15 reps for time (3 rondas)'), 1, 'time')!.repsByRound).toBeUndefined();
   });
 });
 

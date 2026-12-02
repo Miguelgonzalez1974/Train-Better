@@ -21,6 +21,8 @@ export interface WodTrackInfo {
   rounds: number;
   /** Nombres de los movimientos de una vuelta, en orden. */
   movements: string[];
+  /** Las repeticiones de cada ronda cuando el WOD es una escalera («21-15-9»); ausente si no se conocen (entonces solo se dice el nombre). */
+  repsByRound?: number[];
   /** Cómo se puede cronometrar: por rondas y/o por movimientos. */
   modes: TrackMode[];
   defaultMode: TrackMode;
@@ -98,6 +100,21 @@ export function roundsOfFormat(format: string | undefined): number {
   return 1;
 }
 
+/**
+ * Las repeticiones de una escalera («21-15-9»), una por ronda; null si el formato no es una escalera. Un rango de pesos («43-30 kg») o de
+ * distancias no cuenta: el número va seguido de su unidad.
+ */
+export function ladderOf(format: string | undefined): number[] | null {
+  const match = format?.match(/(?:^|\s)(\d+(?:-\d+)+)(?!\d)(?!\s*(?:kg|lb|lbs|m|km|cal|cm|%))/i);
+  return match ? match[1].split('-').map(Number) : null;
+}
+
+/** El nombre de un tramo con las repeticiones de esa ronda («Thruster 21»); sin repeticiones conocidas, solo el nombre. */
+export function withReps(name: string, repsByRound: number[] | undefined, round: number): string {
+  const reps = repsByRound?.[round];
+  return reps ? `${name} ${reps}` : name;
+}
+
 export function trackTotal(info: Pick<WodTrackInfo, 'rounds' | 'movements'>, mode: TrackMode): number {
   return mode === 'ronda' ? info.rounds : info.movements.length * info.rounds;
 }
@@ -120,7 +137,9 @@ export function wodTrackInfo(session: DailySession, part: 1 | 2, scoreType: WodS
   const blocks = partBlocks(session, part);
   const bench = blocks.find((b) => b.movementId.startsWith('benchmark:'));
   const benchmark = bench ? benchmarkWorkouts.find((w) => w.id === bench.movementId.slice('benchmark:'.length)) : undefined;
-  const rounds = roundsOfFormat(benchmark?.format ?? blocks[0]?.format);
+  const format = benchmark?.format ?? blocks[0]?.format;
+  const rounds = roundsOfFormat(format);
+  const ladder = ladderOf(format);
   const movements = wodMovementsOfSession(session)
     .filter((m) => m.part === part)
     .map((m) => getMovementById(m.movementId)?.name)
@@ -137,6 +156,7 @@ export function wodTrackInfo(session: DailySession, part: 1 | 2, scoreType: WodS
     part,
     rounds,
     movements,
+    ...(ladder && ladder.length === rounds ? { repsByRound: ladder } : {}),
     modes,
     defaultMode: rounds >= 2 ? 'ronda' : 'movimiento',
     targetSeconds: target ? Math.round((target.low + target.high) / 2) : null,
