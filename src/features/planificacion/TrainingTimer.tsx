@@ -5,7 +5,8 @@ import type { WodCap } from '../../engine/wodCap';
 import { clockBus, clockState, type ClockScope } from '../../lib/clockState';
 import { WodRibbon } from './WodRibbon';
 import { RexPaceCard } from './RexPaceCard';
-import { ClockBpm, HeartRatePanel, StripBpm } from './HeartRate';
+import { ClockGauge } from './ClockGauge';
+import { HeartRatePanel, StripBpm, useShownBpm } from './HeartRate';
 import { WodHeartCard } from './WodHeartCard';
 import { wodHeart } from '../../lib/wodHeartRecorder';
 import { amrapDeltaText, amrapStanding, deltaText, ghostPosition, liveDelta, marksToSegments, trackTotal, type Ghost, type TrackMode, type WodTrackInfo } from '../../engine/wodGhost';
@@ -226,6 +227,7 @@ const CLOCK_COLORS = {
  * misma máquina del reloj de siempre; esto solo cambia cómo se ve.
  */
 function FullscreenClock({ label, sub, time, tone, tint, primary, onReset, extras, rounds, track, progress, onClose }: FullscreenClockProps) {
+  const { connected } = useShownBpm();
   return (
     <div className="fixed inset-0 z-[60] flex flex-col gap-2 bg-black p-4 landscape:pl-[max(1rem,env(safe-area-inset-left))] landscape:pr-[max(1rem,env(safe-area-inset-right))]" style={CLOCK_COLORS} role="dialog" aria-label="Reloj a pantalla completa">
       <div aria-hidden="true" className={`pointer-events-none absolute inset-0 transition-colors duration-300 ${tint ? TONE_TINT[tone] : ''}`} />
@@ -242,7 +244,6 @@ function FullscreenClock({ label, sub, time, tone, tint, primary, onReset, extra
           </div>
         )}
         <div className="flex shrink-0 items-center gap-3">
-          <ClockBpm />
           <button onClick={onClose} aria-label="Salir de pantalla completa" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white/15 text-white active:bg-white/30">
             <Minimize2 size={22} />
           </button>
@@ -257,13 +258,18 @@ function FullscreenClock({ label, sub, time, tone, tint, primary, onReset, extra
 
       <div className="relative z-10 flex min-h-0 flex-1 flex-col items-stretch gap-3 landscape:flex-row">
         <div className="relative flex min-h-0 flex-1 items-center justify-center">
-          <p
-            className={`font-black leading-none tabular-nums text-white ${track ? '[font-size:min(30vh,15vw)] landscape:[font-size:min(46vh,22vw)]' : ''}`}
-            style={track ? undefined : { fontSize: 'min(48vh, 27vw)' }}
-            aria-live="off"
-          >
-            {time}
-          </p>
+          {/* Con la pulsera conectada, el tiempo va dentro del arco de zonas de pulso; sin ella, como siempre. */}
+          {connected ? (
+            <ClockGauge time={time} />
+          ) : (
+            <p
+              className={`font-black leading-none tabular-nums text-white ${track ? '[font-size:min(30vh,15vw)] landscape:[font-size:min(46vh,22vw)]' : ''}`}
+              style={track ? undefined : { fontSize: 'min(48vh, 27vw)' }}
+              aria-live="off"
+            >
+              {time}
+            </p>
+          )}
         </div>
         {track && (
           <>

@@ -1,8 +1,13 @@
-import { useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Heart } from 'lucide-react';
+import { athleteRepository } from '../../data/athlete/athleteRepository';
 import { HR_GAP_MS, hrSummary } from '../../engine/heartRate';
+import { toLocalIsoDate } from '../../engine/periodization';
+import { heartReference } from '../../engine/wodHeart';
+import { gaugePosition, smoothBpm } from '../../engine/zoneGauge';
 import { heartRate } from '../../lib/heartRateMonitor';
 import { PartGuard } from '../shell/PartGuard';
+import { ZONE_META } from '../shell/HeartZones';
 
 /** El estado de la pulsera, actualizado en directo. */
 export const useHeartRate = () => useSyncExternalStore(heartRate.subscribe, heartRate.snapshot, heartRate.snapshot);
@@ -10,35 +15,39 @@ export const useHeartRate = () => useSyncExternalStore(heartRate.subscribe, hear
 /** La señal se ha parado: hace más de unos segundos de la última medición. */
 const isStale = (now: number, lastAt: number | null) => lastAt !== null && now - lastAt >= HR_GAP_MS;
 
-/** La cifra del pulso para la cinta y la pantalla completa; null si no está conectada. */
-function useLiveBpm(): string | null {
+/**
+ * El pulso que se pinta en el reloj. `connected` = hay pulsera; `bpm` = la lectura suavizada (ver `smoothBpm`), o null si no hay señal
+ * ahora mismo (reconectando o sin lecturas desde hace unos segundos). Se actualiza con cada lectura y cada segundo.
+ */
+export function useShownBpm(): { connected: boolean; bpm: number | null } {
   const { status, bpm, now, session } = useHeartRate();
-  if (status !== 'connected' && status !== 'reconnecting') return null;
-  return bpm === null || status === 'reconnecting' || isStale(now, session.lastAt) ? '—' : String(bpm);
+  const connected = status === 'connected' || status === 'reconnecting';
+  const reading = connected && bpm !== null && status !== 'reconnecting' && !isStale(now, session.lastAt) ? bpm : null;
+  const [shown, setShown] = useState<number | null>(reading);
+  useEffect(() => {
+    setShown((previous) => (reading === null ? null : smoothBpm(previous, reading)));
+  }, [reading, now]);
+  return { connected, bpm: reading === null ? null : (shown ?? reading) };
 }
 
-/** El pulso en la cinta fina del reloj. */
+/** El pulso en la cinta fina del reloj: el número en blanco y el corazón del color de su zona. */
 export function StripBpm() {
-  const bpm = useLiveBpm();
-  if (bpm === null) return null;
+  const { connected, bpm } = useShownBpm();
+  const reference = useReference();
+  if (!connected) return null;
+  const text = bpm === null ? '—' : String(Math.round(bpm));
+  const zone = bpm === null ? null : ZONE_META[gaugePosition(bpm, reference).zone];
   return (
-    <span className="flex shrink-0 items-center gap-1 rounded-full bg-black/15 px-2 py-0.5 text-xs font-bold tabular-nums" aria-label={`Pulso: ${bpm}`} data-testid="hr-strip">
-      <Heart size={11} strokeWidth={3} aria-hidden="true" />
-      {bpm}
+    <span className="flex shrink-0 items-center gap-1 rounded-full bg-black/70 px-2 py-0.5 text-xs font-bold tabular-nums text-white" aria-label={zone ? `Pulso: ${text}, ${zone.name}` : `Pulso: ${text}`} data-testid="hr-strip">
+      <Heart size={11} strokeWidth={3} aria-hidden="true" style={zone ? { color: zone.color } : undefined} fill={zone ? zone.color : 'none'} />
+      {text}
     </span>
   );
 }
 
-/** El pulso a pantalla completa, grande para leerlo de lejos. */
-export function ClockBpm() {
-  const bpm = useLiveBpm();
-  if (bpm === null) return null;
-  return (
-    <span className="flex shrink-0 items-center gap-2 text-4xl font-black tabular-nums text-white" aria-label={`Pulso: ${bpm}`} data-testid="hr-fullscreen">
-      <Heart size={28} strokeWidth={3} className="text-brand-orange" aria-hidden="true" />
-      {bpm}
-    </span>
-  );
+/** Con qué máximo y reposo se reparten las zonas hoy: los mismos que usa la tarjeta del resultado. */
+export function useReference() {
+  return useMemo(() => heartReference(athleteRepository.getProfile(), toLocalIsoDate(new Date())), []);
 }
 
 const BUTTON = 'shrink-0 rounded-lg bg-white/10 px-3 py-2 text-[11px] font-semibold text-neutral-200 hover:bg-white/15';
