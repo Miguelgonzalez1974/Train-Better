@@ -9,6 +9,7 @@ import { ClockGauge } from './ClockGauge';
 import { HeartRatePanel, StripBpm, useShownBpm } from './HeartRate';
 import { WodHeartCard } from './WodHeartCard';
 import { wodHeart } from '../../lib/wodHeartRecorder';
+import { CurveNotice } from '../shell/CurveNotice';
 import { amrapDeltaText, amrapStanding, deltaText, ghostPosition, liveDelta, marksToSegments, trackTotal, withReps, type Ghost, type TrackMode, type WodTrackInfo } from '../../engine/wodGhost';
 import { paceGhost, type PaceTip } from '../../engine/wodPace';
 
@@ -392,6 +393,8 @@ function FullscreenClock({ label, sub, time, tone, tint, primary, onReset, extra
           </div>
         )}
       </div>
+
+      <CurveNotice variant="clock" />
 
       {/* Apaisado: la cinta de tramos a todo lo ancho del móvil, con los nombres completos. */}
       {track && (
@@ -1500,6 +1503,7 @@ export function TrainingTimer({
             </div>
           )}
         </div>
+        {!preview && <CurveNotice variant="strip" />}
       </div>
     );
   }
@@ -1553,6 +1557,7 @@ export function TrainingTimer({
       </div>
 
       <HeartRatePanel />
+      <CurveNotice variant="card" />
       {!preview && mode !== 'rest' && <WodHeartCard />}
 
       {preStartFor === mode ? (

@@ -3,6 +3,7 @@ import { Sidebar } from './features/shell/Sidebar';
 import { BottomNav } from './features/shell/BottomNav';
 import { SyncIndicator } from './features/shell/SyncIndicator';
 import { UpdateBanner } from './features/shell/UpdateBanner';
+import { CurveKeeper, CurveNotice } from './features/shell/CurveNotice';
 import { ToastHost } from './features/shell/ToastHost';
 import { ConfirmHost } from './features/shell/ConfirmHost';
 import { appNav } from './lib/appNav';
@@ -124,6 +125,7 @@ export default function App() {
       <Sidebar active={activeTab} onChange={(t) => goTo(t)} />
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-6 pb-36 md:pb-24 lg:max-w-5xl">
         <UpdateBanner />
+        <CurveNotice variant="page" />
         <Suspense fallback={<TabLoading />}>
           {activeTab === 'dashboard' && (
             <Dashboard
@@ -150,6 +152,8 @@ export default function App() {
       {/* Avisos cortos tras una acción y la hoja de confirmación (en lugar de la ventana del navegador). */}
       <ToastHost />
       <ConfirmHost />
+      {/* Mientras se mide la curva de recuperación del pulso, la pantalla no se apaga. */}
+      <CurveKeeper />
     </div>
   );
 }

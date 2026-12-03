@@ -54,9 +54,15 @@ const LAST_SLOTS = 6;
  */
 export function isFullCurve(after: number[] | undefined): after is number[] {
   if (!after || after.length < CURVE_SLOTS) return false;
+  const { filled, reachedEnd } = curveCoverage(after);
+  return after[0] > 0 && filled >= Math.ceil(CURVE_SLOTS * MIN_FILLED) && reachedEnd;
+}
+
+/** Cuánto se llegó a medir de los 5 minutos: lecturas que hay, su parte del total (0 a 1) y si hay alguna del final. */
+export function curveCoverage(after: number[]): { filled: number; share: number; reachedEnd: boolean } {
   const slots = after.slice(0, CURVE_SLOTS);
   const filled = slots.filter((v) => v > 0).length;
-  return slots[0] > 0 && filled >= Math.ceil(CURVE_SLOTS * MIN_FILLED) && slots.slice(-LAST_SLOTS).some((v) => v > 0);
+  return { filled, share: filled / CURVE_SLOTS, reachedEnd: slots.slice(-LAST_SLOTS).some((v) => v > 0) };
 }
 
 /** La curva sin huecos: lo que falta entre dos lecturas se une en línea recta. Solo vale si `isFullCurve`. */
