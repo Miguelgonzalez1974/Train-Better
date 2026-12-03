@@ -1,14 +1,15 @@
-import { useReducer, useState } from 'react';
+import { useReducer, useState, useSyncExternalStore } from 'react';
 import { ChevronDown, Heart, Trash2 } from 'lucide-react';
 import { athleteRepository } from '../../data/athlete/athleteRepository';
 import type { WodHeartRecord } from '../../data/athlete/types';
 import { coverageOf, dayHeart, dominantZone, heartClock, heartPoints } from '../../engine/wodHeart';
 import { confirmSheet } from '../../lib/confirmSheet';
-import { saveWodHeart } from '../../lib/wodHeartRecorder';
+import { saveWodHeart, wodHeart } from '../../lib/wodHeartRecorder';
 import { ZoneBar, ZoneLegend, ZoneRows } from '../shell/HeartZones';
 import { RecoveryLine } from '../shell/HeartRecovery';
-import { HeartCurve } from '../shell/HeartCurve';
-import { isFullCurve } from '../../engine/heartRecovery';
+import { RecoveryCurve } from '../shell/HeartCurve';
+import { PartGuard } from '../shell/PartGuard';
+import { hasCurve } from '../../engine/heartRecovery';
 
 /** El nombre que se pone a un cronómetro que no es de ninguno de los entrenos del día. */
 const OTHER = 'Cronómetro';
@@ -49,7 +50,7 @@ function HeartLine({ record, labels, onChanged }: { record: WodHeartRecord; labe
         <span className="num text-xs text-neutral-300">
           {minutes} min · {record.avg} media · {record.max} máx.
         </span>
-        {record.recovery !== undefined && (
+        {record.recovery !== undefined && !hasCurve(record.after) && (
           <span className="text-xs text-neutral-300">
             <RecoveryLine record={record} />
           </span>
@@ -57,17 +58,19 @@ function HeartLine({ record, labels, onChanged }: { record: WodHeartRecord; labe
         <ZoneBar zones={record.zones} />
         {!open && <ZoneLegend main={dominantZone(record)} />}
       </button>
+      {/* La bajada tras parar, siempre a la vista; fuera del botón de la línea, que tiene los suyos. */}
+      {hasCurve(record.after) && (
+        <div className="px-3 pb-2.5">
+          <PartGuard name="la curva de recuperación" fallback={null}>
+            <RecoveryCurve record={record} compare />
+          </PartGuard>
+        </div>
+      )}
       {open && (
         <div className="px-3 pb-3">
           <ZoneRows record={record} />
           {record.recovery !== undefined && (
             <p className="mt-2 text-[11px] leading-snug text-neutral-500">Recuperación: pulsaciones que baja tu corazón en el minuto después de parar. Más bajada, mejor recuperas.</p>
-          )}
-          {isFullCurve(record.after) && (
-            <div className="mt-3 border-t border-white/10 pt-2.5">
-              <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.03em] text-neutral-400">Tu bajada en 5 minutos</p>
-              <HeartCurve record={record} />
-            </div>
           )}
           <p className="mt-1.5 text-[11px] leading-snug text-neutral-500">
             Según tu máximo de {record.maxRef} y reposo de {record.rest}. Señal el {Math.round(coverageOf(record) * 100)} % del tiempo.
@@ -102,6 +105,8 @@ function HeartLine({ record, labels, onChanged }: { record: WodHeartRecord; labe
 export function HeartLines({ dayIso, labels }: { dayIso: string; labels: string[] }) {
   // Se lee del perfil guardado cada vez: así un cambio o un borrado se ve al momento.
   const [, refresh] = useReducer((n: number) => n + 1, 0);
+  // Y mientras se mide la curva, cada vez que se guarda un trozo más.
+  useSyncExternalStore(wodHeart.subscribe, wodHeart.snapshot, wodHeart.snapshot);
   const records = dayHeart(athleteRepository.getProfile().wodHeartLog, dayIso);
   return (
     <>

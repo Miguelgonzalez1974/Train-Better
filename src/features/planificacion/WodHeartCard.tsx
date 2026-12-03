@@ -6,8 +6,8 @@ import { coverageOf, dayHeart, heartClock, MIN_COVERAGE } from '../../engine/wod
 import { wodHeart } from '../../lib/wodHeartRecorder';
 import { ZoneRows } from '../shell/HeartZones';
 import { RecoveryLine } from '../shell/HeartRecovery';
-import { HeartCurve } from '../shell/HeartCurve';
-import { isFullCurve } from '../../engine/heartRecovery';
+import { RecoveryCurve } from '../shell/HeartCurve';
+import { hasCurve } from '../../engine/heartRecovery';
 import { PartGuard } from '../shell/PartGuard';
 
 /** El estado de la grabación del pulso, actualizado al momento. */
@@ -58,10 +58,10 @@ function Card() {
           <RecoveryLine record={record} explain />
         </p>
       )}
-      {isFullCurve(record.after) && (
+      {hasCurve(record.after) && (
         <div className="mt-2">
-          <p className="mb-1 text-[11px] text-neutral-400">Tu bajada en 5 minutos</p>
-          <HeartCurve record={record} figures={false} />
+          <p className="mb-1 text-[11px] text-neutral-400">Tu bajada tras parar</p>
+          <RecoveryCurve record={record} />
         </div>
       )}
       <div className="mt-2">

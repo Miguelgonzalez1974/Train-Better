@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { WodHeartRecord } from '../data/athlete/types';
-import { CURVE_SLOTS, curveFigures, isFullCurve, recoveryAverage, recoveryBand, recoveryVsAverage, smoothCurve } from './heartRecovery';
+import { CURVE_SLOTS, curveSegments, hasCurve, isFullCurve, readingAt, recoveryAverage, recoveryBand, recoveryMarks, recoveryVsAverage } from './heartRecovery';
 
 const rec = (startedAt: number, recovery: number | undefined, extra: Partial<WodHeartRecord> = {}): WodHeartRecord => ({
   date: '2026-12-01',
@@ -72,24 +72,55 @@ describe('la curva de los 5 minutos', () => {
     expect(isFullCurve(curve().map((v, i) => (i >= 10 && i < 30 ? 0 : v)))).toBe(false);
   });
 
-  it('une los huecos en línea recta', () => {
-    const holes = curve().map((v, i) => (i >= 20 && i < 23 ? 0 : v));
-    const line = smoothCurve(holes);
-    expect(line.every((v) => v > 0)).toBe(true);
-    expect(line[21]).toBeLessThanOrEqual(line[20]);
-    expect(line[21]).toBeGreaterThanOrEqual(line[23]);
+  /** La curva cortada: nada a partir del segundo `sec`. */
+  const cutAt = (sec: number) => curve().map((v, i) => (i * 5 > sec ? 0 : v));
+
+  it('vale la pena guardarla desde que llega cerca del minuto', () => {
+    expect(hasCurve(cutAt(90))).toBe(true);
+    expect(hasCurve(cutAt(50))).toBe(true);
+    expect(hasCurve(cutAt(40))).toBe(false);
+    expect(hasCurve(curve().map((v, i) => (i === 0 ? 0 : v)))).toBe(false);
+    expect(hasCurve(undefined)).toBe(false);
   });
 
-  it('saca lo que baja a 1 y 2 minutos y cuánto tarda en volver a tu reposo', () => {
-    const f = curveFigures(curve(), 58);
-    expect(f.start).toBe(176);
-    expect(f.drop1).toBeGreaterThan(30);
-    expect(f.drop2).toBeGreaterThan(f.drop1);
-    expect(f.end).toBe(74);
-    // Con el reposo en 58, a 20 de él son 78 pulsaciones.
-    expect(f.backSec).not.toBeNull();
-    expect(curve()[(f.backSec ?? 0) / 5]).toBeLessThanOrEqual(78);
+  it('saca los tramos y cuándo se vuelve a la normalidad', () => {
+    const marks = recoveryMarks(curve(), 58);
+    expect(marks.start).toBe(176);
+    expect(marks.drop1).toBeGreaterThan(30);
+    expect(marks.drop2).toBeGreaterThan(marks.drop1!);
+    expect(marks.drop5).toBe(102);
+    expect(marks.complete).toBe(true);
+    // Con el reposo en 58, la normalidad son 78 pulsaciones.
+    expect(marks.back).toMatchObject({ kind: 'at', atMost: false });
     // Con un reposo mucho más bajo, a los 5 minutos aún no ha vuelto.
-    expect(curveFigures(curve(), 40).backSec).toBeNull();
+    expect(recoveryMarks(curve(), 40).back).toEqual({ kind: 'beyond' });
+    // La cifra de 1 minuto ya guardada manda sobre la curva.
+    expect(recoveryMarks(curve(), 58, 19).drop1).toBe(19);
+  });
+
+  it('si se corta, quedan los tramos medidos y el resto sin medir', () => {
+    const four = recoveryMarks(cutAt(240), 40);
+    expect(four.drop1).not.toBeNull();
+    expect(four.drop2).not.toBeNull();
+    expect(four.drop5).toBeNull();
+    expect(four).toMatchObject({ measuredSec: 240, complete: false, back: { kind: 'not-yet' } });
+    const short = recoveryMarks(cutAt(90), 40);
+    expect(short.drop1).not.toBeNull();
+    expect(short.drop2).toBeNull();
+    expect(short.back).toEqual({ kind: 'unmeasured' });
+  });
+
+  it('un hueco largo no se dibuja, y una vuelta a la normalidad vista tras él pudo ser antes', () => {
+    const holes = curve().map((v, i) => (i >= 20 && i < 55 ? 0 : v));
+    const segments = curveSegments(holes);
+    expect(segments).toHaveLength(2);
+    expect(segments[0][segments[0].length - 1].sec).toBe(95);
+    expect(segments[1][0].sec).toBe(275);
+    expect(recoveryMarks(holes, 58).back).toMatchObject({ kind: 'at', sec: 275, atMost: true });
+    // Un hueco corto se une.
+    expect(curveSegments(curve().map((v, i) => (i >= 20 && i < 25 ? 0 : v)))).toHaveLength(1);
+    // Un momento sin lectura toma la de al lado, a 10 s como mucho.
+    expect(readingAt(curve().map((v, i) => (i === 24 ? 0 : v)), 120)).toBe(curve()[23]);
+    expect(readingAt(cutAt(100), 120)).toBeNull();
   });
 });

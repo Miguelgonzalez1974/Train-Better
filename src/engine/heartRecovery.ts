@@ -48,61 +48,90 @@ const MIN_FILLED = 0.8;
 /** Y tiene que haber alguna de los últimos 30 s: si no, se cortó antes de acabar. */
 const LAST_SLOTS = 6;
 
-/**
- * Una medición de 5 minutos que vale para dibujar la curva: las 61 lecturas (con huecos a 0), la de partida y la mayoría del tramo, y alguna
- * del final. Si no, no hay curva: no se inventa lo que no se midió.
- */
+/** Una medición entera de los 5 minutos: las 61 lecturas (con huecos a 0), la de partida y la mayoría del tramo, y alguna del final. */
 export function isFullCurve(after: number[] | undefined): after is number[] {
   if (!after || after.length < CURVE_SLOTS) return false;
-  const { filled, reachedEnd } = curveCoverage(after);
-  return after[0] > 0 && filled >= Math.ceil(CURVE_SLOTS * MIN_FILLED) && reachedEnd;
-}
-
-/** Cuánto se llegó a medir de los 5 minutos: lecturas que hay, su parte del total (0 a 1) y si hay alguna del final. */
-export function curveCoverage(after: number[]): { filled: number; share: number; reachedEnd: boolean } {
   const slots = after.slice(0, CURVE_SLOTS);
   const filled = slots.filter((v) => v > 0).length;
-  return { filled, share: filled / CURVE_SLOTS, reachedEnd: slots.slice(-LAST_SLOTS).some((v) => v > 0) };
+  return slots[0] > 0 && filled >= Math.ceil(CURVE_SLOTS * MIN_FILLED) && slots.slice(-LAST_SLOTS).some((v) => v > 0);
 }
 
-/** La curva sin huecos: lo que falta entre dos lecturas se une en línea recta. Solo vale si `isFullCurve`. */
-export function smoothCurve(after: number[]): number[] {
-  const out = after.slice(0, CURVE_SLOTS);
-  const known = out.map((v, i) => (v > 0 ? i : -1)).filter((i) => i >= 0);
-  for (let i = 0; i < out.length; i++) {
-    if (out[i] > 0) continue;
-    const prev = [...known].reverse().find((k) => k < i);
-    const next = known.find((k) => k > i);
-    if (prev === undefined && next !== undefined) out[i] = after[next];
-    else if (next === undefined && prev !== undefined) out[i] = after[prev];
-    else if (prev !== undefined && next !== undefined) out[i] = Math.round(after[prev] + ((after[next] - after[prev]) * (i - prev)) / (next - prev));
+/** Una medición que merece guardarse: la lectura de partida y alguna a partir de los 50 s. Aunque luego se corte, lo medido vale. */
+const MIN_LAST_SLOT = 50 / SLOT_SEC;
+/** Una lectura a esta distancia (en huecos de 5 s) de un minuto vale para ese minuto. */
+const NEAR_SLOTS = 2;
+/** Dos lecturas separadas hasta este hueco se unen en la curva; uno más largo la corta: lo que no se midió no se dibuja. */
+const JOIN_SLOTS = 30 / SLOT_SEC;
+/** «Normalidad»: tu pulso en reposo más estas pulsaciones. */
+export const BACK_MARGIN = 20;
+
+/** El hueco de la última lectura que llegó; -1 si no hay ninguna. */
+export function lastSlot(after: number[]): number {
+  for (let i = Math.min(after.length, CURVE_SLOTS) - 1; i >= 0; i--) if (after[i] > 0) return i;
+  return -1;
+}
+
+export function hasCurve(after: number[] | undefined): after is number[] {
+  return !!after && after[0] > 0 && lastSlot(after) >= MIN_LAST_SLOT;
+}
+
+/** La lectura de un momento (la suya o la más cercana, a 10 s como mucho); null si por ahí no llegó nada. */
+export function readingAt(after: number[], sec: number): number | null {
+  const slot = sec / SLOT_SEC;
+  for (let d = 0; d <= NEAR_SLOTS; d++) {
+    for (const i of [slot - d, slot + d]) if (i < CURVE_SLOTS && after[i] > 0) return after[i];
   }
-  return out;
+  return null;
 }
 
-export interface CurveFigures {
-  /** Pulsaciones por las que se pasaba de partida (el pulso al parar). */
+/** Los trozos de curva que se pueden dibujar: lecturas seguidas, partiendo donde faltó más de 30 s. */
+export function curveSegments(after: number[]): { sec: number; bpm: number }[][] {
+  const segments: { sec: number; bpm: number }[][] = [];
+  let previous = -Infinity;
+  after.slice(0, CURVE_SLOTS).forEach((bpm, i) => {
+    if (!(bpm > 0)) return;
+    if (i - previous > JOIN_SLOTS) segments.push([]);
+    segments[segments.length - 1].push({ sec: i * SLOT_SEC, bpm });
+    previous = i;
+  });
+  return segments;
+}
+
+/**
+ * Cuándo se volvió a la normalidad. `at`: se vio llegar (`atMost`: venía de un hueco largo, pudo ser antes). `beyond`: se midió hasta el final
+ * y no se llegó. `not-yet`: se cortó sin haber llegado. `unmeasured`: se cortó tan pronto que no dice nada.
+ */
+export type BackToNormal = { kind: 'at'; sec: number; atMost: boolean } | { kind: 'beyond' } | { kind: 'not-yet' } | { kind: 'unmeasured' };
+
+export interface RecoveryMarks {
+  /** El pulso al parar. */
   start: number;
-  /** Lo que ha bajado a 1 y a 2 minutos. */
-  drop1: number;
-  drop2: number;
-  /** Segundos hasta llegar a 20 pulsaciones de tu reposo; null si a los 5 minutos aún no. */
-  backSec: number | null;
-  /** El pulso a los 5 minutos. */
-  end: number;
+  /** Lo que había bajado a 1, 2 y 5 minutos; null si ese momento no se midió. */
+  drop1: number | null;
+  drop2: number | null;
+  drop5: number | null;
+  back: BackToNormal;
+  /** Hasta qué segundo llegó la medición, y si llegó al final. */
+  measuredSec: number;
+  complete: boolean;
 }
 
-/** Las cifras de la curva: lo que baja a 1 y 2 minutos y cuánto tarda en volver a tu reposo (más 20). */
-export function curveFigures(after: number[], rest: number): CurveFigures {
-  const line = smoothCurve(after);
-  const back = line.findIndex((bpm) => bpm <= rest + 20);
-  return {
-    start: line[0],
-    drop1: line[0] - line[60 / SLOT_SEC],
-    drop2: line[0] - line[120 / SLOT_SEC],
-    backSec: back < 0 ? null : back * SLOT_SEC,
-    end: line[CURVE_SLOTS - 1],
+/** Los tramos de la bajada, con lo que se llegó a medir. `recovery`: la cifra de 1 minuto ya guardada, que manda. */
+export function recoveryMarks(after: number[], rest: number, recovery?: number): RecoveryMarks {
+  const start = after[0];
+  const drop = (sec: number) => {
+    const bpm = readingAt(after, sec);
+    return bpm === null ? null : start - bpm;
   };
+  const last = lastSlot(after);
+  const measuredSec = Math.max(0, last) * SLOT_SEC;
+  const complete = last >= CURVE_SLOTS - 1 - NEAR_SLOTS;
+  const reached = after.slice(0, CURVE_SLOTS).findIndex((bpm) => bpm > 0 && bpm <= rest + BACK_MARGIN);
+  let back: BackToNormal;
+  if (reached >= 0) back = { kind: 'at', sec: reached * SLOT_SEC, atMost: reached > 0 && reached - lastSlot(after.slice(0, reached)) > JOIN_SLOTS };
+  else if (complete) back = { kind: 'beyond' };
+  else back = { kind: measuredSec >= 110 ? 'not-yet' : 'unmeasured' };
+  return { start, drop1: recovery ?? drop(60), drop2: drop(120), drop5: drop(CURVE_SEC), back, measuredSec, complete };
 }
 
 /** Frase corta sobre cómo va frente a tu media: «3 más que tu media (−24)»; null sin media o con la misma cifra. */

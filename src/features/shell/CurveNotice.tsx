@@ -3,7 +3,7 @@ import { Activity, AlertTriangle, Check, X } from 'lucide-react';
 import { CURVE_SEC } from '../../engine/heartRecovery';
 import { heartRate } from '../../lib/heartRateMonitor';
 import { keepScreenOn } from '../../lib/keepScreenOn';
-import { wodHeart } from '../../lib/wodHeartRecorder';
+import { wodHeart, type CurveNote } from '../../lib/wodHeartRecorder';
 
 /**
  * Los avisos de la curva de recuperación. Al parar el reloj del WOD con la pulsera conectada se miden 5 minutos: mientras tanto hay que
@@ -29,10 +29,11 @@ export function CurveKeeper() {
   return null;
 }
 
-export function curveEndText(end: { saved: boolean; share: number; reachedEnd: boolean }): string {
-  if (end.saved) return 'Curva de recuperación guardada. La ves en el Dashboard, al tocar la línea del pulso.';
-  const share = Math.round(end.share * 100);
-  return `No ha salido la curva: solo llegaron lecturas el ${share} % de los 5 minutos${end.reachedEnd ? '' : ' y ninguna al final'}. Deja la app abierta y la pulsera puesta.`;
+export function curveNoteText(note: CurveNote): string {
+  if (note.kind === 'saved') return 'Curva de recuperación guardada. La ves en el Dashboard, bajo la línea del pulso.';
+  if (note.kind === 'partial') return `Recuperación guardada hasta el ${mmss(note.sec)}: después no llegó pulso. La ves en el Dashboard.`;
+  if (note.kind === 'empty') return 'No ha salido la curva: no llegó pulso después de parar. Deja la app abierta y la pulsera puesta.';
+  return 'No he podido empezar la curva: al parar no llegaba pulso de la pulsera.';
 }
 
 /** Cuántos avisos hay puestos en el reloj (su panel o su cinta): mientras haya alguno, el de la página sobra y quedaría tapado. */
@@ -99,13 +100,14 @@ export function CurveNotice({ variant }: { variant: 'page' | 'card' | 'strip' | 
     );
   }
 
-  const end = state.curveEnd;
-  if (!end) return null;
+  const note = state.curveNote;
+  if (!note) return null;
+  const good = note.kind === 'saved';
   return wrap(
-    <div className={`${box} flex items-center gap-2.5 rounded-xl border px-3 py-2 ${end.saved ? 'border-good/30 bg-good/10' : 'border-warn/40 bg-warn/10'} ${size}`} role="status" data-testid="curve-end">
-      {end.saved ? <Check size={16} strokeWidth={3} className="shrink-0 text-good" aria-hidden="true" /> : <AlertTriangle size={16} strokeWidth={2.5} className="shrink-0 text-warn" aria-hidden="true" />}
-      <p className="min-w-0 flex-1 leading-snug text-white">{curveEndText(end)}</p>
-      <button type="button" onClick={() => wodHeart.dismissCurveEnd()} aria-label="Cerrar aviso" className="shrink-0 text-neutral-400 hover:text-white">
+    <div className={`${box} flex items-center gap-2.5 rounded-xl border px-3 py-2 ${good ? 'border-good/30 bg-good/10' : 'border-warn/40 bg-warn/10'} ${size}`} role="status" data-testid="curve-end">
+      {good ? <Check size={16} strokeWidth={3} className="shrink-0 text-good" aria-hidden="true" /> : <AlertTriangle size={16} strokeWidth={2.5} className="shrink-0 text-warn" aria-hidden="true" />}
+      <p className="min-w-0 flex-1 leading-snug text-white">{curveNoteText(note)}</p>
+      <button type="button" onClick={() => wodHeart.dismissCurveNote()} aria-label="Cerrar aviso" className="shrink-0 text-neutral-400 hover:text-white">
         <X size={16} aria-hidden="true" />
       </button>
     </div>,

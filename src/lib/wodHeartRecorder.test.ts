@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AthleteProfile, WodHeartRecord } from '../data/athlete/types';
-import { isFullCurve } from '../engine/heartRecovery';
+import { hasCurve, isFullCurve, lastSlot } from '../engine/heartRecovery';
 import { mergeHeartLog } from '../engine/wodHeart';
 import { createWodHeartRecorder } from './wodHeartRecorder';
 import type { HrSnapshot } from './heartRateMonitor';
@@ -104,15 +104,15 @@ describe('grabación del pulso del WOD', () => {
     expect(saved).toEqual([]);
   });
 
-  it('si se pierde la conexión no se inventa la bajada', () => {
+  it('si en el minuto no hay pulso no se inventa la bajada', () => {
     const { recorder, beat, log } = setup();
     recorder.setRunning(true);
     beat(90, 160);
     recorder.setRunning(false);
-    beat(1, 150, 'reconnecting');
+    beat(80, 150, 'reconnecting');
+    expect(recorder.snapshot().recoveryUntil).toBeNull();
     beat(70, 100);
     expect(log()[0].recovery).toBeUndefined();
-    expect(recorder.snapshot().recoveryUntil).toBeNull();
   });
 
   it('si la app se cierra a medias, recupera lo grabado', () => {
@@ -162,9 +162,24 @@ describe('grabación del pulso del WOD', () => {
       expect(isFullCurve(s.log()[0].after)).toBe(true);
     });
 
-    it('si se corta antes de los 5 minutos no queda curva, pero sí la cifra de 1 minuto', () => {
+    it('se va guardando cada minuto: aunque la app se cierre a medias, queda lo medido', () => {
+      const { log, recorder } = afterWod(59);
+      expect(log()[0].after).toBeUndefined();
+      const later = afterWod(130);
+      expect(hasCurve(later.log()[0].after)).toBe(true);
+      expect(lastSlot(later.log()[0].after!)).toBe(24);
+      expect(later.recorder.snapshot().curveKey).not.toBeNull();
+      expect(recorder.snapshot().curveKey).not.toBeNull();
+    });
+
+    it('al ocultarse la app se guarda lo que vaya', () => {
+      const { log, recorder } = afterWod(100);
+      recorder.persist();
+      expect(lastSlot(log()[0].after!)).toBe(20);
+    });
+
+    it('si otro WOD la corta, queda lo medido y la cifra de 1 minuto', () => {
       const { log, recorder, beat } = afterWod(150);
-      expect(recorder.snapshot().curveUntil).not.toBeNull();
       // Se cierra ese WOD y se empieza otro antes de los 5 minutos.
       recorder.finish();
       recorder.setRunning(true);
@@ -172,51 +187,85 @@ describe('grabación del pulso del WOD', () => {
       beat(70, 160);
       recorder.setRunning(false);
       expect(log()).toHaveLength(2);
-      expect(log()[0].after).toBeUndefined();
+      expect(lastSlot(log()[0].after!)).toBe(30);
       expect(log()[0].recovery).toBeGreaterThan(0);
     });
 
-    it('«Terminar ya» deja de medir y no guarda curva', () => {
+    it('«Terminar ya» deja de medir y guarda hasta ahí, sin aviso', () => {
       const { log, recorder, beat } = afterWod(200);
       recorder.stopMeasuring();
       beat(120, 90);
-      expect(log()[0].after).toBeUndefined();
-      expect(recorder.snapshot().curveUntil).toBeNull();
+      expect(lastSlot(log()[0].after!)).toBe(40);
+      expect(recorder.snapshot()).toMatchObject({ curveUntil: null, curveKey: null, curveNote: null });
+    });
+
+    it('si el pulso se pierde justo al cumplirse el minuto, la cifra sale de la curva', () => {
+      const s = setup();
+      s.recorder.setRunning(true);
+      s.beat(120, 170);
+      s.recorder.setRunning(false);
+      s.beat(55, 150);
+      s.beat(1, 150, 'reconnecting');
+      s.beat(70, 140);
+      expect(s.log()[0].recovery).toBeGreaterThan(0);
     });
 
     it('si la pulsera calla justo al final, tick cierra la curva con lo medido, pasado el margen de la última lectura', () => {
       const { log, recorder, wait } = afterWod(296);
-      expect(log()[0].after).toBeUndefined();
       wait(6);
       recorder.tick();
       expect(recorder.snapshot().curveUntil).not.toBeNull();
       wait(6);
       recorder.tick();
       expect(isFullCurve(log()[0].after)).toBe(true);
-      expect(recorder.snapshot().curveEnd).toMatchObject({ saved: true, reachedEnd: true });
+      expect(recorder.snapshot().curveNote).toEqual({ kind: 'saved' });
     });
 
-    it('al cumplirse los 5 minutos sin lecturas suficientes lo cuenta: cuánto llegó y si llegó el final', () => {
+    it('si deja de llegar pulso, al cumplirse los 5 minutos dice hasta dónde se guardó', () => {
       // La pantalla se apaga al segundo 90 y no vuelve a llegar nada.
       const { log, recorder, wait } = afterWod(90);
       wait(300);
       recorder.tick();
-      expect(log()[0].after).toBeUndefined();
-      const end = recorder.snapshot().curveEnd;
-      expect(end).toMatchObject({ saved: false, reachedEnd: false });
-      expect(end?.share).toBeCloseTo(19 / 61, 2);
-      recorder.dismissCurveEnd();
-      expect(recorder.snapshot().curveEnd).toBeNull();
+      expect(lastSlot(log()[0].after!)).toBe(18);
+      expect(recorder.snapshot().curveNote).toEqual({ kind: 'partial', sec: 90 });
+      recorder.dismissCurveNote();
+      expect(recorder.snapshot().curveNote).toBeNull();
     });
 
-    it('si la cortas o arrancas otro reloj no hay aviso de final, y uno nuevo borra el anterior', () => {
-      const cut = afterWod(100);
-      cut.recorder.stopMeasuring();
-      expect(cut.recorder.snapshot().curveEnd).toBeNull();
+    it('si tras parar no llega nada, lo dice y no guarda curva', () => {
+      const { log, recorder, wait } = afterWod(20);
+      wait(300);
+      recorder.tick();
+      expect(log()[0].after).toBeUndefined();
+      expect(recorder.snapshot().curveNote).toEqual({ kind: 'empty' });
+    });
+
+    it('si al parar no llega pulso, dice que no ha podido empezar; sin pulsera no dice nada', () => {
+      const s = setup();
+      s.recorder.setRunning(true);
+      s.beat(120, 170);
+      s.wait(30);
+      s.recorder.setRunning(false);
+      expect(s.recorder.snapshot()).toMatchObject({ curveUntil: null, curveNote: { kind: 'no-start' } });
+      const none = setup();
+      none.recorder.setRunning(true);
+      none.wait(600);
+      none.recorder.setRunning(false);
+      expect(none.recorder.snapshot().curveNote).toBeNull();
+      // Pulsera puesta pero sin una sola lectura en todo el WOD.
+      const mute = setup();
+      mute.beat(1, 100, 'reconnecting');
+      mute.recorder.setRunning(true);
+      mute.wait(600);
+      mute.recorder.setRunning(false);
+      expect(mute.recorder.snapshot().curveNote).toEqual({ kind: 'no-start' });
+    });
+
+    it('arrancar otro reloj borra el aviso anterior', () => {
       const done = afterWod(300);
-      expect(done.recorder.snapshot().curveEnd).toMatchObject({ saved: true });
+      expect(done.recorder.snapshot().curveNote).toEqual({ kind: 'saved' });
       done.recorder.setRunning(true);
-      expect(done.recorder.snapshot().curveEnd).toBeNull();
+      expect(done.recorder.snapshot().curveNote).toBeNull();
     });
 
     it('el nombre que le pongas mientras se mide se conserva', () => {
