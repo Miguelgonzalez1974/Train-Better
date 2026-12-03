@@ -1,6 +1,8 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react';
 import { Sidebar } from './features/shell/Sidebar';
-import { Emblem } from './features/shell/Brand';
+import { Welcome, WELCOME_MS } from './features/shell/Welcome';
+import { NewPassword } from './features/auth/NewPassword';
+import { passwordRecovery } from './lib/passwordRecovery';
 import { BottomNav } from './features/shell/BottomNav';
 import { SyncIndicator } from './features/shell/SyncIndicator';
 import { UpdateBanner } from './features/shell/UpdateBanner';
@@ -49,6 +51,14 @@ export default function App() {
   // Al guardar algo sube `dataVersion`, que remonta Dashboard y Planificación para que relean el perfil.
   const [morning, setMorning] = useState<'closed' | 'auto' | 'edit'>('closed');
   const [dataVersion, setDataVersion] = useState(0);
+  // La bienvenida se queda un momento en cada apertura, aunque no haya nada que esperar.
+  const [welcomed, setWelcomed] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setWelcomed(true), WELCOME_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
+  // Quien llega desde el correo de la contraseña la pone antes de seguir.
+  const choosingPassword = useSyncExternalStore(passwordRecovery.subscribe, passwordRecovery.pending);
   // Objetivos se abre en una sección concreta cuando se llega desde un aviso (p. ej. la revisión del perfil).
   const [objetivosSection, setObjetivosSection] = useState<ObjetivosSection | undefined>(undefined);
   const goTo = (tab: TabId, section?: ObjetivosSection) => {
@@ -104,17 +114,16 @@ export default function App() {
     if (changed) setDataVersion((v) => v + 1);
   };
 
-  if (isSupabaseConfigured && (loading || (session && syncing))) {
-    return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-5 bg-brand-bg px-4">
-        <Emblem className="h-64 max-h-[60vh] w-64 max-w-full object-contain" />
-        <p className="text-sm text-neutral-500">Sincronizando tu entrenamiento…</p>
-      </div>
-    );
+  if (!welcomed || (isSupabaseConfigured && (loading || (session && syncing)))) {
+    return <Welcome message={isSupabaseConfigured ? 'Sincronizando tu entrenamiento…' : 'Abriendo tu entrenamiento…'} />;
   }
 
   if (isSupabaseConfigured && !session) {
     return <Login />;
+  }
+
+  if (choosingPassword && session) {
+    return <NewPassword email={session.user.email} />;
   }
 
   if (needsOnboarding) {

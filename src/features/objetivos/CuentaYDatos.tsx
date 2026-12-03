@@ -8,6 +8,8 @@ import { athleteRepository } from '../../data/athlete/athleteRepository';
 import { pushRemote } from '../../data/athlete/remoteSync';
 import { isSupabaseConfigured, supabase } from '../../lib/supabaseClient';
 import { AdminInviteUser } from '../auth/AdminInviteUser';
+import { PasswordForm } from '../auth/PasswordForm';
+import { useSession } from '../auth/useSession';
 import { clearMisses, listMisses } from '../../lib/rexMisses';
 
 /** Lo que Rex no ha entendido, guardado en este móvil: para ver dónde falla y enseñarle lo siguiente. Se puede copiar (para pasárselo a quien mejora la app) o borrar. */
@@ -55,6 +57,31 @@ function RexMisses() {
   );
 }
 
+/** Poner o cambiar la contraseña con la sesión abierta, sin tener que salir ni esperar ningún correo. */
+function ChangePassword() {
+  const { session } = useSession();
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="flex flex-col gap-2">
+      <button onClick={() => setOpen((v) => !v)} aria-expanded={open} className="self-start text-xs text-neutral-400 underline decoration-dotted hover:text-neutral-200">
+        Crear o cambiar contraseña
+      </button>
+      {open && (
+        <div className="rounded-lg border border-brand-border p-3">
+          <PasswordForm
+            email={session?.user.email}
+            submitLabel="Guardar contraseña"
+            onSaved={() => {
+              setOpen(false);
+              toast.show('Contraseña guardada. Ya puedes entrar con ella.');
+            }}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
 /**
  * Cuenta y datos, al fondo de Objetivos y plegado: la versión de la app, cerrar sesión, invitar usuarios (solo el administrador) y
  * empezar en blanco. Antes vivían en la rueda de Planificación, mezclados con las marcas.
@@ -93,6 +120,7 @@ export function CuentaYDatos() {
       </summary>
       <div className="flex flex-col gap-4 px-3.5 pb-3.5 pt-1">
         <p className="text-[11px] text-neutral-500">Versión de la app: {__BUILD_ID__}</p>
+        {isSupabaseConfigured && <ChangePassword />}
         {isSupabaseConfigured && (
           <button
             onClick={() => {

@@ -26,8 +26,11 @@ export default {
         'rex-lift': { '0%, 100%': { transform: 'translateY(0)' }, '50%': { transform: 'translateY(-5px)' } },
         // Los aros «laten» cada pocos segundos mientras Rex no ha conseguido que se toquen.
         'ring-hint': { '0%, 55%, 100%': { transform: 'scale(1)' }, '75%': { transform: 'scale(1.07)' } },
+        // La barrita de la bienvenida mientras se abre la app.
+        welcome: { '0%': { width: '8%' }, '100%': { width: '100%' } },
       },
       animation: {
+        welcome: 'welcome 1.5s ease-out forwards',
         'rex-bob': 'rex-bob 2.4s ease-in-out infinite',
         'rex-blink': 'rex-blink 4s infinite',
         'rex-pulse': 'rex-pulse 0.8s infinite',
