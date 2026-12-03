@@ -38,18 +38,21 @@ export default defineConfig({
         // no tiene sentido meterlos en el precache del service worker.
         globIgnores: ['**/*-{cyrillic,cyrillic-ext,greek,greek-ext,vietnamese}-*.woff2'],
       },
-      includeAssets: ['icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/icon.svg'],
+      includeAssets: ['icons/rex-192.png', 'icons/rex-512.png', 'icons/rex-maskable-512.png', 'icons/apple-touch-icon.png', 'icons/icon.svg', 'icons/emblem.svg'],
       manifest: {
         name: 'Train Better',
         short_name: 'TrainBetter',
         description: 'Entrenador IA de CrossFit: programacion diaria/semanal por bloques',
         theme_color: '#0f172a',
-        background_color: '#0f172a',
+        // El mismo negro del icono, para que la pantalla de arranque del móvil no enseñe un recuadro.
+        background_color: '#0a0908',
         display: 'standalone',
         start_url: '/',
         icons: [
-          { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
-          { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'icons/rex-192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'icons/rex-512.png', sizes: '512x512', type: 'image/png' },
+          // A sangre y con el dibujo dentro de la zona segura: Android lo recorta a su forma sin ponerle un marco blanco.
+          { src: 'icons/rex-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
     }),

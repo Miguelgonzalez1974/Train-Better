@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Sidebar } from './features/shell/Sidebar';
+import { Emblem } from './features/shell/Brand';
 import { BottomNav } from './features/shell/BottomNav';
 import { SyncIndicator } from './features/shell/SyncIndicator';
 import { UpdateBanner } from './features/shell/UpdateBanner';
@@ -105,7 +106,8 @@ export default function App() {
 
   if (isSupabaseConfigured && (loading || (session && syncing))) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-brand-bg">
+      <div className="flex min-h-screen flex-col items-center justify-center gap-5 bg-brand-bg px-4">
+        <Emblem className="h-64 max-h-[60vh] w-64 max-w-full object-contain" />
         <p className="text-sm text-neutral-500">Sincronizando tu entrenamiento…</p>
       </div>
     );

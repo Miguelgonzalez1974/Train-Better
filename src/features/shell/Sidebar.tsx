@@ -1,4 +1,4 @@
-import { Brain } from 'lucide-react';
+import { AppMark } from './Brand';
 import { NAV_ITEMS, type TabId } from './navItems';
 import { ThemeToggle } from './ThemeToggle';
 
@@ -11,9 +11,7 @@ export function Sidebar({ active, onChange }: SidebarProps) {
   return (
     <aside className="hidden w-60 shrink-0 flex-col border-r border-brand-border/70 bg-brand-surface/80 backdrop-blur md:flex">
       <div className="flex items-center gap-2.5 px-5 py-6">
-        <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-brand-border bg-brand-surfaceMuted">
-          <Brain size={18} strokeWidth={2} className="text-brand-neon" />
-        </span>
+        <AppMark className="h-10 w-10" />
         <span className="font-display text-lg font-semibold tracking-tight text-white">
           Train <span className="text-brand-gold">Better</span>
         </span>

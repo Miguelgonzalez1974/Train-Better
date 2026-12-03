@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Brain } from 'lucide-react';
 import { supabase } from '../../lib/supabaseClient';
+import { Emblem } from '../shell/Brand';
 
 export function Login() {
   const [email, setEmail] = useState('');
@@ -31,13 +31,8 @@ export function Login() {
     <div className="flex min-h-screen flex-col items-center justify-center bg-brand-bg px-4">
       <div className="w-full max-w-sm">
         <div className="mb-7 flex flex-col items-center text-center">
-          <span className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-brand-border bg-brand-surfaceMuted">
-            <Brain size={26} strokeWidth={2} className="text-brand-neon" />
-          </span>
-          <p className="font-display text-2xl font-semibold tracking-tight text-white">
-            Train <span className="text-brand-gold">Better</span>
-          </p>
-          <p className="mt-1.5 text-sm text-neutral-400">Tu entrenador de fuerza y CrossFit, día a día.</p>
+          <Emblem className="mb-4 h-56 w-56" />
+          <p className="text-sm text-neutral-400">Tu entrenador de fuerza y CrossFit, día a día.</p>
         </div>
 
         <div className="rounded-2xl border border-brand-border bg-brand-surface p-5">
