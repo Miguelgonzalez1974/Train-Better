@@ -1,5 +1,6 @@
 import { GAUGE_START_DEG, GAUGE_ZONE_DEG, gaugePosition, markerDegrees } from '../../engine/zoneGauge';
 import { ZONE_META } from '../shell/HeartZones';
+import { BeatingHeart } from './BeatingHeart';
 import { useReference, useShownBpm } from './HeartRate';
 
 const CX = 150;
@@ -16,8 +17,8 @@ const arc = (from: number, to: number): string => `M${point(from)} A${RADIUS} ${
 
 /**
  * El reloj a pantalla completa con la pulsera conectada: la cifra del tiempo en el centro y alrededor un arco de cinco zonas de pulso
- * (de Muy suave a Máxima, con los colores de siempre) con una marca que dice dónde estás. Debajo del tiempo, el pulso y el nombre de la
- * zona. Sin pulsera no se usa: el reloj se queda como era. La marca y el color usan el pulso suavizado, no saltan con una lectura mala.
+ * (de Muy suave a Máxima, con los colores de siempre) con una marca que dice dónde estás. Debajo del tiempo, el pulso (con un corazón
+ * detrás que late a su ritmo) y el nombre de la zona. Sin pulsera no se usa: el reloj se queda como era. La marca y el color usan el pulso suavizado, no saltan con una lectura mala.
  */
 export function ClockGauge({ time, backing = true, timeClass = 'text-white' }: { time: string; backing?: boolean; timeClass?: string }) {
   const { bpm } = useShownBpm();
@@ -49,13 +50,15 @@ export function ClockGauge({ time, backing = true, timeClass = 'text-white' }: {
           <circle cx={CX + RADIUS} cy={CY} r={9} fill="#fff" stroke={zone?.color} strokeWidth={4} />
         </g>
       )}
+      <BeatingHeart x={CX} y={204} bpm={bpm} color={zone?.color ?? '#a3a3a3'} backing={backing} />
       <text x={CX} y={168} textAnchor="middle" fill="currentColor" fontSize={time.length > 5 ? 50 : 64} fontWeight={900} style={{ fontVariantNumeric: 'tabular-nums' }} aria-live="off">
         {time}
       </text>
-      <text x={CX} y={212} textAnchor="middle" fill={zone?.color ?? '#a3a3a3'} fontSize={30} fontWeight={900} style={{ fontVariantNumeric: 'tabular-nums' }}>
+      {/* El número, en blanco sobre el corazón (en el tema claro, `white` es el color oscuro del texto). */}
+      <text x={CX} y={209} textAnchor="middle" className={bpm === null ? 'fill-neutral-400' : 'fill-white'} fontSize={30} fontWeight={900} style={{ fontVariantNumeric: 'tabular-nums' }}>
         {text}
       </text>
-      <text x={CX} y={236} textAnchor="middle" fill={zone?.color ?? '#a3a3a3'} fontSize={15} fontWeight={700}>
+      <text x={CX} y={252} textAnchor="middle" fill={zone?.color ?? '#a3a3a3'} fontSize={15} fontWeight={700}>
         {zone ? zone.name : 'Sin señal'}
       </text>
     </svg>

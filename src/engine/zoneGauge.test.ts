@@ -1,8 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { gaugePosition, markerDegrees, smoothBpm, SMOOTHING } from './zoneGauge';
+import { beatRate, gaugePosition, markerDegrees, smoothBpm, SMOOTHING } from './zoneGauge';
 
 /** Reposo 60 y máximo 180: las zonas empiezan en 132, 144, 156 y 168 (60 + 0,6/0,7/0,8/0,9 × 120). */
 const ref = { rest: 60, maxRef: 180 };
+
+describe('el latido del corazón del reloj', () => {
+  it('va al ritmo del pulso, con topes', () => {
+    expect(beatRate(60)).toBe(1);
+    expect(beatRate(150)).toBe(2.5);
+    expect(beatRate(5)).toBeCloseTo(40 / 60);
+    expect(beatRate(400)).toBeCloseTo(220 / 60);
+  });
+});
 
 describe('el arco de zonas del reloj', () => {
   it('cada zona ocupa un tramo entero del arco', () => {

@@ -33,5 +33,8 @@ export function gaugePosition(bpm: number, ref: HeartReference): GaugePosition {
   return { zone, units: zone + Math.min(1, Math.max(0, inside)) };
 }
 
+/** A cuánto late el corazón del reloj: latidos por segundo, con topes para que una lectura rara no lo pare ni lo vuelva loco. */
+export const beatRate = (bpm: number): number => Math.min(220, Math.max(40, bpm)) / 60;
+
 /** El ángulo (en grados) al que va la marca para un sitio del arco. */
 export const markerDegrees = (units: number): number => GAUGE_START_DEG + GAUGE_ZONE_DEG * units;
