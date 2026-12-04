@@ -470,7 +470,7 @@ export function Planificacion({ onNavigateToObjetivos, onNavigateToPerfil }: Pla
       const cfg = trackConfigs[part];
       const stop = pickClockStop(runs, part, wodParts.length);
       if (!cfg || !stop?.marks || skips[part === 1 ? 'wod1' : 'wod2']) continue;
-      const record = buildSplitsRecord({ date: session.date, info: cfg.info, mode: stop.trackMode ?? cfg.info.defaultMode, marks: stop.marks, totalSeconds: stop.seconds, rx: rxOrScaled === 'rx', capped: stop.capped });
+      const record = buildSplitsRecord({ date: session.date, info: cfg.info, mode: stop.trackMode ?? cfg.info.defaultMode, marks: stop.marks, totalSeconds: stop.seconds, rx: rxOrScaled === 'rx', capped: stop.capped, heart: stop.heart });
       if (record) out.push(record);
     }
     return out;

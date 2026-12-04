@@ -1,4 +1,4 @@
-import type { DailySession, SessionHistoryEntry, WodResult, WodScoreType, WodSplitsRecord } from '../data/athlete/types';
+import type { DailySession, SessionHistoryEntry, WodPlan, WodResult, WodScoreType, WodSplitsRecord } from '../data/athlete/types';
 import { benchmarkWorkouts, getMovementById } from '../data/movements';
 import { wodMovementsOfSession } from './generateSession';
 import type { WodCap } from './wodCap';
@@ -36,6 +36,33 @@ export interface WodTrackInfo {
   targetRounds?: number | null;
   /** La familia del WOD (formato y duración, sin los movimientos): da un fantasma aproximado cuando el WOD exacto no se repite. */
   family?: string | null;
+  /** Lo prescrito, para guardarlo con los parciales (ver `WodPlan`). */
+  plan?: WodPlan;
+}
+
+/** Un formato larguísimo (el texto entero de una tarjeta) se recorta: con esto sobra para leer las repeticiones. */
+const PLAN_FORMAT_MAX = 600;
+
+/** El formato oficial del benchmark que se haga en esos bloques, si es uno. */
+function benchmarkFormatOf(blocks: DailySession['blocks']): string | undefined {
+  const bench = blocks.find((b) => b.movementId.startsWith('benchmark:'));
+  return bench ? benchmarkWorkouts.find((w) => w.id === bench.movementId.slice('benchmark:'.length))?.format : undefined;
+}
+
+/** La foto de lo prescrito en una parte del WOD: los mismos movimientos y en el mismo orden que dan nombre a los tramos. */
+function wodPlanOf(session: DailySession, part: 1 | 2, format: string | undefined, repsByRound: number[] | undefined): WodPlan {
+  const blocks = partBlocks(session, part);
+  const moves = wodMovementsOfSession(session)
+    .filter((m) => m.part === part && getMovementById(m.movementId))
+    .map((m) => {
+      // En un WOD generado cada movimiento es un bloque; en un benchmark o uno real, un solo bloque lleva las cargas y los cambios.
+      const own = blocks.find((b) => b.movementId === m.movementId);
+      const whole = blocks.find((b) => b.wodCatalogId || b.movementId.startsWith('benchmark:'));
+      const loadKg = own?.loadKg ?? whole?.benchmarkLoads?.[m.movementId] ?? m.rxKg;
+      const swappedTo = whole?.benchmarkSwaps?.[m.movementId];
+      return { movementId: m.movementId, ...(own?.reps ? { reps: own.reps } : {}), ...(loadKg ? { loadKg } : {}), ...(swappedTo ? { swappedTo } : {}) };
+    });
+  return { ...(format ? { format: format.slice(0, PLAN_FORMAT_MAX) } : {}), moves, ...(repsByRound ? { repsByRound } : {}) };
 }
 
 /** Tope de rondas que se pueden marcar en un AMRAP (por encima, el reloj no deja seguir marcando). */
@@ -151,12 +178,14 @@ export function wodTrackInfo(session: DailySession, part: 1 | 2, scoreType: WodS
   if (modes.length === 0) return null;
 
   const target = blocks.find((b) => b.wodTarget && b.wodTarget.unit === 'seconds' && b.wodTarget.high > 0)?.wodTarget;
+  const repsByRound = ladder && ladder.length === rounds ? ladder : undefined;
   return {
     key,
     part,
     rounds,
     movements,
-    ...(ladder && ladder.length === rounds ? { repsByRound: ladder } : {}),
+    plan: wodPlanOf(session, part, format, repsByRound),
+    ...(repsByRound ? { repsByRound } : {}),
     modes,
     defaultMode: rounds >= 2 ? 'ronda' : 'movimiento',
     targetSeconds: target ? Math.round((target.low + target.high) / 2) : null,
@@ -181,6 +210,7 @@ function amrapTrackInfo(session: DailySession, part: 1 | 2, cap: WodCap): WodTra
     part,
     rounds: AMRAP_MAX_ROUNDS,
     movements,
+    plan: wodPlanOf(session, part, benchmarkFormatOf(blocks) ?? blocks[0]?.format, undefined),
     modes: ['ronda'],
     defaultMode: 'ronda',
     targetSeconds: null,
@@ -370,8 +400,9 @@ export function buildSplitsRecord(args: {
   totalSeconds: number;
   rx: boolean;
   capped?: boolean;
+  heart?: WodSplitsRecord['heart'];
 }): WodSplitsRecord | null {
-  const { date, info, mode, marks, totalSeconds, rx, capped } = args;
+  const { date, info, mode, marks, totalSeconds, rx, capped, heart } = args;
   if (marks.length === 0) return null;
   const total = trackTotal(info, mode);
   const used = marks.slice(0, total);
@@ -388,6 +419,8 @@ export function buildSplitsRecord(args: {
     // Un AMRAP termina en el tiempo, no en un total de tramos: nunca queda «sin terminar».
     ...(amrap ? { amrap: true } : capped || used.length < total ? { capped: true } : {}),
     ...(info.family ? { family: info.family } : {}),
+    ...(info.plan ? { plan: info.plan } : {}),
+    ...(heart ? { heart } : {}),
   };
 }
 

@@ -20,6 +20,8 @@ export interface ClockStop {
   trackMode?: 'ronda' | 'movimiento';
   /** Corriste contra la pauta de ritmo de Rex (segundos por ronda): el resumen del WOD compara contra ella y no contra tu mejor marca. */
   paceSeconds?: number;
+  /** El registro de pulso de esta tanda (ver `WodSplitsRecord.heart`). */
+  heart?: { startedAt: number; offsetSec: number };
 }
 
 interface Stored {

@@ -85,6 +85,19 @@ export function addSample(samples: number[], second: number, bpm: number): void 
   samples[second] = bpm;
 }
 
+/** Cada cuántos segundos queda una cifra del pulso durante el WOD, y cuántas como mucho (una hora de reloj). */
+export const DURING_STEP_SEC = 5;
+export const DURING_MAX = 720;
+
+/** Las lecturas segundo a segundo, resumidas en una cifra por cada 5 s (la media de las que hubo; 0 si ninguna). */
+export function duringCurve(samples: number[], durationSec: number): number[] {
+  const slots = Math.min(DURING_MAX, Math.ceil(durationSec / DURING_STEP_SEC));
+  return Array.from({ length: slots }, (_, i) => {
+    const read = samples.slice(i * DURING_STEP_SEC, Math.min(durationSec, (i + 1) * DURING_STEP_SEC)).filter((bpm) => bpm > 0);
+    return read.length === 0 ? 0 : Math.round(read.reduce((sum, bpm) => sum + bpm, 0) / read.length);
+  });
+}
+
 /** El resumen de un cronómetro; null si es demasiado corto o no llegó ninguna lectura. */
 export function summarizeWod(
   run: { date: string; startedAt: number; samples: number[]; label?: string },
@@ -111,6 +124,7 @@ export function summarizeWod(
     zones,
     maxRef: used.maxRef,
     rest: used.rest,
+    during: duringCurve(run.samples, durationSec),
     ...(run.label ? { label: run.label } : {}),
   };
 }

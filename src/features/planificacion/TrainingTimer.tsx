@@ -791,9 +791,11 @@ export function TrainingTimer({
     const stop = clockStopToRecord({ elapsed: workoutElapsed, rounds, snapshot: capSnapshotRef.current, continuedPastCap: capContinued });
     // La vista previa de otro día no guarda nada: el reloj guarda «lo de hoy» y ensuciaría el resultado del WOD de hoy.
     if (preview) return;
+    const mark = wodHeart.runMark();
+    const heart = mark ? { heart: { startedAt: mark.startedAt, offsetSec: Math.max(0, Math.round(mark.activeSec - workoutElapsed)) } } : {};
     recordClockStop(
       workoutRunRef.current,
-      trackOn && marks.length > 0 ? { ...stop, marks, trackMode, ...(paceOn && ghostEnabled ? { paceSeconds: paceTip!.pace } : {}) } : stop,
+      trackOn && marks.length > 0 ? { ...stop, ...heart, marks, trackMode, ...(paceOn && ghostEnabled ? { paceSeconds: paceTip!.pace } : {}) } : { ...stop, ...heart },
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workoutRunning, workoutElapsed, rounds, capContinued, marks]);

@@ -201,6 +201,8 @@ export function createWodHeartRecorder(env: WodHeartEnv) {
       return () => void listeners.delete(fn);
     },
     snapshot: () => state,
+    /** El cronómetro que se está grabando (o recién parado): con él se casan los parciales del WOD con su pulso. Null sin ninguno. */
+    runMark: () => (run ? { startedAt: run.startedAt, activeSec: activeMs(run) / 1000 } : null),
     /** El cronómetro del WOD arranca, sigue o se para. */
     setRunning(running: boolean, label?: string) {
       if (!running) return stop();

@@ -241,3 +241,26 @@ describe('lo que se guarda y el resumen al cerrar', () => {
     expect(s.note).toBeNull();
   });
 });
+
+describe('lo prescrito, guardado con los parciales', () => {
+  it('en un WOD generado cada movimiento lleva sus repeticiones y kilos, en el orden de los tramos', () => {
+    const session = wod([{ movementId: 'thruster', format: 'For Time (3 rondas)', reps: '10', loadKg: 40 }, { movementId: 'burpee', format: 'For Time (3 rondas)', reps: '12' }]);
+    const info = wodTrackInfo(session, 1, 'time')!;
+    expect(info.plan).toEqual({ format: 'For Time (3 rondas)', moves: [{ movementId: 'thruster', reps: '10', loadKg: 40 }, { movementId: 'burpee', reps: '12' }] });
+    expect(info.plan!.moves).toHaveLength(info.movements.length);
+    const record = buildSplitsRecord({ date: '2026-12-04', info, mode: 'movimiento', marks: [40, 80], totalSeconds: 80, rx: true, heart: { startedAt: 5, offsetSec: 0 } })!;
+    expect(record.plan).toEqual(info.plan);
+    expect(record.heart).toEqual({ startedAt: 5, offsetSec: 0 });
+  });
+
+  it('en un benchmark guarda el formato oficial, la escalera, las cargas propuestas y los cambios de movimiento', () => {
+    const fran = benchmarkWorkouts.find((w) => w.id === 'fran')!;
+    const session = wod([{ movementId: 'benchmark:fran', benchmarkLoads: { thruster: 35 }, benchmarkSwaps: { 'kipping-pull-up': 'ring-row' } }]);
+    const plan = wodTrackInfo(session, 1, 'time')!.plan!;
+    expect(plan.format).toBe(fran.format);
+    expect(plan.repsByRound).toEqual([21, 15, 9]);
+    expect(plan.moves.map((m) => m.movementId)).toEqual(fran.movements);
+    expect(plan.moves[0]).toMatchObject({ movementId: 'thruster', loadKg: 35 });
+    expect(plan.moves[1].swappedTo).toBe('ring-row');
+  });
+});

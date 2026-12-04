@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { WodHeartRecord } from '../data/athlete/types';
-import { addSample, coverageOf, dayHeart, dayHeartSummary, dominantZone, heartClock, heartPoints, heartReference, maxHrByAge, mergeHeartLog, summarizeWod, zoneOf, zoneRanges } from './wodHeart';
+import { addSample, coverageOf, dayHeart, dayHeartSummary, dominantZone, duringCurve, heartClock, heartPoints, heartReference, maxHrByAge, mergeHeartLog, summarizeWod, zoneOf, zoneRanges } from './wodHeart';
 
 const REF = { rest: 49, maxRef: 172 };
 const run = (samples: number[]) => ({ date: '2026-12-07', startedAt: 1000, samples });
@@ -127,5 +127,18 @@ describe('resumen del WOD', () => {
       ['2026-12-08', undefined],
     ]);
     expect(mergeHeartLog(undefined, undefined)).toEqual([]);
+  });
+});
+
+describe('el pulso durante el WOD', () => {
+  it('queda una cifra por cada 5 s: la media de lo leído, 0 si no llegó nada, y como mucho una hora', () => {
+    expect(duringCurve([100, 102, 104, 106, 108, 0, 0, 0, 0, 0, 150, 0, 160], 13)).toEqual([104, 0, 155]);
+    expect(duringCurve([100, 100, 100, 100, 100, 200], 5)).toEqual([100]);
+    expect(duringCurve(Array(5000).fill(120), 5000)).toHaveLength(720);
+  });
+
+  it('el resumen del WOD la lleva', () => {
+    const r = summarizeWod({ date: '2026-12-07', startedAt: 1, samples: Array(100).fill(130) }, 100, { maxRef: 172, rest: 49 }, 1)!;
+    expect(r.during).toEqual(Array(20).fill(130));
   });
 });

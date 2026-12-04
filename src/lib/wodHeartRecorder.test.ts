@@ -57,6 +57,24 @@ describe('grabación del pulso del WOD', () => {
     expect(recorder.snapshot().recoveryUntil).toBeNull();
   });
 
+  it('guarda el pulso durante el WOD sin las pausas y dice qué cronómetro es, para casarlo con los parciales', () => {
+    const { recorder, beat, wait, log } = setup();
+    expect(recorder.runMark()).toBeNull();
+    recorder.setRunning(true);
+    beat(60, 140);
+    recorder.setRunning(false);
+    wait(100);
+    recorder.setRunning(true);
+    beat(60, 170);
+    expect(recorder.runMark()).toEqual({ startedAt: 0, activeSec: 120 });
+    recorder.setRunning(false);
+    expect(log()[0].during).toHaveLength(24);
+    expect(log()[0].during![5]).toBe(140);
+    expect(log()[0].during![18]).toBe(170);
+    recorder.finish();
+    expect(recorder.runMark()).toBeNull();
+  });
+
   it('una pausa no cuenta y sigue siendo el mismo WOD', () => {
     const { recorder, beat, wait, log } = setup();
     recorder.setRunning(true);

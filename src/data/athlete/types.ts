@@ -910,6 +910,11 @@ export interface WodHeartRecord {
   /** El máximo y el reposo con los que se repartieron las zonas. */
   maxRef: number;
   rest: number;
+  /**
+   * El pulso mientras corría el cronómetro: una cifra por cada 5 s de reloj en marcha (la media de lo leído; sin pausas), con 0 donde no
+   * llegó nada. Es la materia prima para ver en qué momento del WOD aflojas. Ausente en los registros anteriores.
+   */
+  during?: number[];
   /** Pulsaciones que bajó en el minuto siguiente a parar; ausente si no se pudo medir. */
   recovery?: number;
   /**
@@ -1134,6 +1139,23 @@ export interface WodSplitsRecord {
    * se ha repetido nunca, que es lo normal en uno generado por el coach.
    */
   family?: string;
+  /** Qué había que hacer en cada tramo (ver `WodPlan`): sin ello un tiempo por tramo no dice cuántas repeticiones eran. Ausente en los anteriores. */
+  plan?: WodPlan;
+  /**
+   * Con qué registro de pulso casa: su `startedAt` y cuántos segundos llevaba ya su reloj cuando este cronómetro iba por el cero (casi siempre 0).
+   * El pulso del segundo `t` de este WOD está en `during[(t + offsetSec) / 5]`.
+   */
+  heart?: { startedAt: number; offsetSec: number };
+}
+
+/** La foto de lo prescrito en un WOD cronometrado por tramos, guardada con sus parciales. */
+export interface WodPlan {
+  /** El formato tal como estaba escrito («21-15-9», «5 rondas»…); en un benchmark lleva las repeticiones de cada movimiento. */
+  format?: string;
+  /** Los movimientos de una vuelta, en el orden de los tramos, con las repeticiones y los kilos propuestos cuando se conocen por separado. */
+  moves: { movementId: string; reps?: string; loadKg?: number; swappedTo?: string }[];
+  /** Las repeticiones de cada ronda de una escalera. */
+  repsByRound?: number[];
 }
 
 /** Cómo de duro fue el WOD: fácil, justo o duro. */
