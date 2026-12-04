@@ -172,6 +172,12 @@ export interface ReviewDeckProps {
 export function ReviewDeck(p: ReviewDeckProps) {
   const { session, todayWorkLog, skips, onSkip, commitRef } = p;
   const visible = useVisibleViewport();
+  // Marca que las tarjetas están abiertas: con poca altura (móvil apaisado) la cinta del reloj parado les deja el sitio (ver `index.css`).
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.reviewDeck = '';
+    return () => void delete root.dataset.reviewDeck;
+  }, []);
   // El pulso de los WOD de este día (si se grabó): se enseña al cerrar, al lado de lo que resta tu RPE. Se refresca si llega la bajada de pulso.
   useWodHeart();
   const heart = dayHeartSummary(dayHeart(athleteRepository.getProfile().wodHeartLog, session.date));
@@ -818,7 +824,8 @@ export function ReviewDeck(p: ReviewDeckProps) {
 
   return (
     <div className="force-dark fixed inset-0 z-30 flex flex-col text-white" style={{ background: '#0b0b0e', ...(visible ?? {}) }} data-testid="review-deck">
-      <div className="flex items-center gap-3 px-4 pb-1 pt-[calc(0.75rem+env(safe-area-inset-top))]">
+      {/* Si la cinta del reloj está arriba (con el aviso de la curva o sin él), las tarjetas empiezan debajo. */}
+      <div className="flex items-center gap-3 px-4 pb-1 pt-[calc(0.75rem+max(env(safe-area-inset-top),var(--clock-strip-h,0px)))]">
         <button onClick={p.onExit} aria-label="Salir sin guardar" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full active:bg-white/20" style={{ background: 'rgba(255,255,255,0.16)', color: white }}>
           <X size={19} />
         </button>

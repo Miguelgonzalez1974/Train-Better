@@ -170,3 +170,14 @@ body {
     font-feature-settings: 'tnum' 1;
   }
 }
+
+/* Anotando: las tarjetas tapan el menú lateral, así que la cinta del reloj se centra en todo el ancho. */
+html[data-review-deck] [data-clock-strip] {
+  left: 0;
+}
+/* Y con el móvil apaisado, la cinta de un reloj parado se quita para dejar sitio (el aviso de la curva se queda). */
+@media (max-height: 500px) {
+  html[data-review-deck] [data-clock-row='idle'] {
+    display: none;
+  }
+}

@@ -89,7 +89,7 @@ export function CurveNotice({ variant }: { variant: 'page' | 'card' | 'strip' | 
           <span className="block font-semibold text-white">
             Recogiendo datos para tu curva de recuperación · <span className="num">{mmss(left)}</span>
           </span>
-          <span className={variant === 'clock' ? 'landscape:hidden' : ''}>{lost ? 'Sin señal de la pulsera: acércala al móvil.' : 'Deja la app abierta y la pulsera puesta.'}</span>
+          <span className={variant === 'clock' ? 'landscape:hidden' : variant === 'strip' && !lost ? '[@media(max-height:500px)]:hidden' : ''}>{lost ? 'Sin señal de la pulsera: acércala al móvil.' : 'Deja la app abierta y la pulsera puesta.'}</span>
         </p>
         {variant !== 'clock' && (
           <button type="button" onClick={() => wodHeart.stopMeasuring()} className="shrink-0 rounded-md bg-white/10 px-2 py-1 text-[11px] font-semibold text-neutral-100 hover:bg-white/15">

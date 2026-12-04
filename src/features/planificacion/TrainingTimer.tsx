@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Timer, Pause, Play, RotateCcw, X, Minus, Plus, Maximize2, Minimize2 } from 'lucide-react';
 import { capStep, capView, clockStopToRecord, readClockRuns, recordClockStop } from './workoutClockResult';
 import type { WodCap } from '../../engine/wodCap';
@@ -40,6 +40,32 @@ const EMOM_DEFAULT_INTERVAL = 60;
 const EMOM_DEFAULT_ROUNDS = 10;
 
 type TimerMode = 'rest' | 'workout' | 'emom' | 'tabata';
+
+/**
+ * La caja de la cinta del reloj cerrado. Flota sobre todo, también sobre las tarjetas de anotar, así que publica lo que ocupa
+ * (cinta y aviso de la curva) en `--clock-strip-h` para que lo de debajo baje y no quede tapado. La vista previa no publica nada.
+ */
+function ClockStripBox({ preview, children }: { preview: boolean; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || preview) return;
+    const root = document.documentElement;
+    const report = () => root.style.setProperty('--clock-strip-h', `${Math.ceil(el.getBoundingClientRect().height)}px`);
+    report();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(report);
+    observer?.observe(el);
+    return () => {
+      observer?.disconnect();
+      root.style.removeProperty('--clock-strip-h');
+    };
+  }, [preview]);
+  return (
+    <div ref={ref} role="region" aria-label="Reloj del entreno" data-clock-strip className={`fixed inset-x-0 top-0 ${preview ? 'z-[55]' : 'z-40'} px-3 pt-[calc(0.5rem+env(safe-area-inset-top))] md:left-[17rem] md:px-6`}>
+      {children}
+    </div>
+  );
+}
 
 function mmss(total: number): string {
   const s = Math.max(0, Math.round(total));
@@ -1466,8 +1492,8 @@ export function TrainingTimer({
     if (!strip) return null;
     const btn = 'flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-black/15 text-black transition-colors hover:bg-black/25 active:bg-black/30';
     return (
-      <div role="region" aria-label="Reloj del entreno" className={`fixed inset-x-0 top-0 ${preview ? 'z-[55]' : 'z-40'} px-3 pt-[calc(0.5rem+env(safe-area-inset-top))] md:left-[17rem] md:px-6`}>
-        <div className={`relative mx-auto flex max-w-2xl items-center gap-2 overflow-hidden rounded-2xl px-3 py-2 text-black shadow-lg shadow-black/40 ${TONE_BG[strip.tone]} ${strip.pulse ? 'animate-pulse motion-reduce:animate-none' : ''}`}>
+      <ClockStripBox preview={Boolean(preview)}>
+        <div data-clock-row={strip.running ? 'running' : 'idle'} className={`relative mx-auto flex max-w-2xl items-center gap-2 overflow-hidden rounded-2xl px-3 py-2 text-black shadow-lg shadow-black/40 ${TONE_BG[strip.tone]} ${strip.pulse ? 'animate-pulse motion-reduce:animate-none' : ''}`}>
           <button onClick={() => openTo(strip.mode)} aria-label={`${strip.label}: ${strip.time}. Abrir el reloj`} className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
             <Timer size={18} strokeWidth={2.5} aria-hidden="true" className="shrink-0" />
             <span className="text-2xl font-extrabold leading-none tabular-nums">{strip.time}</span>
@@ -1506,7 +1532,7 @@ export function TrainingTimer({
           )}
         </div>
         {!preview && <CurveNotice variant="strip" />}
-      </div>
+      </ClockStripBox>
     );
   }
 
