@@ -19,6 +19,7 @@ import { athleteRepository } from './data/athlete/athleteRepository';
 import { restoreInterruptedCorrection } from './features/shell/restoreInterruptedCorrection';
 import { OnboardingWizard } from './features/onboarding/OnboardingWizard';
 import { getReadinessCheckForDate } from './engine/readiness';
+import { useStrapTopUp } from './features/morning/useStrapTopUp';
 import { ensureEmphasisPlan } from './engine/programmingEmphasis';
 import type { ObjetivosSection } from './features/objetivos/Objetivos';
 
@@ -113,6 +114,12 @@ export default function App() {
     setMorning('closed');
     if (changed) setDataVersion((v) => v + 1);
   };
+
+  // Lo que la pulsera manda después del check-in (el pulso suele llegar tarde) se añade solo. Con la tarjeta abierta no: ya lo pide ella.
+  // En Planificación no se remonta la pestaña, para no cortar un entreno a medio anotar.
+  useStrapTopUp(welcomed && ready && morning === 'closed' && !choosingPassword, () => {
+    if (activeTab !== 'planificacion') setDataVersion((v) => v + 1);
+  });
 
   if (!welcomed || (isSupabaseConfigured && (loading || (session && syncing)))) {
     return <Welcome message={isSupabaseConfigured ? 'Sincronizando tu entrenamiento…' : 'Abriendo tu entrenamiento…'} />;
