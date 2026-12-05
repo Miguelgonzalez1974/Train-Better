@@ -93,6 +93,26 @@ function barIntensity(movementId: string, kg: number | undefined, prs: Partial<P
   return Math.min(1.2, kg / pr);
 }
 
+/**
+ * La barra más pesada para ti de un WOD: la carga es la del bloque, la que propone el coach en un WOD de programación o, si no hay ninguna,
+ * la Rx típica del movimiento. `barWithoutPr`: hay barra pero no se puede medir porque falta tu marca.
+ */
+export function topBarIntensity(ids: string[], entries: SessionBlockResult[], prs: Partial<PersonalRecords> | undefined): { id: string; intensity: number | null; barWithoutPr: boolean } {
+  const loadOf = (id: string): number | undefined =>
+    entries.find((e) => e.movementId === id)?.loadKg ?? entries.map((e) => e.benchmarkLoads?.[id]).find((kg) => kg) ?? TYPICAL_KG[id];
+  let id = '';
+  let intensity: number | null = null;
+  for (const m of ids) {
+    const value = barIntensity(m, loadOf(m), prs);
+    if (value !== null && (intensity === null || value > intensity)) [id, intensity] = [m, value];
+  }
+  const barWithoutPr = ids.some((m) => {
+    const movement = getMovementById(m);
+    return Boolean(movement && (resolveStrengthPRKey(movement) || resolveOlyPRKey(movement)));
+  });
+  return { id, intensity, barWithoutPr: intensity === null && barWithoutPr };
+}
+
 const pct = (x: number) => `${Math.round(x * 100)} %`;
 const minText = (m: number) => `${Math.round(m)} min`;
 
@@ -124,14 +144,9 @@ export function classifyWodBlocks(blocks: SessionBlockResult[], ctx: WodCategory
       : { category: 'velocidad', reason: `Cardio muy corto (unos ${minText(minutes)}): es velocidad.`, minutes };
   }
 
-  // Cargas de las barras con marca de referencia: la más alta decide si es pesado para ti. La carga es la del bloque, la que propone el coach en un WOD
-  // de programación o, si no hay ninguna, la Rx típica del movimiento.
-  const loadOf = (id: string): number | undefined =>
-    entries.find((e) => e.movementId === id)?.loadKg ?? entries.map((e) => e.benchmarkLoads?.[id]).find((kg) => kg) ?? TYPICAL_KG[id];
-  const bars = ids
-    .map((id) => ({ id, intensity: barIntensity(id, loadOf(id), ctx.prs) }))
-    .filter((b): b is { id: string; intensity: number } => b.intensity !== null);
-  const top = bars.length > 0 ? bars.reduce((a, b) => (b.intensity > a.intensity ? b : a)) : null;
+  // Cargas de las barras con marca de referencia: la más alta decide si es pesado para ti.
+  const bar = topBarIntensity(ids, entries, ctx.prs);
+  const top = bar.intensity === null ? null : { id: bar.id, intensity: bar.intensity };
   const topName = top ? (getMovementById(top.id)?.name ?? top.id).toLowerCase() : '';
 
   if (minutes <= SPEED_MAX_MIN) {
@@ -147,11 +162,7 @@ export function classifyWodBlocks(blocks: SessionBlockResult[], ctx: WodCategory
     }
     if (top) return { category: 'ligero', reason: `Lleva peso, pero ligero para ti: ${topName} al ${pct(top.intensity)} de tu 1RM.`, minutes };
     // Con carga pero sin barra con marca de referencia (balón, mancuernas, kettlebell): ligero; si hay barra sin tu marca, no se puede medir.
-    const hasBarWithoutPr = ids.some((id) => {
-      const m = getMovementById(id);
-      return m && (resolveStrengthPRKey(m) || resolveOlyPRKey(m));
-    });
-    if (hasBarWithoutPr) return { category: null, reason: 'Lleva barra, pero no tienes anotada la marca para saber si es pesada.', minutes };
+    if (bar.barWithoutPr) return { category: null, reason: 'Lleva barra, pero no tienes anotada la marca para saber si es pesada.', minutes };
     return { category: 'ligero', reason: 'Lleva peso de implementos (balón, mancuernas, kettlebell): es de carga ligera.', minutes };
   }
 

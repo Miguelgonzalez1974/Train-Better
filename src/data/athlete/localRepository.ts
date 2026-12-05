@@ -1,3 +1,4 @@
+import { updatedWodArchive } from '../../engine/wodFacts';
 import { mergeHeartLog } from '../../engine/wodHeart';
 import { AthleteProfile, BodyweightEntry, DailySession, DEFAULT_PROFILE, LevelResult, WodScalingEntry, PrLogEntry, ProgressionRecord, ProgressionSettings, ReadinessCheck, SESSION_GEN_VERSION, SessionHistoryEntry, SetFeedbackEntry, WorkSetEntry } from './types';
 
@@ -255,6 +256,8 @@ export const localAthleteRepository: AthleteRepository = {
     localStorage.setItem(HISTORY_KEY, JSON.stringify(updated));
 
     const profile = localAthleteRepository.getProfile();
+    // Las fichas del Escáner se archivan, también las de la sesión que ahora sale del historial.
+    const wodArchive = updatedWodArchive(profile.wodArchive, [...history, entry], profile.prs);
     const trainingDatesLog = [...new Set([...(profile.trainingDatesLog ?? []), entry.date])]
       .sort()
       .slice(-TRAINING_DATES_LOG_LIMIT);
@@ -276,7 +279,7 @@ export const localAthleteRepository: AthleteRepository = {
     const levelScaledLog = entry.levelScaled && entry.levelScaled.length > 0
       ? [...(profile.levelScaledLog ?? []).filter((r) => r.date !== entry.date), ...entry.levelScaled].sort((a, b) => a.date.localeCompare(b.date) || a.part - b.part).slice(-LEVEL_LOG_LIMIT)
       : profile.levelScaledLog;
-    localStorage.setItem(PROFILE_KEY, JSON.stringify({ ...profile, trainingDatesLog, ...(wodLog ? { wodLog } : {}), ...(wodGhosts ? { wodGhosts } : {}), ...(levelLog ? { levelLog } : {}), ...(levelScaledLog ? { levelScaledLog } : {}), ...(restDates ? { restDates } : {}) }));
+    localStorage.setItem(PROFILE_KEY, JSON.stringify({ ...profile, trainingDatesLog, ...(wodLog ? { wodLog } : {}), ...(wodGhosts ? { wodGhosts } : {}), ...(levelLog ? { levelLog } : {}), ...(levelScaledLog ? { levelScaledLog } : {}), ...(restDates ? { restDates } : {}), ...(wodArchive.length > 0 ? { wodArchive } : {}) }));
   },
   replaceHistory(history) {
     localStorage.setItem(HISTORY_KEY, JSON.stringify(history.slice(-HISTORY_LIMIT)));
@@ -316,7 +319,8 @@ export const localAthleteRepository: AthleteRepository = {
     const wodGhosts = profile.wodGhosts?.filter((g) => g.date !== date);
     const levelLog = profile.levelLog?.filter((r) => r.date !== date);
     const levelScaledLog = profile.levelScaledLog?.filter((r) => r.date !== date);
-    localStorage.setItem(PROFILE_KEY, JSON.stringify({ ...profile, trainingDatesLog, workLog, progressionLog, ...(wodLog ? { wodLog } : {}), ...(wodGhosts ? { wodGhosts } : {}), ...(levelLog ? { levelLog } : {}), ...(levelScaledLog ? { levelScaledLog } : {}) }));
+    const wodArchive = profile.wodArchive?.filter((f) => f.date !== date);
+    localStorage.setItem(PROFILE_KEY, JSON.stringify({ ...profile, trainingDatesLog, workLog, progressionLog, ...(wodLog ? { wodLog } : {}), ...(wodGhosts ? { wodGhosts } : {}), ...(levelLog ? { levelLog } : {}), ...(levelScaledLog ? { levelScaledLog } : {}), ...(wodArchive ? { wodArchive } : {}) }));
   },
   updateHistoryScaling(date, scaling, scaled) {
     const history = readJson<SessionHistoryEntry[]>(HISTORY_KEY, []);
@@ -329,7 +333,8 @@ export const localAthleteRepository: AthleteRepository = {
       ? [...(profile.wodLog ?? []).filter((e) => e.date !== date), { date, movementIds: next.wodMovementIds as string[], scaling, ...(next.wodResult?.capped || next.wodResult2?.capped ? { capped: true } : {}), ...(next.wodFeel ? { feel: next.wodFeel } : {}) }].sort((a, b) => a.date.localeCompare(b.date)).slice(-WOD_LOG_LIMIT)
       : profile.wodLog;
     const levelScaledLog = [...(profile.levelScaledLog ?? []).filter((r) => r.date !== date), ...scaled].sort((a, b) => a.date.localeCompare(b.date) || a.part - b.part).slice(-LEVEL_LOG_LIMIT);
-    localStorage.setItem(PROFILE_KEY, JSON.stringify({ ...profile, ...(wodLog ? { wodLog } : {}), levelScaledLog }));
+    const wodArchive = updatedWodArchive(profile.wodArchive, [next], profile.prs);
+    localStorage.setItem(PROFILE_KEY, JSON.stringify({ ...profile, ...(wodLog ? { wodLog } : {}), levelScaledLog, ...(wodArchive.length > 0 ? { wodArchive } : {}) }));
   },
   updateHistoryTestLoad(date, testLoadKg) {
     const history = readJson<SessionHistoryEntry[]>(HISTORY_KEY, []);

@@ -1,0 +1,332 @@
+import type { WodFact } from '../data/athlete/types';
+import { getMovementById } from '../data/movements';
+import { addDaysIso } from './periodization';
+
+/**
+ * El informe de WOD del Escáner: cuánto entrenas cada tipo de WOD y en cuál bajas. Cada WOD se mide contra sí mismo (lo previsto, tu mejor
+ * vez de ese mismo WOD, si lo escalaste o no lo terminaste, cómo se te hizo y cómo repartiste el ritmo), no contra otros atletas. Solo
+ * informa: no cambia nada de lo que programa el coach. Puro.
+ */
+
+export type ScanPeriod = '4s' | '3m' | '1a';
+export const SCAN_PERIODS: { id: ScanPeriod; label: string; days: number }[] = [
+  { id: '4s', label: '4 semanas', days: 28 },
+  { id: '3m', label: '3 meses', days: 91 },
+  { id: '1a', label: '1 año', days: 365 },
+];
+
+export type ScanDimension = 'modality' | 'scheme' | 'duration' | 'reps' | 'load';
+export const SCAN_DIMENSIONS: { id: ScanDimension; label: string }[] = [
+  { id: 'modality', label: 'Modalidad' },
+  { id: 'scheme', label: 'Esquema' },
+  { id: 'duration', label: 'Duración' },
+  { id: 'reps', label: 'Reps' },
+  { id: 'load', label: 'Carga' },
+];
+
+interface ScanType {
+  id: string;
+  /** Como fila de la lista. */
+  label: string;
+  /** En una frase: «WODs largos», «Chippers». */
+  name: string;
+  note?: string;
+}
+
+const TYPES: Record<ScanDimension, ScanType[]> = {
+  modality: [
+    { id: 'M', label: 'Cardio', name: 'WODs de cardio' },
+    { id: 'G', label: 'Gimnasia', name: 'WODs de gimnasia' },
+    { id: 'W', label: 'Peso', name: 'WODs de peso' },
+    { id: 'MG', label: 'Cardio y gimnasia', name: 'Cardio y gimnasia' },
+    { id: 'MW', label: 'Cardio y peso', name: 'Cardio y peso' },
+    { id: 'GW', label: 'Gimnasia y peso', name: 'Gimnasia y peso' },
+    { id: 'MGW', label: 'Los tres juntos', name: 'WODs con las tres modalidades' },
+  ],
+  scheme: [
+    { id: '1', label: '1 movimiento', name: 'WODs de un movimiento' },
+    { id: '2', label: '2 movimientos', name: 'Parejas de movimientos' },
+    { id: '3', label: '3 movimientos', name: 'Tripletes' },
+    { id: 'chipper', label: 'Chipper', name: 'Chippers' },
+    { id: 'varios', label: '4 o más en rondas', name: '4 o más movimientos en rondas' },
+  ],
+  duration: [
+    { id: 'sprint', label: 'Sprint', note: 'menos de 5 min', name: 'Sprints' },
+    { id: 'corto', label: 'Corto', note: '5 a 10 min', name: 'WODs cortos' },
+    { id: 'medio', label: 'Medio', note: '10 a 20 min', name: 'WODs medios' },
+    { id: 'largo', label: 'Largo', note: '20 min o más', name: 'WODs largos' },
+  ],
+  reps: [
+    { id: 'bajas', label: 'Pocas', note: 'menos de 60', name: 'WODs de pocas repeticiones' },
+    { id: 'medias', label: 'Medias', note: '60 a 150', name: 'WODs de repeticiones medias' },
+    { id: 'altas', label: 'Muchas', note: 'más de 150', name: 'WODs de muchas repeticiones' },
+  ],
+  load: [
+    { id: 'sin', label: 'Sin peso', name: 'WODs sin peso' },
+    { id: 'ligero', label: 'Ligero para ti', note: 'barra por debajo del 50 %', name: 'WODs ligeros' },
+    { id: 'pesado', label: 'Pesado para ti', note: 'barra desde el 50 %', name: 'WODs pesados' },
+  ],
+};
+
+export function typeOfFact(f: WodFact, dim: ScanDimension): string | null {
+  if (dim === 'modality') return f.modality ?? null;
+  if (dim === 'scheme') return f.scheme ?? null;
+  if (dim === 'load') return f.load ?? null;
+  if (dim === 'duration') {
+    const m = f.minutes;
+    return !m ? null : m < 5 ? 'sprint' : m < 10 ? 'corto' : m < 20 ? 'medio' : 'largo';
+  }
+  const r = f.reps;
+  return !r ? null : r < 60 ? 'bajas' : r <= 150 ? 'medias' : 'altas';
+}
+
+/** Con menos WODs que se puedan juzgar no se da veredicto de un tipo. */
+export const SCAN_MIN_JUDGED = 3;
+/** Desde esta nota media (de -1 a 1) un tipo va bien; desde su opuesta, bajas. */
+export const SCAN_THRESHOLD = 0.25;
+/** El final desde este múltiplo del principio cuenta como hundirse. */
+export const SCAN_FADE = 1.15;
+
+export type ScanVerdict = 'bien' | 'objetivo' | 'bajas' | 'faltan';
+
+interface Judged {
+  fact: WodFact;
+  /** Frente a tu mejor vez anterior de ese mismo WOD en Rx (>1 = mejor), si la hay. */
+  vsBest: number | null;
+  /** De -1 (mal) a 1 (bien); null si no hay con qué juzgarlo. */
+  score: number | null;
+}
+
+const clamp = (v: number) => Math.max(-1, Math.min(1, v));
+
+function vsBestOf(f: WodFact, all: WodFact[]): number | null {
+  if (!f.key || !f.num || !f.scoreType || f.capped || f.scaled) return null;
+  const earlier = all.filter((x) => x.key === f.key && x.date < f.date && x.scoreType === f.scoreType && x.num && !x.capped && !x.scaled).map((x) => x.num as number);
+  if (earlier.length === 0) return null;
+  const lower = f.scoreType === 'time';
+  const best = lower ? Math.min(...earlier) : Math.max(...earlier);
+  return lower ? best / f.num : f.num / best;
+}
+
+function judge(f: WodFact, all: WodFact[]): Judged {
+  const vsBest = vsBestOf(f, all);
+  const main = f.capped ? -1 : f.vsTarget !== undefined ? clamp((f.vsTarget - 1) / 0.1) : vsBest !== null ? clamp((vsBest - 1) / 0.08) : null;
+  const extras: number[] = [];
+  if (f.scaled) extras.push(-0.6);
+  if (f.feel === 'duro') extras.push(-0.4);
+  if (f.feel === 'facil') extras.push(0.4);
+  if (f.feel === 'justo') extras.push(0);
+  if (f.fade !== undefined) extras.push(f.fade >= SCAN_FADE ? -0.4 : 0);
+  const score = main === null && extras.length === 0 ? null : clamp((main ?? 0) + extras.reduce((s, v) => s + v, 0));
+  return { fact: f, vsBest, score };
+}
+
+const mean = (xs: number[]) => xs.reduce((s, v) => s + v, 0) / xs.length;
+
+function verdictOf(list: Judged[]): { verdict: ScanVerdict; judged: number; missing: number; score: number | null } {
+  const scores = list.map((j) => j.score).filter((s): s is number => s !== null);
+  if (scores.length < SCAN_MIN_JUDGED) return { verdict: 'faltan', judged: scores.length, missing: SCAN_MIN_JUDGED - scores.length, score: null };
+  const score = mean(scores);
+  return { verdict: score >= SCAN_THRESHOLD ? 'bien' : score <= -SCAN_THRESHOLD ? 'bajas' : 'objetivo', judged: scores.length, missing: 0, score };
+}
+
+interface Count {
+  n: number;
+  of: number;
+}
+
+interface Signals {
+  /** Rendimiento medio frente a lo previsto (>1 mejor), y de cuántos WODs sale. */
+  vsTarget: { ratio: number; of: number } | null;
+  scaled: Count;
+  /** Sin terminar, de los que iban por tiempo. */
+  capped: Count;
+  /** Te parecieron duros, de los que dijiste cómo fue. */
+  hard: Count;
+  /** Te hundiste al final, de los que tienen parciales. */
+  faded: Count;
+  /** Repetidos que no mejoraron tu marca. */
+  noBetter: Count;
+}
+
+function signalsOf(list: Judged[]): Signals {
+  const facts = list.map((j) => j.fact);
+  const targets = facts.map((f) => f.vsTarget).filter((v): v is number => v !== undefined);
+  const timed = facts.filter((f) => f.scoreType === 'time');
+  const felt = facts.filter((f) => f.feel);
+  const paced = facts.filter((f) => f.fade !== undefined);
+  const repeats = list.filter((j) => j.vsBest !== null);
+  return {
+    vsTarget: targets.length > 0 ? { ratio: mean(targets), of: targets.length } : null,
+    scaled: { n: facts.filter((f) => f.scaled).length, of: facts.length },
+    capped: { n: timed.filter((f) => f.capped).length, of: timed.length },
+    hard: { n: felt.filter((f) => f.feel === 'duro').length, of: felt.length },
+    faded: { n: paced.filter((f) => (f.fade as number) >= SCAN_FADE).length, of: paced.length },
+    noBetter: { n: repeats.filter((j) => (j.vsBest as number) < 0.99).length, of: repeats.length },
+  };
+}
+
+export type ScanCause = 'hunde' | 'cap' | 'lento' | 'escala' | 'duro' | 'repite' | 'mezcla';
+
+const share = (c: Count, min = 2) => (c.of >= min ? c.n / c.of : 0);
+
+function causeOf(s: Signals): { cause: ScanCause; text: string } {
+  if (share(s.faded) >= 0.5) return { cause: 'hunde', text: 'te hundes al final' };
+  if (s.capped.n >= 2 || (s.capped.n >= 1 && share(s.capped) >= 0.34)) return { cause: 'cap', text: 'no llegas al final' };
+  if (s.vsTarget && s.vsTarget.ratio <= 0.94) return { cause: 'lento', text: `vas un ${Math.round((1 - s.vsTarget.ratio) * 100)} % peor que lo previsto` };
+  if (share(s.scaled) >= 0.5) return { cause: 'escala', text: 'sueles escalarlos' };
+  if (share(s.hard) >= 0.5) return { cause: 'duro', text: 'se te hacen duros' };
+  if (share(s.noBetter) >= 0.5) return { cause: 'repite', text: 'al repetirlos no mejoras' };
+  return { cause: 'mezcla', text: 'es donde peor sales' };
+}
+
+export interface ScanRow {
+  id: string;
+  label: string;
+  note?: string;
+  count: number;
+  /** Parte de tus WODs del periodo (0-100). */
+  share: number;
+  verdict: ScanVerdict;
+  judged: number;
+  /** Cuántos WODs con datos faltan para dar veredicto. */
+  missing: number;
+}
+
+export interface ScanWeakness {
+  dimension: ScanDimension;
+  type: string;
+  title: string;
+}
+
+export interface WodScan {
+  total: number;
+  reference: number;
+  repeated: number;
+  records: number;
+  /** El primer WOD del que se tiene ficha. */
+  since: string | null;
+  judged: number;
+  rows: Record<ScanDimension, ScanRow[]>;
+  /** Cuántos WODs del periodo no se pudieron clasificar en cada dimensión. */
+  unknown: Record<ScanDimension, number>;
+  weakest: ScanWeakness | null;
+}
+
+function judgedInPeriod(facts: WodFact[], todayIso: string, period: ScanPeriod): Judged[] {
+  const days = SCAN_PERIODS.find((p) => p.id === period)!.days;
+  const from = addDaysIso(todayIso, -days);
+  return facts.filter((f) => f.date > from && f.date <= todayIso).map((f) => judge(f, facts));
+}
+
+export function buildWodScan(facts: WodFact[], todayIso: string, period: ScanPeriod): WodScan {
+  const list = judgedInPeriod(facts, todayIso, period);
+  const rows = {} as WodScan['rows'];
+  const unknown = {} as WodScan['unknown'];
+  let worst: (ScanWeakness & { score: number; count: number }) | null = null;
+  for (const { id: dim } of SCAN_DIMENSIONS) {
+    unknown[dim] = list.filter((j) => typeOfFact(j.fact, dim) === null).length;
+    rows[dim] = [];
+    for (const type of TYPES[dim]) {
+      const mine = list.filter((j) => typeOfFact(j.fact, dim) === type.id);
+      if (mine.length === 0) continue;
+      const v = verdictOf(mine);
+      rows[dim].push({ id: type.id, label: type.label, ...(type.note ? { note: type.note } : {}), count: mine.length, share: Math.round((100 * mine.length) / list.length), verdict: v.verdict, judged: v.judged, missing: v.missing });
+      // Un tipo que agrupa todos tus WODs no dice dónde flojeas.
+      if (v.verdict !== 'bajas' || mine.length === list.length) continue;
+      const score = v.score as number;
+      if (!worst || score < worst.score || (score === worst.score && mine.length > worst.count)) {
+        worst = { dimension: dim, type: type.id, title: `${type.name}: ${causeOf(signalsOf(mine)).text}`, score, count: mine.length };
+      }
+    }
+  }
+  return {
+    total: list.length,
+    reference: list.filter((j) => j.fact.reference).length,
+    repeated: list.filter((j) => j.fact.key && facts.some((x) => x.key === j.fact.key && x.date < j.fact.date)).length,
+    records: list.filter((j) => j.vsBest !== null && j.vsBest > 1.001).length,
+    since: facts.length > 0 ? facts.reduce((min, f) => (f.date < min ? f.date : min), facts[0].date) : null,
+    judged: list.filter((j) => j.score !== null).length,
+    rows,
+    unknown,
+    weakest: worst ? { dimension: worst.dimension, type: worst.type, title: worst.title } : null,
+  };
+}
+
+export interface ScanRecent {
+  date: string;
+  value: string | null;
+  tag: 'Rx' | 'escalado' | 'sin terminar';
+  movements: string;
+}
+
+export interface ScanDetail {
+  label: string;
+  count: number;
+  verdict: ScanVerdict;
+  missing: number;
+  signals: Signals;
+  /** Velocidad media en cada cuarto del WOD (1 = tu parte más rápida), de los WODs con parciales. */
+  quarters: { speed: number[]; of: number } | null;
+  /** Lo que más te frena: el movimiento que más cede en los parciales o el que más escalas. */
+  brake: { name: string; why: 'cede' | 'escala'; n: number; of: number } | null;
+  advice: string | null;
+  recent: ScanRecent[];
+}
+
+const nameOf = (id: string) => getMovementById(id)?.name ?? id;
+
+function brakeOf(facts: WodFact[]): ScanDetail['brake'] {
+  const top = (names: string[]) => {
+    const counts = new Map<string, number>();
+    for (const n of names) counts.set(n, (counts.get(n) ?? 0) + 1);
+    return [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
+  };
+  const weak = top(facts.map((f) => f.weak).filter((w): w is string => Boolean(w)));
+  if (weak && weak[1] >= 2) return { name: weak[0], why: 'cede', n: weak[1], of: facts.filter((f) => f.fade !== undefined).length };
+  const scaled = top(facts.flatMap((f) => [...new Set(f.scaledIds ?? [])]));
+  if (scaled && scaled[1] >= 2) return { name: nameOf(scaled[0]), why: 'escala', n: scaled[1], of: facts.filter((f) => f.movementIds.includes(scaled[0])).length };
+  return null;
+}
+
+const ADVICE: Record<ScanCause, string> = {
+  hunde: 'Sal más tranquilo en las primeras rondas y guarda ritmo para el final.',
+  cap: 'Baja carga o repeticiones hasta terminar dentro del tiempo, y súbelas cuando lo consigas.',
+  lento: 'Decide un ritmo por ronda antes de empezar y vigílalo en el reloj.',
+  escala: 'Practica aparte lo que escalas, en series cortas y descansado.',
+  duro: 'Parte las series antes de llegar al fallo, desde la primera ronda.',
+  repite: 'Antes de repetir uno, mira dónde perdiste tiempo y cambia solo eso.',
+  mezcla: 'Elige uno de estos a la semana y apunta el resultado para ver qué cambia.',
+};
+
+export function wodScanDetail(facts: WodFact[], todayIso: string, period: ScanPeriod, dimension: ScanDimension, type: string): ScanDetail | null {
+  const info = TYPES[dimension].find((t) => t.id === type);
+  const mine = judgedInPeriod(facts, todayIso, period).filter((j) => typeOfFact(j.fact, dimension) === type);
+  if (!info || mine.length === 0) return null;
+  const v = verdictOf(mine);
+  const signals = signalsOf(mine);
+  const own = mine.map((j) => j.fact);
+  const paced = own.filter((f) => f.quarters);
+  const brake = brakeOf(own);
+  const sinks = share(signals.faded) >= 0.5;
+  let advice: string | null = null;
+  if (v.verdict === 'bajas') {
+    const { cause } = causeOf(signals);
+    advice = ADVICE[cause] + (brake ? ` Y trabaja ${brake.name} por separado.` : '');
+  } else if (v.verdict === 'bien') advice = sinks ? `Aquí vas bien, aunque acabas mucho más lento. ${ADVICE.hunde}` : 'Aquí vas bien: mantén uno de estos de vez en cuando.';
+  else if (v.verdict === 'objetivo' && sinks) advice = ADVICE.hunde;
+  return {
+    label: info.label,
+    count: mine.length,
+    verdict: v.verdict,
+    missing: v.missing,
+    signals,
+    quarters: paced.length > 0 ? { speed: [0, 1, 2, 3].map((q) => Math.round(mean(paced.map((f) => f.quarters![q])) * 100) / 100), of: paced.length } : null,
+    brake,
+    advice,
+    recent: [...own]
+      .sort((a, b) => b.date.localeCompare(a.date) || a.part - b.part)
+      .slice(0, 5)
+      .map((f) => ({ date: f.date, value: f.value ?? null, tag: f.capped ? 'sin terminar' : f.scaled ? 'escalado' : 'Rx', movements: [...new Set(f.movementIds.map(nameOf))].slice(0, 3).join(', ') })),
+  };
+}

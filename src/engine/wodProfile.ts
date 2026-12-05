@@ -12,7 +12,7 @@
 import { getLibraryWod, libraryWods } from '../data/library/libraryWods';
 import { benchmarkWorkouts, getMovementById } from '../data/movements';
 import type { CatalogWod } from './wodCatalog';
-import { getWodCatalog, parseGoalMinutes } from './wodCatalog';
+import { getCatalogWod, getWodCatalog, parseGoalMinutes } from './wodCatalog';
 import { strainFromSrpe } from './strain';
 import { getWodDomain } from './wodDomains';
 import { structureFromBenchmark, structureFromLibrary, type WodLine, type WodStructure } from './wodStructure';
@@ -243,6 +243,12 @@ function structureOf(w: CatalogWod): WodStructure | null {
   }
   const bm = benchById.get(w.refId);
   return bm ? structureFromBenchmark(bm.format, bm.movements.filter((id) => getMovementById(id)), bm.timeCapMinutes ?? null) : null;
+}
+
+/** La estructura leída de un WOD del catálogo por su id (`lib:…` / `bm:…`), o null. */
+export function catalogStructure(id: string): WodStructure | null {
+  const w = getCatalogWod(id);
+  return w ? structureOf(w) : null;
 }
 
 /** La duración esperada y de dónde sale: lo declarado manda; si no, el modelo; el tope solo acota; la etiqueta es el último recurso. */

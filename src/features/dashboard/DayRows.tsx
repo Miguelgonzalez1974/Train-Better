@@ -10,7 +10,7 @@ import type { SessionCardModel } from './sessionCardModel';
 
 /**
  * Las filas de «Tu día»: la noche cuando toca, la tarjeta de la sesión mientras está por hacer, una fila por cada cosa del día (entrenos,
- * descanso y movilidad), «Añadir entreno» y «Hoy no entreno», de dónde sales y Tu nivel.
+ * descanso y movilidad), «Añadir entreno» y «Hoy no entreno», de dónde sales y el Escáner.
  */
 export function DayRows({
   isToday,
@@ -59,7 +59,7 @@ export function DayRows({
   onNavigateToPlanificacion: () => void;
   onAddWorkout: () => void;
   onEditWorkout: (id: string) => void;
-  /** La tarjeta «Tu nivel» (solo hoy), al final de «Tu día». */
+  /** Lo que cierra «Tu día»: el resultado de un test de nivel y la tarjeta «Escáner» (solo hoy). */
   extra?: ReactNode;
   /** El pulso grabado en los WOD de ese día, debajo del entreno. */
   pulse?: ReactNode;

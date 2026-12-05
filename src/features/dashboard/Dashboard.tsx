@@ -39,6 +39,8 @@ import { summarizeCompanionEntry } from '../../engine/companionSummary';
 import { resolveMovementDisplayName } from '../../data/movements';
 import { LevelSummaryCard } from './LevelSummaryCard';
 import { LevelScreen, type LevelChip } from './LevelScreen';
+import { ScannerCard } from '../scanner/ScannerCard';
+import { ScannerScreen, type ScanChip } from '../scanner/ScannerScreen';
 import { buildLevelCard } from './myLevelModel';
 import { previewSession } from './upcomingSession';
 import { computeLevel } from '../../engine/levelCategories';
@@ -160,6 +162,8 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
     handedMarks ? { chip: 'marcas', mark: handedMarks.key } : handed === 'perfil' ? { chip: 'nivel', mark: null } : null,
   );
   const openLevel = (chip: LevelChip, mark: MarkKey | null = null) => setLevelScreen({ chip, mark });
+  /** La pantalla «Escáner» abierta por uno de sus chips (null: cerrada). Desde «Nivel» se abre «Tu nivel» por encima. */
+  const [scanner, setScanner] = useState<ScanChip | null>(null);
   useEffect(() => {
     handoff.take('analisis-tab');
   }, []);
@@ -966,7 +970,7 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
         onAddWorkout={() => setWorkoutSheet({ editing: null })}
         onEditWorkout={(id) => setWorkoutSheet({ editing: (profile.workouts ?? []).find((w) => w.id === id) ?? null })}
         pulse={dayHeart(profile.wodHeartLog, dayIso).length > 0 ? <PartGuard name="el pulso del WOD" fallback={null}><HeartLines key={dayIso} dayIso={dayIso} labels={dayWodLabels(profile, history, dayIso, isToday ? todaySession : null)} /></PartGuard> : undefined}
-        // Tu nivel: tus mediciones, solo hoy.
+        // El Escáner: los informes (con «Tu nivel» dentro), solo hoy.
         extra={
           <>
             {/* El resultado del test de nivel de ese día, nada más anotarlo. */}
@@ -974,7 +978,7 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
               const test = (isToday ? athleteRepository.getCachedSession(dayIso) : profile.sessionCache?.[dayIso])?.levelTest;
               return test ? <TestResultCard profile={profile} history={history} testKey={test.key} date={dayIso} /> : null;
             })()}
-            {isToday && levelCard ? <LevelSummaryCard model={levelCard.model} level={levelCard.level} onOpen={() => openLevel('nivel')} onSaveWeight={saveWeight} /> : null}
+            {isToday ? <ScannerCard onOpen={() => setScanner('wod')} /> : null}
           </>
         }
       />
@@ -1121,6 +1125,27 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
           ) : (
             <VolumeContent />
           )}
+        </Modal>
+      )}
+
+      {scanner !== null && (
+        <Modal open onClose={() => setScanner(null)} title="Escáner">
+          <ScannerScreen
+            chip={scanner}
+            onChip={setScanner}
+            profile={profile}
+            history={history}
+            todayIso={todayIso}
+            level={
+              levelCard ? (
+                <LevelSummaryCard model={levelCard.model} level={levelCard.level} onOpen={() => openLevel('nivel')} onSaveWeight={saveWeight} />
+              ) : (
+                <button type="button" onClick={() => openLevel('nivel')} className="day-card w-full px-4 py-3 text-left text-[13px] font-semibold text-white" data-testid="my-level-card">
+                  Tu nivel · toca para verlo
+                </button>
+              )
+            }
+          />
         </Modal>
       )}
 

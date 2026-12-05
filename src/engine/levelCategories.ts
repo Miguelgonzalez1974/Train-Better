@@ -105,7 +105,7 @@ export function buildLevelResult(args: {
 }
 
 /** Los bloques de una parte para clasificar un WOD de una entrada del historial: los guardados o, para un WOD de referencia o de programación, los que se reconstruyen con su id. */
-function blocksOfEntry(entry: SessionHistoryEntry, part: 1 | 2): SessionBlockResult[] | null {
+export function blocksOfEntry(entry: SessionHistoryEntry, part: 1 | 2): SessionBlockResult[] | null {
   if (entry.wodBlocks && entry.wodBlocks.length > 0) return entry.wodBlocks;
   if (part !== 1) return null;
   const bench = entry.movementIds.find((id) => id.startsWith('benchmark:'));

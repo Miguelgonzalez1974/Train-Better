@@ -27,6 +27,28 @@ const entry = (date: string, extra: Partial<SessionHistoryEntry> = {}): SessionH
   ...extra,
 });
 
+describe('archivo de fichas de WOD (Escáner)', () => {
+  beforeEach(() => store.clear());
+
+  const day = (i: number) => `2026-${String(1 + Math.floor(i / 28)).padStart(2, '0')}-${String(1 + (i % 28)).padStart(2, '0')}`;
+
+  it('llega más atrás que las 30 sesiones del historial, y borrar un día quita su ficha', () => {
+    for (let i = 0; i < 45; i++) repo.appendHistoryEntry(entry(day(i)));
+    expect(repo.getHistory()).toHaveLength(30);
+    expect(repo.getProfile().wodArchive).toHaveLength(45);
+    repo.deleteHistoryEntry(day(44));
+    expect(repo.getProfile().wodArchive).toHaveLength(44);
+  });
+
+  it('al sincronizar, una ficha borrada desde la última vez no vuelve', () => {
+    const fact = (date: string) => ({ date, part: 1 as const, movementIds: ['thruster'] });
+    const remote = { ...base(), wodArchive: [fact('2026-12-01'), fact('2026-12-02')] };
+    const local = { ...base(), wodArchive: [fact('2026-12-01')] };
+    expect(mergeProfile(remote, local).wodArchive).toHaveLength(2);
+    expect(mergeProfile(remote, local, [], [], { wodArchive: ['2026-12-01|1', '2026-12-02|1'] }).wodArchive?.map((f) => f.date)).toEqual(['2026-12-01']);
+  });
+});
+
 describe('registro largo del WOD', () => {
   beforeEach(() => store.clear());
 

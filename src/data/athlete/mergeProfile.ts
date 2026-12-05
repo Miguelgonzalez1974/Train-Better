@@ -1,3 +1,4 @@
+import { WOD_ARCHIVE_LIMIT, wodFactKey } from '../../engine/wodFacts';
 import { mergeHeartLog } from '../../engine/wodHeart';
 import type { AthleteProfile, DailySession, DiagnosisAreaKey, DiagnosisCheck, ExtraFoodEntry, SessionHistoryEntry, StrainTarget, WorkSetEntry } from './types';
 import { REST_DATES_LIMIT } from '../../engine/restDays';
@@ -44,6 +45,8 @@ export interface SyncBase {
   mobilityLog?: string[];
   /** `fecha|test` de los tests de nivel (`AthleteProfile.levelTests`). */
   levelTests?: string[];
+  /** `fecha|parte` de las fichas de WOD del Escáner (`AthleteProfile.wodArchive`). */
+  wodArchive?: string[];
   /** Fecha de inicio de la rampa de vuelta que habia (null si no habia). */
   rampStart?: string | null;
 }
@@ -70,6 +73,7 @@ export function snapshotSyncBase(profile: AthleteProfile, history: SessionHistor
     workouts: (profile.workouts ?? []).map((w) => w.id),
     mobilityLog: (profile.mobilityLog ?? []).map((m) => m.id),
     levelTests: (profile.levelTests ?? []).map(testKey),
+    wodArchive: (profile.wodArchive ?? []).map(wodFactKey),
     rampStart: profile.intensityRamp?.startDate ?? null,
   };
 }
@@ -486,6 +490,11 @@ export function mergeProfile(
     wodGhosts: mergeByKey(remote.wodGhosts, local.wodGhosts, (e) => `${e.date}|${e.part}`, (e) => e.date, 120),
     // Resultados de WOD para «Tu nivel»: uno por fecha y parte, gana el local.
     levelLog: remote.levelLog || local.levelLog ? mergeByKey(remote.levelLog, local.levelLog, (e) => `${e.date}|${e.part}`, (e) => e.date, 400) : undefined,
+    // Fichas de WOD del Escáner: una por fecha y parte (gana la local); las de un día borrado no vuelven.
+    wodArchive:
+      remote.wodArchive || local.wodArchive
+        ? dropDeleted(mergeByKey(remote.wodArchive, local.wodArchive, wodFactKey, (f) => f.date, WOD_ARCHIVE_LIMIT), wodFactKey, base?.wodArchive, remote.wodArchive, local.wodArchive)
+        : undefined,
     // Tests de nivel: uno por fecha y test (gana el local); lo quitado desde la ultima sincronizacion no vuelve.
     levelTests:
       remote.levelTests || local.levelTests

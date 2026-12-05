@@ -423,6 +423,8 @@ export interface AthleteProfile {
    * llega mucho más atrás para ver la evolución en «Tu WOD por zonas». Una entrada por fecha.
    */
   wodLog?: WodLogEntry[];
+  /** Las fichas de los WODs hechos, para el informe del Escáner: llega más atrás que el historial (30 sesiones). Una por fecha y parte. */
+  wodArchive?: WodFact[];
   /** Los parciales de los WODs cronometrados por tramos, para el modo fantasma. Llega más atrás que el historial (30 sesiones). Una entrada por fecha y parte. */
   wodGhosts?: WodSplitsRecord[];
   /** Los resultados de WOD (en Rx) que cuentan para cada categoría de «Tu nivel», de más atrás que el historial. Ver `engine/levelCategories.ts`. */
@@ -1100,6 +1102,43 @@ export interface LevelResult {
   ref?: number;
   /** Solo en un resultado escalado: cuánto vale frente al Rx (0-1). Sin él, es Rx. */
   factor?: number;
+}
+
+/**
+ * La ficha de un WOD hecho (una por fecha y parte) para el informe del Escáner: de qué tipo era y cómo fue. Se calcula con `engine/wodFacts.ts`
+ * y se archiva en `AthleteProfile.wodArchive`, porque el historial solo guarda las últimas 30 sesiones.
+ */
+export interface WodFact {
+  date: string;
+  part: 1 | 2;
+  movementIds: string[];
+  /** Qué WOD es (la clave del modo fantasma): con ella se comparan las veces que lo repites. */
+  key?: string;
+  /** Un benchmark clásico. */
+  reference?: boolean;
+  /** Letras de sus modalidades: M (cardio), G (gimnasia) y W (peso). */
+  modality?: string;
+  scheme?: '1' | '2' | '3' | 'chipper' | 'varios';
+  minutes?: number;
+  /** Repeticiones totales (sin metros, calorías ni segundos). */
+  reps?: number;
+  load?: 'sin' | 'ligero' | 'pesado';
+  scoreType?: WodScoreType;
+  value?: string;
+  /** El resultado como número comparable (segundos, rondas, repeticiones o kilos). */
+  num?: number;
+  capped?: boolean;
+  /** Frente a lo que el motor preveía (>1 = mejor); solo en Rx. */
+  vsTarget?: number;
+  scaled?: boolean;
+  scaledIds?: string[];
+  feel?: WodFeel;
+  /** Las dos últimas rondas entre las dos primeras (>1 = acabas más lento). */
+  fade?: number;
+  /** Velocidad en cada cuarto del WOD (1 = el más rápido). */
+  quarters?: number[];
+  /** El movimiento que más cede al final (nombre). */
+  weak?: string;
 }
 
 /** Una línea del registro del WOD (`AthleteProfile.wodLog`). */
