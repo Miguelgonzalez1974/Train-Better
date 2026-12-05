@@ -32,7 +32,8 @@ export function liftPlanOf(b: SessionBlockResult): LiftPlan | null {
   if ((b.block !== 'strength' && b.block !== 'oly') || b.subgroup) return null;
   const sets = b.sets ?? 0;
   const singleLog = Boolean(b.logAsSingle) && sets <= 1;
-  const plan = b.setPlan && b.setPlan.length >= 2 ? b.setPlan : undefined;
+  // Una serie única anotada a mano lleva su plan de una fila (con las repeticiones que sean).
+  const plan = b.setPlan && b.setPlan.length >= (singleLog ? 1 : 2) ? b.setPlan : undefined;
   if (!plan && sets <= 1 && !singleLog) return null;
   const rowCount = plan ? plan.length : singleLog ? 1 : sets;
   const workReps = parseWorkingReps(b.reps ?? '') ?? 0;

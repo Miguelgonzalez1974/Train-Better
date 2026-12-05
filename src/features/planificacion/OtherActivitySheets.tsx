@@ -1,3 +1,4 @@
+import { Plus } from 'lucide-react';
 import { Modal } from '../shell/Modal';
 import { DurationStepper, RpePicker } from './SessionFeelFields';
 import { OTHER_KINDS, otherKindInfo, type OtherKind } from './otherActivity';
@@ -22,6 +23,7 @@ export function OtherThingModal({
   form,
   onChange,
   onSave,
+  onAddLifts,
   movePreview,
 }: {
   open: boolean;
@@ -29,6 +31,8 @@ export function OtherThingModal({
   form: OtherFormState;
   onChange: (patch: Partial<OtherFormState>) => void;
   onSave: () => void;
+  /** Pasar a las tarjetas para añadir los ejercicios que se hicieron, con sus series y kilos. */
+  onAddLifts?: () => void;
   /** Lo que cambiaría en la semana si se pasa la sesión prevista a mañana; null = no se puede (o no hay nada que pasar) y el interruptor no sale. */
   movePreview: string[] | null;
 }) {
@@ -77,6 +81,11 @@ export function OtherThingModal({
             className="rounded-lg border border-brand-border bg-black/30 px-3 py-2 text-sm text-white"
           />
         </label>
+        {onAddLifts && (
+          <button onClick={onAddLifts} data-testid="other-add-lifts" className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-brand-neon/60 px-3 py-3 text-sm font-semibold text-brand-neon">
+            <Plus size={16} strokeWidth={2.75} aria-hidden /> Añadir ejercicios con series y kilos
+          </button>
+        )}
         {movePreview && (
           <div className="rounded-xl border border-dashed border-brand-border p-3" data-testid="other-move">
             <label className="flex cursor-pointer items-center justify-between gap-3 text-sm font-semibold text-white">
@@ -92,7 +101,7 @@ export function OtherThingModal({
             )}
           </div>
         )}
-        <p className="text-xs text-neutral-500">Cuenta como un día entrenado para tu carga y tu racha. La sesión prevista no se da por hecha y no sube ninguna carga.</p>
+        <p className="text-xs text-neutral-500">Cuenta como un día entrenado para tu carga y tu racha. La sesión prevista no se da por hecha.</p>
         <div className="flex gap-2">
           <button onClick={onSave} data-testid="other-save" className="rounded-lg bg-brand-orange px-4 py-2 text-sm font-semibold text-black shadow-md shadow-brand-orange/20 transition-all duration-200 hover:bg-brand-orange-dark">
             Guardar

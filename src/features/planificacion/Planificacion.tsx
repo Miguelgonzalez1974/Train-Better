@@ -103,6 +103,8 @@ import { withRestUnmarked } from '../../engine/restDays';
 import { OtherThingModal, type OtherFormState } from './OtherActivitySheets';
 import { otherDaySession, otherKindInfo } from './otherActivity';
 import { canLogSession, keepingOwnText, OWN_SESSION_LABEL } from './ownSession';
+import { SessionDeck } from './PastDayDeck';
+import { withAddedLifts } from '../../engine/addedLifts';
 import { peekUndo } from '../../lib/weekUndo';
 import { REX_HINTS } from '../dashboard/rexHints';
 import { dayAnswer, type AskAnswer } from '../dashboard/rexAsk';
@@ -270,7 +272,11 @@ export function Planificacion({ onNavigateToObjetivos, onNavigateToPerfil }: Pla
   /** Las tarjetas de anotar un día pasado (desde la tira de la semana) están abiertas: Rex se aparta, como con las de hoy. */
   const [pastLogging, setPastLogging] = useState(false);
   /** Guarda las series que hay en pantalla en el mazo de anotar; se llama justo antes de registrar la sesión. */
-  const reviewCommit = useRef<(() => void) | null>(null);
+  const reviewCommit = useRef<(() => SessionBlockResult[] | undefined) | null>(null);
+  /** «Hice otra cosa» con ejercicios: la sesión que se está anotando en las tarjetas, aún sin guardar. */
+  const [otherDraft, setOtherDraft] = useState<DailySession | null>(null);
+  /** Si al guardar esas tarjetas la sesión prevista pasó a mañana. */
+  const otherDraftMoved = useRef(false);
   /** Lo anotado en las tarjetas de los accesorios, el calentamiento y la vuelta a la calma (por posición del bloque): se escribe en la sesión del día al guardar. */
   const accessoryLogs = useRef<Record<number, BlockLog>>({});
   function openReview() {
@@ -613,7 +619,8 @@ export function Planificacion({ onNavigateToObjetivos, onNavigateToPerfil }: Pla
   /** Guarda el esfuerzo de la serie más pesada de un levantamiento (con esa serie ya conocida): calibra al coach y estima el 1RM. */
   function saveLiftRpe(block: SessionBlockResult, topSet: { kg: number; reps: number }, rpe: number) {
     if (!session) return;
-    const existing = setFeedbackLog.find((e) => e.date === session.date && e.movementId === block.movementId);
+    // En una sesión escrita lo «previsto» es lo que se hizo: una valoración anterior no manda.
+    const existing = session.source === 'custom' ? undefined : setFeedbackLog.find((e) => e.date === session.date && e.movementId === block.movementId);
     const entry = liftRpeEntry(session.date, block, topSet, rpe, existing, profile.prs, profile.variantPrs);
     if (!entry) return;
     athleteRepository.appendSetFeedbackEntry(entry);
@@ -873,7 +880,8 @@ export function Planificacion({ onNavigateToObjetivos, onNavigateToPerfil }: Pla
     return buildWodDetail(asked, rxOrScaled, wodScaling, wodFeel);
   }
 
-  function handleConfirmComplete() {
+  /** `added`: los ejercicios que se añadieron en las tarjetas a una sesión escrita por el atleta. */
+  function handleConfirmComplete(added?: SessionBlockResult[]) {
     if (!session) return;
     let nextMessage: string | null = null;
 
@@ -895,12 +903,12 @@ export function Planificacion({ onNavigateToObjetivos, onNavigateToPerfil }: Pla
     }
 
     // La sesión con lo anotado en las tarjetas. El historial solo recoge lo que se hizo (lo mismo que cerrar un día pasado: ver `sessionClose.ts`).
-    const logged: DailySession = { ...session, blocks: withLoggedBlocks(session.blocks, accessoryLogs.current) };
+    const logged: DailySession = added ? withAddedLifts(session, added) : { ...session, blocks: withLoggedBlocks(session.blocks, accessoryLogs.current) };
     athleteRepository.appendHistoryEntry(
       buildClosedEntry({
         session: logged,
         prs: profile.prs,
-        skips,
+        skips: added ? {} : skips,
         rxOrScaled,
         rpe,
         durationMin,
@@ -1018,29 +1026,58 @@ export function Planificacion({ onNavigateToObjetivos, onNavigateToPerfil }: Pla
    */
   function handleConfirmQuickLog() {
     if (!session) return;
-    // «Pasar la prevista a mañana»: cada sesión del plan baja un día hasta que un descanso lo absorbe (lo mismo que «desplaza la semana» de Rex).
-    // Hoy se escribe después con lo que se hizo, y deja de ser un descanso elegido: se ha entrenado.
-    const moved = otherForm.moveTomorrow && otherMove !== null;
-    if (moved && otherMove) {
-      athleteRepository.saveProfile(otherMove.profile);
-      for (const c of otherMove.changes) if (c.date !== session.date) athleteRepository.saveCachedSession(c.after);
-      athleteRepository.saveProfile(withRestUnmarked(athleteRepository.getProfile(), session.date));
-    }
-    // Si había una sesión propia escrita, el texto no se tira (ver `ownSession.ts`).
-    const next = keepingOwnText(otherDaySession(session.date, session.mesocycleWeek, { kind: otherForm.kind, name: otherForm.name, result: otherForm.result }), session);
+    const moved = applyOtherMove(session.date);
+    const next = otherSessionFromForm(session);
     athleteRepository.saveCachedSession(next);
-    setSession(next);
     athleteRepository.appendHistoryEntry(toHistoryEntry(next, 'rx', otherForm.rpe, otherForm.minutes));
-    // El día ya está registrado: si venía de una corrección, queda terminada.
+    finishOtherLog(next, moved);
+  }
+
+  /** Lo que se guarda en «otra cosa». Si había una sesión propia escrita, el texto no se tira (ver `ownSession.ts`). */
+  function otherSessionFromForm(current: DailySession): DailySession {
+    return keepingOwnText(otherDaySession(current.date, current.mesocycleWeek, { kind: otherForm.kind, name: otherForm.name, result: otherForm.result }), current);
+  }
+
+  /**
+   * «Pasar la prevista a mañana»: cada sesión del plan baja un día hasta que un descanso lo absorbe (lo mismo que «desplaza la semana» de Rex).
+   * Hoy se escribe después con lo que se hizo, y deja de ser un descanso elegido: se ha entrenado. Devuelve si se movió.
+   */
+  function applyOtherMove(dateIso: string): boolean {
+    if (!otherForm.moveTomorrow || otherMove === null) return false;
+    // Se calcula otra vez sobre el perfil de ahora: entre abrir la hoja y guardar puede haber cambiado.
+    const plan = planWeekChange(athleteRepository.getProfile(), athleteRepository.getHistory(), { kind: 'desplazar', from: dateIso }, dateIso, shortSessionLabel);
+    if (typeof plan !== 'object') return false;
+    athleteRepository.saveProfile(plan.profile);
+    for (const c of plan.changes) if (c.date !== dateIso) athleteRepository.saveCachedSession(c.after);
+    athleteRepository.saveProfile(withRestUnmarked(athleteRepository.getProfile(), dateIso));
+    return true;
+  }
+
+  /** El día ya está registrado como «otra cosa»: se relee todo y se cierra lo que hubiera abierto. */
+  function finishOtherLog(next: DailySession, moved: boolean) {
+    setSession(next);
+    // Si venía de una corrección, queda terminada.
     correctionRef.current = null;
     dropPendingCorrection();
     setHistory(athleteRepository.getHistory());
+    setWorkLog(athleteRepository.getWorkLog());
+    setSetFeedbackLog(athleteRepository.getSetFeedbackLog());
     setProfile(athleteRepository.getProfile());
+    setOtherDraft(null);
     setShowQuickLog(false);
-    // Si se llegó desde el mazo de anotar, se cierra: el día ya está registrado.
+    // Si se llegó desde el mazo de anotar, se cierra.
     setReviewMode(false);
     setShowCompletePanel(false);
     toast.show(moved ? 'Anotado. La sesión prevista pasa a mañana' : 'Anotado como otra cosa');
+  }
+
+  /** «Añadir ejercicios» desde la hoja de «otra cosa»: pasa a las tarjetas; nada se guarda hasta «Guardar sesión». */
+  function startOtherWithLifts() {
+    if (!session) return;
+    setOtherDraft(otherSessionFromForm(session));
+    setShowQuickLog(false);
+    setReviewMode(false);
+    setShowCompletePanel(false);
   }
 
   /**
@@ -1493,6 +1530,23 @@ export function Planificacion({ onNavigateToObjetivos, onNavigateToPerfil }: Pla
         <CoachReasonsList reasons={session?.coachReasons ?? []} />
       </Modal>
       {session && !session.isRestDay && <TrainingTimer caps={wodCaps} track={trackConfigs} heartLabels={wodLabelsOf(session.blocks)} />}
+      {otherDraft && (
+        <SessionDeck
+          today
+          dateIso={otherDraft.date}
+          session={otherDraft}
+          initial={{ rpe: otherForm.rpe, minutes: otherForm.minutes }}
+          openPicker
+          beforeSave={() => {
+            otherDraftMoved.current = applyOtherMove(otherDraft.date);
+          }}
+          onSaved={() => finishOtherLog(athleteRepository.getCachedSession(otherDraft.date) ?? otherDraft, otherDraftMoved.current)}
+          onClose={() => {
+            if (correctionRef.current) cancelCorrection();
+            setOtherDraft(null);
+          }}
+        />
+      )}
       {reviewMode && session && !session.isRestDay && !alreadyCompletedToday && (
         <ReviewDeck
           session={session}
@@ -1531,9 +1585,10 @@ export function Planificacion({ onNavigateToObjetivos, onNavigateToPerfil }: Pla
           test={testDayBlock && testDayMovement ? { movementName: testDayMovement.name, loadKg: testedLoadKg, onChange: setTestedLoadKg } : undefined}
           // Se guardan las series de la pantalla justo antes de registrar la sesión (el registro y la progresión las leen del almacén).
           onSave={() => {
-            reviewCommit.current?.();
+            const added = reviewCommit.current?.();
             setWorkLog(athleteRepository.getWorkLog());
-            handleConfirmComplete();
+            if (added) setSetFeedbackLog(athleteRepository.getSetFeedbackLog());
+            handleConfirmComplete(added);
           }}
           // Salir de una corrección sin guardar devuelve el registro tal como estaba.
           onExit={() => {
@@ -1678,7 +1733,7 @@ export function Planificacion({ onNavigateToObjetivos, onNavigateToPerfil }: Pla
         {/* Rex, en la esquina, cuenta el estado del día en una frase (semáforo, esfuerzo previsto, dureza, competición, molestias, perfil) y
             avisa de lo que el coach tiene para ti; sus botones (He acabado la sesión, Por qué, ¿Cambiar algo?) salen en el globo y en su panel.
             Las casillas con todo el detalle quedan detrás de «Por qué». */}
-        {showRexBar && !reviewMode && !pastLogging && (
+        {showRexBar && !reviewMode && !pastLogging && !otherDraft && (
           <RexCorner
             speak
             screen="planificacion"
@@ -1900,6 +1955,7 @@ export function Planificacion({ onNavigateToObjetivos, onNavigateToPerfil }: Pla
         form={otherForm}
         onChange={(patch) => setOtherForm((prev) => ({ ...prev, ...patch }))}
         onSave={handleConfirmQuickLog}
+        onAddLifts={startOtherWithLifts}
         movePreview={otherMove ? otherMove.rows.map((r) => `${dayLabel(r.date, todayIso).replace(/^./, (c) => c.toUpperCase())}: ${r.before} → ${r.after}`) : null}
       />
 

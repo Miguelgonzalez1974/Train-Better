@@ -47,6 +47,10 @@ import type { BlockLog } from './sessionClose';
 import { ComplexSwapButton } from './ComplexSwap';
 import type { SwapContext } from '../../engine/movementSwap';
 import type { ComplexPool } from '../../engine/olyComplexes';
+import type { Movement } from '../../data/movements/types';
+import { addSet, changeReps, dropSet, lastLift, liftSummary, newAddedLift, noteForLifts, settledLift } from '../../engine/addedLifts';
+import { agoText } from '../dashboard/sessionCardModel';
+import { LiftPicker } from './LiftPicker';
 
 /**
  * Anotar la sesión al acabar, tarjeta a tarjeta: una por cada parte del entreno, a pantalla completa y con un solo botón («Siguiente»). Cada ejercicio
@@ -134,8 +138,10 @@ export interface ReviewDeckProps {
   todayWorkLog: WorkSetEntry[];
   skips: Skips;
   onSkip: (key: PartKey, skipped: boolean) => void;
-  /** El padre llama a esto justo antes de registrar la sesión: guarda las series tal como están en pantalla. */
-  commitRef: MutableRefObject<(() => void) | null>;
+  /** El padre llama a esto justo antes de registrar la sesión: guarda las series tal como están en pantalla. En una sesión escrita por el atleta devuelve los ejercicios que añadió, para guardarlos en ella. */
+  commitRef: MutableRefObject<(() => SessionBlockResult[] | undefined) | null>;
+  /** Una sesión escrita que se abre ya eligiendo el primer ejercicio (se pidió «añadir ejercicios»). */
+  openPicker?: boolean;
   /** Esfuerzo (RPE) que ya se dio hoy de cada levantamiento (por movimiento), para no perderlo; y cómo se guarda el que se da aquí. */
   rpeToday: Record<string, number>;
   onRateLift: (entry: SessionBlockResult, topSet: { kg: number; reps: number }, rpe: number) => void;
@@ -160,7 +166,7 @@ export interface ReviewDeckProps {
   test?: { movementName: string; loadKg: number; onChange: (kg: number) => void };
   onSave: () => void;
   onExit: () => void;
-  onOtherThing: () => void;
+  onOtherThing?: () => void;
   /** Tus marcas (1RM): con ellas, junto a los kilos de cada serie sale el % de tu 1RM. Sin ellas no sale. */
   marks?: { prs: PersonalRecords; variantPrs?: VariantPersonalRecords };
   /** Se anotó lo de un ejercicio sin series en el registro (accesorios, calentamiento y vuelta a la calma): el padre lo guarda en la sesión del día. Solo se llama con lo que se tocó. */
@@ -170,7 +176,14 @@ export interface ReviewDeckProps {
 }
 
 export function ReviewDeck(p: ReviewDeckProps) {
-  const { session, todayWorkLog, skips, onSkip, commitRef } = p;
+  const { todayWorkLog, skips, onSkip, commitRef } = p;
+  // Una sesión escrita por el atleta (propia u «otra cosa») no trae nada previsto: los ejercicios los añade él aquí y no se escriben hasta guardar.
+  const written = p.session.source === 'custom';
+  const [own, setOwn] = useState<SessionBlockResult[]>(() => (written ? p.session.blocks : []));
+  const session = useMemo(() => (written ? { ...p.session, blocks: own } : p.session), [written, own, p.session]);
+  const [picking, setPicking] = useState(Boolean(p.openPicker));
+  const [pendingGo, setPendingGo] = useState<string | null>(null);
+  const history = useMemo(() => athleteRepository.getWorkLog(), []);
   const visible = useVisibleViewport();
   // Marca que las tarjetas están abiertas: con poca altura (móvil apaisado) la cinta del reloj parado les deja el sitio (ver `index.css`).
   useEffect(() => {
@@ -230,6 +243,7 @@ export function ReviewDeck(p: ReviewDeckProps) {
 
   // Una parte entera sin ninguna serie hecha cuenta como no hecha (y vuelve a contar si se hace alguna).
   useEffect(() => {
+    if (written) return; // en una sesión escrita no hay partes previstas: un ejercicio sin series simplemente no se guarda
     for (const blk of ['strength', 'oly'] as const) {
       const ofKind = lifts.filter((l) => l.block === blk);
       if (ofKind.length === 0) continue;
@@ -249,18 +263,53 @@ export function ReviewDeck(p: ReviewDeckProps) {
         if (entry.block === 'accessory' && t) p.onLogBlock?.(index, { sets: t.sets, ...(t.kg !== undefined && (entry.loadKg ?? 0) > 0 ? { kg: t.kg } : {}) });
       });
     }
+    const added: SessionBlockResult[] = [];
     for (const l of lifts) {
-      if (skips[l.block]) continue;
-      const edit = edits[l.plan.mid] ?? initialEdit(l.plan, todayWorkLog, p.rpeToday[l.entry.movementId]);
+      if (!written && skips[l.block]) continue;
+      const edit = editOf(l);
       const { write, clear } = commitOf(edit);
       for (const w of write) {
-        athleteRepository.saveWorkSet({ date: session.date, movementId: l.plan.mid, block: l.plan.blk, setNumber: w.n, kg: w.kg, reps: w.reps, ...(w.quality ? { quality: w.quality } : {}), ...(w.asPlanned ? { asPlanned: true } : {}) });
+        // Lo añadido a mano es lo que se hizo, aunque no se haya tocado el peso propuesto: nunca va «como previsto».
+        athleteRepository.saveWorkSet({ date: session.date, movementId: l.plan.mid, block: l.plan.blk, setNumber: w.n, kg: w.kg, reps: w.reps, ...(w.quality ? { quality: w.quality } : {}), ...(w.asPlanned && !written ? { asPlanned: true } : {}) });
       }
       for (const n of clear) athleteRepository.clearWorkSet(session.date, l.plan.mid, n);
       // El esfuerzo del ejercicio (de la serie más pesada hecha) calibra al coach y estima el 1RM.
       const top = topDoneSet(edit);
-      if (edit.rpe !== undefined && top && !l.entry.complex) p.onRateLift(l.entry, { kg: top.kg, reps: top.reps }, edit.rpe);
+      let rated = l.entry;
+      if (written) {
+        // Las series que se quitaron y la valoración anterior (se vuelve a anotar abajo si la hay).
+        for (const s of todayWorkLog) if (s.movementId === l.plan.mid && s.setNumber > edit.rows.length) athleteRepository.clearWorkSet(session.date, l.plan.mid, s.setNumber);
+        athleteRepository.deleteSetFeedbackEntry(session.date, l.entry.movementId);
+        const settled = settledLift(l.entry, edit);
+        if (!settled) continue;
+        added.push(settled);
+        rated = settled;
+      }
+      if (edit.rpe !== undefined && top && !l.entry.complex) p.onRateLift(rated, { kg: top.kg, reps: top.reps }, edit.rpe);
     }
+    if (!written) return undefined;
+    // Los ejercicios que estaban y se han quitado: fuera sus series.
+    for (const b of p.session.blocks) {
+      if (own.some((o) => o.movementId === b.movementId)) continue;
+      for (const s of todayWorkLog) if (s.movementId === b.movementId) athleteRepository.clearWorkSet(session.date, b.movementId, s.setNumber);
+      athleteRepository.deleteSetFeedbackEntry(session.date, b.movementId);
+    }
+    return added;
+  };
+  function editOf(l: Extract<Card, { kind: 'lift' }>): LiftEdit {
+    return edits[l.plan.mid] ?? initialEdit(l.plan, todayWorkLog, p.rpeToday[l.entry.movementId]);
+  }
+
+  const addLift = (movement: Movement) => {
+    setOwn((prev) => [...prev, newAddedLift(movement, { workLog: history, prs: p.marks?.prs, variantPrs: p.marks?.variantPrs, dateIso: session.date })]);
+    setPicking(false);
+    setPendingGo(movement.id);
+  };
+  const removeLift = (movementId: string) => {
+    setOwn((prev) => prev.filter((b) => b.movementId !== movementId));
+    setEdits(({ [movementId]: _gone, ...rest }) => rest);
+    setSelected(({ [movementId]: _open, ...rest }) => rest);
+    goTo(0);
   };
 
   const [cur, setCur] = useState(0);
@@ -290,6 +339,16 @@ export function ReviewDeck(p: ReviewDeckProps) {
     });
   };
 
+  // Recién añadido un ejercicio, se va a su tarjeta.
+  useEffect(() => {
+    if (!pendingGo) return;
+    const i = cards.findIndex((c) => c.kind === 'lift' && c.entry.movementId === pendingGo);
+    if (i < 0) return;
+    goTo(i);
+    setPendingGo(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cards, pendingGo]);
+
   const cardTheme = (c: Card) => (c.kind === 'start' || c.kind === 'end' ? THEME.end : c.kind === 'wod' ? THEME.wod : c.kind === 'lift' ? THEME[c.block] : THEME[c.block]);
 
   const header = (label: string, accent: string, Icon: typeof Flame, sub?: string) => (
@@ -304,19 +363,24 @@ export function ReviewDeck(p: ReviewDeckProps) {
   // ───────── Inicio ─────────
   const renderStart = () => {
     const tiles = cards.map((c, i) => ({ c, i })).filter(({ c }) => c.kind !== 'start' && c.kind !== 'end');
-    // Una sesión escrita por el atleta no tiene partes: se enseña lo que escribió.
-    const written = session.source === 'custom';
+    // Una sesión escrita por el atleta: se enseña lo que escribió y desde aquí se añaden los ejercicios.
+    const note = written ? noteForLifts(session.customNote) : '';
+    const subtitle = !written
+      ? 'Una tarjeta por parte. Toca una para ir directo a ella.'
+      : lifts.length > 0
+        ? 'Una tarjeta por ejercicio. Toca uno para ir directo a él.'
+        : '¿Hubo barra? Añade los ejercicios para que cuenten tus kilos.';
     return (
       <>
         {header('Tu sesión', THEME.end.accent, NotebookPen)}
         <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-3 pt-3">
           <h2 className="text-[clamp(1.5rem,8vw,1.9rem)] font-extrabold leading-tight text-white">Anota lo que hiciste</h2>
           {p.pastDay && <p className="mt-1 text-base font-bold" style={{ color: THEME.end.accent }} data-testid="review-day">{p.pastDay.label}</p>}
-          <p className="mt-1 text-sm" style={{ color: soft }}>{written ? 'Esto es lo que quedó escrito. En la siguiente tarjeta pones el esfuerzo y los minutos.' : 'Una tarjeta por parte. Toca una para ir directo a ella.'}</p>
-          {written && (
+          <p className="mt-1 text-sm" style={{ color: soft }}>{subtitle}</p>
+          {written && (session.customTitle || note) && (
             <div className="mt-4 rounded-2xl p-3.5" style={{ background: 'rgba(255,255,255,0.08)' }} data-testid="review-written">
-              {session.customTitle && <p className="mb-1 text-base font-bold text-white">{session.customTitle}</p>}
-              <p className="whitespace-pre-wrap text-sm text-white [overflow-wrap:anywhere]">{session.customNote}</p>
+              {session.customTitle && <p className="text-base font-bold text-white">{session.customTitle}</p>}
+              {note && <p className="mt-1 whitespace-pre-wrap text-sm text-white [overflow-wrap:anywhere]">{note}</p>}
             </div>
           )}
           <div className="mt-4 grid grid-cols-2 gap-2.5" data-testid="review-tiles">
@@ -333,14 +397,21 @@ export function ReviewDeck(p: ReviewDeckProps) {
               );
             })}
           </div>
+          {written && (
+            <button onClick={() => setPicking(true)} className="mt-3 flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl text-sm font-bold" style={{ border: `1.5px dashed ${THEME.end.accent}`, color: THEME.end.accent }} data-testid="review-add-lift">
+              <Plus size={18} strokeWidth={2.75} aria-hidden /> Añadir ejercicio
+            </button>
+          )}
         </div>
         <div className="flex flex-col gap-2 px-5 pb-5 pt-1">
           <Primary onClick={() => goTo(1)} testId="review-start">
-            Comenzar <ArrowRight size={20} strokeWidth={2.75} />
+            {written && lifts.length === 0 ? 'Seguir sin añadir' : 'Comenzar'} <ArrowRight size={20} strokeWidth={2.75} />
           </Primary>
-          <button onClick={p.onOtherThing} className="self-center text-xs font-semibold underline decoration-dotted" style={{ color: soft }} data-testid="review-other">
-            Hice otra cosa
-          </button>
+          {p.onOtherThing && !(written && lifts.length > 0) && (
+            <button onClick={p.onOtherThing} className="self-center text-xs font-semibold underline decoration-dotted" style={{ color: soft }} data-testid="review-other">
+              Hice otra cosa
+            </button>
+          )}
         </div>
       </>
     );
@@ -483,7 +554,12 @@ export function ReviewDeck(p: ReviewDeckProps) {
     };
     const hintOf = (idx: number) => (!hasLoad ? 'peso corporal' : straight ? 'las siguientes se ajustan igual' : idx === top ? 'las demás se mueven en proporción' : 'solo esta serie');
     const plannedPct = pctOf(c.plan.rows[0].plannedKg);
-    const planned = straight
+    const last = written ? lastLift(history, c.plan.mid, session.date) : null;
+    // Al corregir, las series que se ven son las que ya se guardaron, no las de la vez anterior.
+    const alreadyLogged = written && p.session.blocks.some((b) => b.movementId === c.plan.mid);
+    const planned = written
+      ? `${alreadyLogged ? 'Como lo anotaste' : last ? `Sale con tu última vez (${agoText(last.date, session.date)})` : 'Sin registro anterior: pon tus kilos'}. Toca una serie para ajustarla.`
+      : straight
       ? `${rows.length} × ${rows[0].reps}${hasLoad ? ` · ${kgText(rows[0].plannedKg)} kg` : ''}${plannedPct !== null ? ` · ${plannedPct} % de tu 1RM` : ''}`
       : `Previsto ${c.plan.rows.map((r) => kgText(r.plannedKg)).join(' · ')} kg`;
 
@@ -520,7 +596,7 @@ export function ReviewDeck(p: ReviewDeckProps) {
             <button
               onClick={() => toggleOpen(idx)}
               className="shrink-0 rounded-xl px-3 py-1.5 text-base font-extrabold tabular-nums"
-              style={{ background: 'rgba(255,255,255,0.1)', color: done && hasLoad && r.kg !== r.plannedKg ? '#ffd166' : white, opacity: done ? 1 : 0.6 }}
+              style={{ background: 'rgba(255,255,255,0.1)', color: !written && done && hasLoad && r.kg !== r.plannedKg ? '#ffd166' : white, opacity: done ? 1 : 0.6 }}
             >
               {hasLoad ? `${kgText(r.kg)} kg` : '× ' + r.reps}
             </button>
@@ -543,19 +619,43 @@ export function ReviewDeck(p: ReviewDeckProps) {
                   {pct !== null && (
                     <p className="text-sm font-bold" style={{ color: th.accent }} data-testid="review-pct">
                       {pct} % de tu 1RM
-                      {prevPct !== null && prevPct !== pct && <span className="font-medium" style={{ color: soft }}> · previsto {prevPct} %</span>}
+                      {!written && prevPct !== null && prevPct !== pct && <span className="font-medium" style={{ color: soft }}> · previsto {prevPct} %</span>}
                     </p>
                   )}
                 </>
               )}
+              {written && hasLoad && (
+                <div className="flex gap-2">
+                  {[-10, 10].map((d) => (
+                    <button key={d} onClick={() => bump(idx, d)} className="rounded-full px-4 py-2 text-sm font-bold" style={{ background: 'rgba(255,255,255,0.16)', color: white }} data-testid={`review-kg-${d > 0 ? 'plus' : 'minus'}10`}>
+                      {d > 0 ? `+${d}` : d} kg
+                    </button>
+                  ))}
+                </div>
+              )}
               <p className="text-xs" style={{ color: soft }}>{hintOf(idx)}</p>
+              {written && (
+                <div className="flex items-center gap-3" data-testid="review-reps">
+                  <Round onClick={() => patch(changeReps(markDoneThrough(edit, idx), idx, -1))} label="Una repetición menos" size={40}>
+                    <Minus size={18} strokeWidth={3} />
+                  </Round>
+                  <p className="min-w-[5rem] text-center text-base font-extrabold tabular-nums text-white">
+                    {r.reps} {r.reps === 1 ? 'rep' : 'reps'}
+                  </p>
+                  <Round onClick={() => patch(changeReps(markDoneThrough(edit, idx), idx, 1))} label="Una repetición más" size={40}>
+                    <Plus size={18} strokeWidth={3} />
+                  </Round>
+                </div>
+              )}
               <div className="flex items-center gap-2">
                 <button aria-pressed={failed} onClick={() => toggleFail(idx)} className="rounded-full px-5 py-2 text-sm font-bold" style={failed ? { background: '#ff8a80', color: '#000' } : { background: 'rgba(255,255,255,0.16)', color: white }} data-testid="review-fail">
                   No salió
                 </button>
-                <button onClick={() => patch(setDone(edit, idx))} className="rounded-full px-4 py-2 text-xs font-semibold underline decoration-dotted" style={{ color: soft }} data-testid="review-notdone">
-                  No la hice
-                </button>
+                {!written && (
+                  <button onClick={() => patch(setDone(edit, idx))} className="rounded-full px-4 py-2 text-xs font-semibold underline decoration-dotted" style={{ color: soft }} data-testid="review-notdone">
+                    No la hice
+                  </button>
+                )}
               </div>
             </div>
           )}
@@ -570,7 +670,7 @@ export function ReviewDeck(p: ReviewDeckProps) {
         <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-3 pt-3">
           <div className="flex items-start justify-between gap-3">
             <h2 className="text-[clamp(1.5rem,8vw,1.9rem)] font-extrabold leading-tight text-white [overflow-wrap:anywhere]">{title}</h2>
-            {p.swap &&
+            {!written && p.swap &&
               (c.entry.complex ? (
                 <ComplexSwapButton entry={c.entry} index={c.index} pool={p.swap.complexPool} week={p.swap.complexWeek} prs={p.swap.prs} variantPrs={p.swap.variantPrs} disabled={swapLocked} onSwap={p.swap.onSwap} />
               ) : (
@@ -579,7 +679,7 @@ export function ReviewDeck(p: ReviewDeckProps) {
           </div>
           <p className="mt-0.5 text-sm" style={{ color: soft }}>
             {planned}
-            {p.swap && !swapLocked && <span> · ¿Hiciste otro ejercicio? Cámbialo con la flecha</span>}
+            {!written && p.swap && !swapLocked && <span> · ¿Hiciste otro ejercicio? Cámbialo con la flecha</span>}
           </p>
 
           <div className="mt-4 flex flex-col gap-2" data-testid="review-sets">
@@ -592,6 +692,37 @@ export function ReviewDeck(p: ReviewDeckProps) {
                 ))
               : rows.map((_, idx) => rowView(idx))}
           </div>
+          {written && (
+            <div className="mt-3 flex flex-wrap justify-center gap-2">
+              <button
+                onClick={() => {
+                  patch(addSet(edit));
+                  setOpen(-1);
+                }}
+                className="rounded-full px-4 py-2.5 text-sm font-bold"
+                style={{ background: 'rgba(255,255,255,0.16)', color: white }}
+                data-testid="review-add-set"
+              >
+                + Serie
+              </button>
+              {rows.length > 1 && (
+                <button
+                  onClick={() => {
+                    patch(dropSet(edit));
+                    setOpen(-1);
+                  }}
+                  className="rounded-full px-4 py-2.5 text-sm font-bold"
+                  style={{ background: 'rgba(255,255,255,0.16)', color: white }}
+                  data-testid="review-drop-set"
+                >
+                  Quitar serie
+                </button>
+              )}
+              <button onClick={() => removeLift(c.entry.movementId)} className="rounded-full px-4 py-2.5 text-sm font-semibold underline decoration-dotted" style={{ color: soft }} data-testid="review-remove-lift">
+                Quitar ejercicio
+              </button>
+            </div>
+          )}
         </div>
         {/* Fija sobre el botón: se ve sin bajar, por muchas series que haya. */}
         {hasLoad && !c.entry.complex && edit.done > 0 && (
@@ -600,10 +731,15 @@ export function ReviewDeck(p: ReviewDeckProps) {
             <RpeBar value={edit.rpe} onChange={(rpe) => patch(setRpe(edit, rpe))} onClear={() => patch(setRpe(edit, undefined))} label="Esfuerzo de la serie más pesada" />
           </div>
         )}
-        <div className="px-5 pb-5 pt-1">
+        <div className="flex flex-col gap-2 px-5 pb-5 pt-1">
           <Primary onClick={() => goTo(i + 1)} testId="review-next">
             Siguiente <ArrowRight size={20} strokeWidth={2.75} />
           </Primary>
+          {written && (
+            <button onClick={() => setPicking(true)} className="self-center text-xs font-semibold underline decoration-dotted" style={{ color: soft }} data-testid="review-add-another">
+              Añadir otro ejercicio
+            </button>
+          )}
         </div>
       </>
     );
@@ -811,6 +947,21 @@ export function ReviewDeck(p: ReviewDeckProps) {
             </div>
           )}
 
+          {written && lifts.length > 0 && (
+            <div className="mt-4 rounded-2xl p-3.5" style={{ background: 'rgba(255,255,255,0.08)' }} data-testid="review-saved-lifts">
+              <p className="text-sm font-bold" style={{ color: th.accent }}>Se guarda en tus kilos</p>
+              {lifts.map((l) => {
+                const settled = settledLift(l.entry, editOf(l));
+                return (
+                  <p key={l.key} className="mt-1 text-sm text-white">
+                    {resolveName(l.entry.movementId)} · {settled ? liftSummary(settled) : 'sin series: no se guarda'}
+                  </p>
+                );
+              })}
+              {noteForLifts(session.customNote) && <p className="mt-2 text-xs" style={{ color: soft }}>Tu texto se conserva tal cual.</p>}
+            </div>
+          )}
+
           {p.test && (
             <div className="mt-5 rounded-2xl p-3.5" style={{ background: 'rgba(255,255,255,0.08)' }}>
               <p className="mb-2 text-sm font-bold text-white">Test 1RM · {p.test.movementName}</p>
@@ -859,6 +1010,7 @@ export function ReviewDeck(p: ReviewDeckProps) {
           );
         })}
       </div>
+      {picking && <LiftPicker workLog={history} dateIso={session.date} exclude={own.map((b) => b.movementId)} onPick={addLift} onClose={() => setPicking(false)} />}
     </div>
   );
 }

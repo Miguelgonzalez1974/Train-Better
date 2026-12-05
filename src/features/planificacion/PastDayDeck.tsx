@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import type { DailySession, RxOrScaled, SessionHistoryEntry, WodFeel, WodScalingEntry, WodScoreType } from '../../data/athlete/types';
+import type { DailySession, RxOrScaled, SessionBlockResult, SessionHistoryEntry, WodFeel, WodScalingEntry, WodScoreType } from '../../data/athlete/types';
 import { athleteRepository } from '../../data/athlete/athleteRepository';
 import { toHistoryEntry, wodMovementsOfSession } from '../../engine/generateSession';
 import type { Skips } from '../../engine/sessionParts';
@@ -9,6 +9,8 @@ import { wodCapFor } from '../../engine/wodCap';
 import { estimateSessionMinutes } from '../../lib/sessionDuration';
 import { buildComplexPool } from '../../engine/olyComplexes';
 import { getActivePainFlags } from '../../engine/painFlags';
+import { withAddedLifts } from '../../engine/addedLifts';
+import { clockTime } from '../../engine/energy';
 import { OtherThingModal, type OtherFormState } from './OtherActivitySheets';
 import { otherDaySession, otherKindInfo } from './otherActivity';
 import { canLogSession, keepingOwnText } from './ownSession';
@@ -37,28 +39,66 @@ const NEW_OTHER: OtherFormState = { kind: 'clase', name: '', result: '', rpe: 7,
 export function PastDayDeck({ dateIso, planned, onSaved, onClose }: { dateIso: string; planned: DailySession | null; onSaved: () => void; onClose: () => void }) {
   const session = canLogSession(planned) ? planned : null;
   const [other, setOther] = useState<OtherFormState | null>(session ? null : NEW_OTHER);
+  /** «Otra cosa» con ejercicios: pasa a las tarjetas, con el esfuerzo y los minutos ya puestos. */
+  const [draft, setDraft] = useState<{ session: DailySession; rpe: number; minutes: number } | null>(null);
+
+  const otherSession = (form: OtherFormState) => keepingOwnText(otherDaySession(dateIso, planned?.mesocycleWeek ?? 1, { kind: form.kind, name: form.name, result: form.result }), planned);
 
   const saveOther = () => {
     if (!other) return;
-    const next = keepingOwnText(otherDaySession(dateIso, planned?.mesocycleWeek ?? 1, { kind: other.kind, name: other.name, result: other.result }), planned);
+    const next = otherSession(other);
     saveEntry(toHistoryEntry(next, 'rx', other.rpe, other.minutes));
     athleteRepository.saveCachedSession(next);
     onSaved();
   };
 
+  const addLifts = () => {
+    if (!other) return;
+    setDraft({ session: otherSession(other), rpe: other.rpe, minutes: other.minutes });
+    setOther(null);
+  };
+
+  // Con su propia clave: son otras tarjetas, no deben heredar el estado de las de la sesión prevista.
+  if (draft) return <SessionDeck key="otra" dateIso={dateIso} session={draft.session} initial={{ rpe: draft.rpe, minutes: draft.minutes }} openPicker onSaved={onSaved} onClose={onClose} />;
   const otherModal = (
-    <OtherThingModal open={other !== null} onClose={() => (session ? setOther(null) : onClose())} form={other ?? NEW_OTHER} onChange={(patch) => setOther((prev) => ({ ...(prev ?? NEW_OTHER), ...patch }))} onSave={saveOther} movePreview={null} />
+    <OtherThingModal open={other !== null} onClose={() => (session ? setOther(null) : onClose())} form={other ?? NEW_OTHER} onChange={(patch) => setOther((prev) => ({ ...(prev ?? NEW_OTHER), ...patch }))} onSave={saveOther} onAddLifts={addLifts} movePreview={null} />
   );
   if (!session) return otherModal;
   return (
     <>
-      <PlannedDeck dateIso={dateIso} session={session} onSaved={onSaved} onClose={onClose} onOtherThing={() => setOther(NEW_OTHER)} />
+      <SessionDeck key="prevista" dateIso={dateIso} session={session} onSaved={onSaved} onClose={onClose} onOtherThing={() => setOther(NEW_OTHER)} />
       {otherModal}
     </>
   );
 }
 
-function PlannedDeck({ dateIso, session: planned, onSaved, onClose, onOtherThing }: { dateIso: string; session: DailySession; onSaved: () => void; onClose: () => void; onOtherThing: () => void }) {
+/**
+ * Las tarjetas de anotar una sesión con su propio estado: un día pasado, o «otra cosa» a la que se le añaden ejercicios (también hoy, con `today`).
+ */
+export function SessionDeck({
+  dateIso,
+  session: planned,
+  initial,
+  openPicker,
+  today,
+  beforeSave,
+  onSaved,
+  onClose,
+  onOtherThing,
+}: {
+  dateIso: string;
+  session: DailySession;
+  /** Esfuerzo y minutos ya puestos en la hoja de «otra cosa». */
+  initial?: { rpe: number; minutes: number };
+  openPicker?: boolean;
+  /** Es el día de hoy: sin rótulo de día pasado y con la hora de cierre. */
+  today?: boolean;
+  /** Justo antes de guardar (pasar la sesión prevista a mañana). */
+  beforeSave?: () => void;
+  onSaved: () => void;
+  onClose: () => void;
+  onOtherThing?: () => void;
+}) {
   // La sesión de ese día, con los cambios de ejercicio que se hagan en las tarjetas (se guarda al final, no antes).
   const [session, setSession] = useState(planned);
   const profile = useMemo(() => athleteRepository.getProfile(), []);
@@ -75,9 +115,9 @@ function PlannedDeck({ dateIso, session: planned, onSaved, onClose, onOtherThing
   const [rxOrScaled, setRxOrScaled] = useState<RxOrScaled>('rx');
   const [scaling, setScaling] = useState<WodScalingEntry[]>([]);
   const [feel, setFeel] = useState<WodFeel | undefined>(undefined);
-  const [rpe, setRpe] = useState(7);
-  const [durationMin, setDurationMin] = useState(estimatedMin);
-  const commitRef = useRef<(() => void) | null>(null);
+  const [rpe, setRpe] = useState(initial?.rpe ?? 7);
+  const [durationMin, setDurationMin] = useState(initial?.minutes ?? estimatedMin);
+  const commitRef = useRef<(() => SessionBlockResult[] | undefined) | null>(null);
   const accessoryLogs = useRef<Record<number, BlockLog>>({});
 
   const wod: WodScaleState | undefined =
@@ -99,10 +139,12 @@ function PlannedDeck({ dateIso, session: planned, onSaved, onClose, onOtherThing
   const resultOf = (part: 1 | 2) => (scoreTypes[part] && !skips[part === 1 ? 'wod1' : 'wod2'] ? buildWodResult(scoreTypes[part]!, forms[part]) : undefined);
 
   const save = () => {
+    // Lo que reescribe el perfil (mover la sesión) va antes de anotar las series, para no pisarlas.
+    beforeSave?.();
     // Las series de las tarjetas, con la fecha de ese día (la progresión y el 1RM estimado las leen del registro).
-    commitRef.current?.();
+    const added = commitRef.current?.();
     const asked = wodMovements.filter((m) => !skips[m.part === 1 ? 'wod1' : 'wod2']);
-    const logged = { ...session, blocks: withLoggedBlocks(session.blocks, accessoryLogs.current) };
+    const logged = added ? withAddedLifts(session, added) : { ...session, blocks: withLoggedBlocks(session.blocks, accessoryLogs.current) };
     saveEntry(
       buildClosedEntry({
         session: logged,
@@ -114,6 +156,7 @@ function PlannedDeck({ dateIso, session: planned, onSaved, onClose, onOtherThing
         wodResults: { 1: resultOf(1), 2: resultOf(2) },
         wodParts,
         wodDetail: asked.length > 0 ? buildWodDetail(asked, rxOrScaled, scaling, feel) : undefined,
+        closedAt: today ? clockTime(new Date()) : undefined,
       }),
     );
     recordProgressionFor(session, skips);
@@ -144,7 +187,7 @@ function PlannedDeck({ dateIso, session: planned, onSaved, onClose, onOtherThing
       rpeToday={{}}
       onRateLift={(entry, topSet, value) => {
         const profile = athleteRepository.getProfile();
-        const existing = athleteRepository.getSetFeedbackLog().find((e) => e.date === dateIso && e.movementId === entry.movementId);
+        const existing = session.source === 'custom' ? undefined : athleteRepository.getSetFeedbackLog().find((e) => e.date === dateIso && e.movementId === entry.movementId);
         const feedback = liftRpeEntry(dateIso, entry, topSet, value, existing, profile.prs, profile.variantPrs);
         if (feedback) athleteRepository.appendSetFeedbackEntry(feedback);
       }}
@@ -164,7 +207,8 @@ function PlannedDeck({ dateIso, session: planned, onSaved, onClose, onOtherThing
       onSave={save}
       onExit={onClose}
       onOtherThing={onOtherThing}
-      pastDay={{ label: longDay(dateIso) }}
+      openPicker={openPicker}
+      pastDay={today ? undefined : { label: longDay(dateIso) }}
     />
   );
 }

@@ -12,6 +12,8 @@ import { WorkDoneList } from './WorkDoneList';
 import type { WorkDoneLine } from './workDoneLines';
 import type { WodDoneInfo } from '../../engine/wodDone';
 import type { ClockScope } from '../../lib/clockState';
+import { liftSummary, noteForLifts } from '../../engine/addedLifts';
+import { resolveMovementDisplayName } from '../../data/movements';
 
 export const BLOCK_ORDER: Block[] = ['warmup', 'strength', 'wod', 'oly', 'accessory', 'skill', 'cooldown'];
 /** En un día de test de nivel el WOD (el test) va antes de la fuerza. */
@@ -83,7 +85,17 @@ export function DaySessionBlocks({
             Esfuerzo {logged.rpe} de 10 · {logged.durationMin} min
           </p>
         )}
-        <p className="whitespace-pre-wrap text-sm text-neutral-300">{session.customNote}</p>
+        {session.customNote && <p className="whitespace-pre-wrap text-sm text-neutral-300">{session.blocks.length > 0 ? noteForLifts(session.customNote) : session.customNote}</p>}
+        {session.blocks.length > 0 && (
+          <ul className="mt-1 flex flex-col gap-1 border-t border-brand-border pt-2" data-testid="custom-lifts">
+            {session.blocks.map((b) => (
+              <li key={b.movementId} className="flex justify-between gap-3 text-sm">
+                <span className="font-semibold text-white">{resolveMovementDisplayName(b.movementId)}</span>
+                <span className="shrink-0 text-neutral-400">{liftSummary(b)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     );
   }
