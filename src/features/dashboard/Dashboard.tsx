@@ -106,7 +106,7 @@ import { ThemeToggle } from '../shell/ThemeToggle';
 import { computeImbalances } from '../../engine/imbalances';
 import { hrvLogWith } from '../../engine/hrv';
 import { REX_HINTS } from './rexHints';
-import type { AthleteProfile, DayWorkout, MobilityLogEntry, NightFeel } from '../../data/athlete/types';
+import type { AthleteProfile, DayWorkout, MobilityLogEntry, NightFeel, Goal } from '../../data/athlete/types';
 import type { MarkKey } from './rexMarks';
 import { competitionToClose, nextCompetitionGoal } from '../../engine/postCompetition';
 import { handoff } from '../../lib/handoff';
@@ -760,6 +760,14 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
     });
   }
 
+  /** El objetivo de «Trabajarlo» (en los chips «WOD» y «Movimientos»). */
+  function createWorkGoal(goal: Goal) {
+    athleteRepository.saveProfile({ ...athleteRepository.getProfile(), goals: [...athleteRepository.getProfile().goals, goal] });
+    // Un objetivo nuevo cambia lo que sale en las sesiones: las ya preparadas se vuelven a generar.
+    resetUpcomingSessions(todayIso);
+    setProfile(athleteRepository.getProfile());
+  }
+
   /** El objetivo «Subir PR» que propone Rex (en «Nivel» y en «Mis marcas»). */
   function createLiftGoal(movementId: string) {
     const next = addSubirPrGoal(athleteRepository.getProfile(), movementId, todayIso);
@@ -1138,19 +1146,8 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
             profile={profile}
             history={history}
             todayIso={todayIso}
-            wodExtra={
-              <WodExtras
-                profile={profile}
-                history={history}
-                todayIso={todayIso}
-                onCreateWorkGoal={(goal) => {
-                  athleteRepository.saveProfile({ ...athleteRepository.getProfile(), goals: [...athleteRepository.getProfile().goals, goal] });
-                  // Un objetivo nuevo cambia lo que sale en las sesiones: las ya preparadas se vuelven a generar.
-                  resetUpcomingSessions(todayIso);
-                  setProfile(athleteRepository.getProfile());
-                }}
-              />
-            }
+            wodExtra={<WodExtras profile={profile} history={history} todayIso={todayIso} onCreateWorkGoal={createWorkGoal} />}
+            onCreateWorkGoal={createWorkGoal}
             liftExtra={<LiftExtras profile={profile} history={history} todayIso={todayIso} bodyweightLog={bodyweightLog} imbalanceGroups={imbalanceGroups} />}
             level={
               <ScanLevelPanel

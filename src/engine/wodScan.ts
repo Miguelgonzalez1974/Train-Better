@@ -123,6 +123,9 @@ function judge(f: WodFact, all: WodFact[]): Judged {
   return { fact: f, vsBest, score };
 }
 
+/** La nota de un WOD, de -1 (mal) a 1 (bien), medido contra sí mismo; null si no hay con qué juzgarlo. */
+export const judgeWod = (f: WodFact, all: WodFact[]): number | null => judge(f, all).score;
+
 const mean = (xs: number[]) => xs.reduce((s, v) => s + v, 0) / xs.length;
 
 function verdictOf(list: Judged[]): { verdict: ScanVerdict; judged: number; missing: number; score: number | null } {

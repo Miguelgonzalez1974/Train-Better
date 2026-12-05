@@ -1,14 +1,16 @@
 import type { ReactNode } from 'react';
-import type { AthleteProfile, SessionHistoryEntry } from '../../data/athlete/types';
+import type { AthleteProfile, Goal, SessionHistoryEntry } from '../../data/athlete/types';
 import { ChipTabs } from '../shell/ChipTabs';
 import { PartGuard } from '../shell/PartGuard';
 import { ScanLiftPanel } from './ScanLiftPanel';
+import { ScanMovePanel } from './ScanMovePanel';
 import { ScanWodPanel } from './ScanWodPanel';
 
-export type ScanChip = 'wod' | 'fuerza' | 'nivel';
+export type ScanChip = 'wod' | 'movimientos' | 'fuerza' | 'nivel';
 
 const CHIPS: { id: ScanChip; label: string }[] = [
   { id: 'wod', label: 'WOD' },
+  { id: 'movimientos', label: 'Movimientos' },
   { id: 'fuerza', label: 'Fuerza' },
   { id: 'nivel', label: 'Nivel' },
 ];
@@ -23,6 +25,7 @@ export function ScannerScreen({
   wodExtra,
   liftExtra,
   level,
+  onCreateWorkGoal,
 }: {
   chip: ScanChip;
   onChip: (chip: ScanChip) => void;
@@ -33,12 +36,22 @@ export function ScannerScreen({
   wodExtra: ReactNode;
   liftExtra: ReactNode;
   level: ReactNode;
+  /** «Trabajarlo» en el detalle de un movimiento. */
+  onCreateWorkGoal: (goal: Goal) => void;
 }) {
   return (
     <div className="flex flex-col gap-3" data-testid="scanner-screen">
       <ChipTabs items={CHIPS} active={chip} onChange={onChip} label="Informes del Escáner" />
       <PartGuard key={chip} name={`el informe ${chip} del Escáner`} fallback={<p className="rounded-2xl bg-white/[0.03] p-4 text-sm text-neutral-400">Este informe no se ha podido mostrar. Prueba con otro.</p>}>
-        {chip === 'wod' ? <ScanWodPanel profile={profile} history={history} todayIso={todayIso} extra={wodExtra} /> : chip === 'fuerza' ? <ScanLiftPanel profile={profile} history={history} todayIso={todayIso} extra={liftExtra} /> : level}
+        {chip === 'wod' ? (
+          <ScanWodPanel profile={profile} history={history} todayIso={todayIso} extra={wodExtra} />
+        ) : chip === 'movimientos' ? (
+          <ScanMovePanel profile={profile} history={history} todayIso={todayIso} onCreateWorkGoal={onCreateWorkGoal} />
+        ) : chip === 'fuerza' ? (
+          <ScanLiftPanel profile={profile} history={history} todayIso={todayIso} extra={liftExtra} />
+        ) : (
+          level
+        )}
       </PartGuard>
     </div>
   );
