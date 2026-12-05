@@ -4,14 +4,16 @@ import { ChipTabs } from '../shell/ChipTabs';
 import { PartGuard } from '../shell/PartGuard';
 import { ScanLiftPanel } from './ScanLiftPanel';
 import { ScanMovePanel } from './ScanMovePanel';
+import { ScanRecoveryPanel } from './ScanRecoveryPanel';
 import { ScanWodPanel } from './ScanWodPanel';
 
-export type ScanChip = 'wod' | 'movimientos' | 'fuerza' | 'nivel';
+export type ScanChip = 'wod' | 'movimientos' | 'fuerza' | 'recuperacion' | 'nivel';
 
 const CHIPS: { id: ScanChip; label: string }[] = [
   { id: 'wod', label: 'WOD' },
   { id: 'movimientos', label: 'Movimientos' },
   { id: 'fuerza', label: 'Fuerza' },
+  { id: 'recuperacion', label: 'Recuperación' },
   { id: 'nivel', label: 'Nivel' },
 ];
 
@@ -41,7 +43,7 @@ export function ScannerScreen({
 }) {
   return (
     <div className="flex flex-col gap-3" data-testid="scanner-screen">
-      <ChipTabs items={CHIPS} active={chip} onChange={onChip} label="Informes del Escáner" />
+      <ChipTabs items={CHIPS} active={chip} onChange={onChip} label="Informes del Escáner" twoRows />
       <PartGuard key={chip} name={`el informe ${chip} del Escáner`} fallback={<p className="rounded-2xl bg-white/[0.03] p-4 text-sm text-neutral-400">Este informe no se ha podido mostrar. Prueba con otro.</p>}>
         {chip === 'wod' ? (
           <ScanWodPanel profile={profile} history={history} todayIso={todayIso} extra={wodExtra} />
@@ -49,6 +51,8 @@ export function ScannerScreen({
           <ScanMovePanel profile={profile} history={history} todayIso={todayIso} onCreateWorkGoal={onCreateWorkGoal} />
         ) : chip === 'fuerza' ? (
           <ScanLiftPanel profile={profile} history={history} todayIso={todayIso} extra={liftExtra} />
+        ) : chip === 'recuperacion' ? (
+          <ScanRecoveryPanel profile={profile} history={history} todayIso={todayIso} />
         ) : (
           level
         )}
