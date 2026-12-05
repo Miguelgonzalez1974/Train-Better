@@ -5,9 +5,7 @@ import { addDaysIso } from '../../engine/periodization';
 import { allWodFacts } from '../../engine/wodFacts';
 import { buildWodScan, SCAN_DIMENSIONS, SCAN_PERIODS, wodScanDetail, type ScanDetail, type ScanDimension, type ScanPeriod, type ScanRow, type ScanVerdict } from '../../engine/wodScan';
 import { RxCard } from './RxCard';
-
-const SHORT_DATE = new Intl.DateTimeFormat('es', { day: 'numeric', month: 'short' });
-const shortDate = (iso: string) => SHORT_DATE.format(new Date(`${iso}T12:00:00`)).replace('.', '');
+import { Choice, Counter, shortDate, Square } from './shared';
 
 const VERDICT: Record<ScanVerdict, { text: string; className: string }> = {
   bien: { text: 'Rindes bien', className: 'bg-good/15 text-good' },
@@ -25,34 +23,6 @@ function Pill({ verdict, missing }: { verdict: ScanVerdict; missing: number }) {
   );
 }
 
-function Choice<T extends string>({ items, active, onChange, label }: { items: { id: T; label: string }[]; active: T; onChange: (id: T) => void; label: string }) {
-  return (
-    <div className="flex gap-0.5 rounded-full bg-white/[0.06] p-0.5" role="radiogroup" aria-label={label}>
-      {items.map((c) => (
-        <button
-          key={c.id}
-          type="button"
-          role="radio"
-          aria-checked={active === c.id}
-          onClick={() => onChange(c.id)}
-          className={`min-h-8 flex-auto whitespace-nowrap rounded-full px-1.5 text-[11px] font-semibold transition-colors ${active === c.id ? 'bg-white/15 text-white' : 'text-neutral-400 hover:text-neutral-100'}`}
-        >
-          {c.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function Counter({ value, label }: { value: number; label: string }) {
-  return (
-    <div className="min-w-0 text-center">
-      <p className="num text-xl font-bold leading-tight text-white">{value}</p>
-      <p className="mt-0.5 text-[11px] text-neutral-500">{label}</p>
-    </div>
-  );
-}
-
 /** El color de un tipo dice cómo rindes en él. */
 const FILL: Record<ScanVerdict, string> = { bien: 'bg-good', objetivo: 'bg-warn', bajas: 'bg-bad', faltan: 'bg-neutral-600' };
 
@@ -63,7 +33,7 @@ const KEY: { verdict: ScanVerdict; text: string }[] = [
   { verdict: 'faltan', text: 'Faltan datos' },
 ];
 
-const Square = ({ verdict }: { verdict: ScanVerdict }) => <span className={`inline-block h-[9px] w-[9px] shrink-0 rounded-[3px] ${FILL[verdict]}`} aria-hidden="true" />;
+const VerdictSquare = ({ verdict }: { verdict: ScanVerdict }) => <Square className={FILL[verdict]} />;
 
 /** Una clasificación en una barra: el ancho de cada trozo es cuánto lo entrenas y el color, cómo rindes. Debajo, cada tipo con su parte; al tocarlo, su detalle. */
 function Bar({ title, rows, unknown, onOpen, dimension }: { title: string; rows: ScanRow[]; unknown: number; onOpen: (type: string) => void; dimension: ScanDimension }) {
@@ -85,7 +55,7 @@ function Bar({ title, rows, unknown, onOpen, dimension }: { title: string; rows:
           <div className="mt-1 flex flex-wrap gap-x-3">
             {rows.map((row) => (
               <button key={row.id} type="button" onClick={() => onOpen(row.id)} className="inline-flex min-h-8 items-center gap-1.5 whitespace-nowrap text-[11px] text-neutral-300" data-testid={`scan-row-${row.id}`} data-verdict={row.verdict}>
-                <Square verdict={row.verdict} />
+                <VerdictSquare verdict={row.verdict} />
                 {row.short}
                 <b className="num font-bold text-white">{row.share} %</b>
                 <span className="sr-only">: {row.verdict === 'faltan' ? `faltan ${row.missing} WOD con datos` : VERDICT[row.verdict].text}</span>
@@ -261,7 +231,7 @@ export function ScanWodPanel({ profile, history, todayIso }: { profile: AthleteP
           <div className="flex flex-wrap gap-x-3 gap-y-1 px-1" data-testid="scan-key">
             {KEY.map((k) => (
               <span key={k.verdict} className="inline-flex items-center gap-1.5 text-[11px] text-neutral-400">
-                <Square verdict={k.verdict} />
+                <VerdictSquare verdict={k.verdict} />
                 {k.text}
               </span>
             ))}

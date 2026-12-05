@@ -1,11 +1,11 @@
 import type { ScanPeriod, RxMove, RxReport, RxWeight } from '../../engine/wodScan';
+import { Square } from './shared';
 
 const BEFORE: Record<ScanPeriod, string> = { '4s': 'las 4 semanas anteriores', '3m': 'los 3 meses anteriores', '1a': 'el año anterior' };
 
 /** Colores propios, fuera del verde-ámbar-rojo: aquí no se juzga, se dice cómo lo hiciste. */
 const PART = { rx: 'bg-white', weight: 'bg-info', movement: 'bg-purple-400', both: 'bg-indigo-500', unknown: 'bg-neutral-600' } as const;
 
-const Square = ({ className }: { className: string }) => <span className={`inline-block h-[9px] w-[9px] shrink-0 rounded-[3px] ${className}`} aria-hidden="true" />;
 
 const kg = (n: number) => n.toLocaleString('es', { maximumFractionDigits: 1 });
 

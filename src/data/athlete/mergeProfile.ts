@@ -1,4 +1,5 @@
 import { WOD_ARCHIVE_LIMIT, wodFactKey } from '../../engine/wodFacts';
+import { LIFT_ARCHIVE_LIMIT, liftFactKey, WORK_LOG_LIMIT } from '../../engine/liftFacts';
 import { mergeHeartLog } from '../../engine/wodHeart';
 import type { AthleteProfile, DailySession, DiagnosisAreaKey, DiagnosisCheck, ExtraFoodEntry, SessionHistoryEntry, StrainTarget, WorkSetEntry } from './types';
 import { REST_DATES_LIMIT } from '../../engine/restDays';
@@ -47,6 +48,8 @@ export interface SyncBase {
   levelTests?: string[];
   /** `fecha|parte` de las fichas de WOD del Escáner (`AthleteProfile.wodArchive`). */
   wodArchive?: string[];
+  /** `fecha|movimiento` de los resúmenes de fuerza del Escáner (`AthleteProfile.liftArchive`). */
+  liftArchive?: string[];
   /** Fecha de inicio de la rampa de vuelta que habia (null si no habia). */
   rampStart?: string | null;
 }
@@ -74,6 +77,7 @@ export function snapshotSyncBase(profile: AthleteProfile, history: SessionHistor
     mobilityLog: (profile.mobilityLog ?? []).map((m) => m.id),
     levelTests: (profile.levelTests ?? []).map(testKey),
     wodArchive: (profile.wodArchive ?? []).map(wodFactKey),
+    liftArchive: (profile.liftArchive ?? []).map(liftFactKey),
     rampStart: profile.intensityRamp?.startDate ?? null,
   };
 }
@@ -122,7 +126,6 @@ const PR_LOG_LIMIT = 150;
 const SET_FEEDBACK_LOG_LIMIT = 120;
 /** Igual que en localRepository.ts. */
 const PROGRESSION_LOG_LIMIT = 150;
-const WORK_LOG_LIMIT = 300;
 const TRAINING_DATES_LOG_LIMIT = 400;
 /** ~8-9 semanas de bloqueos (7 fechas cada una) — mas que de sobra, ver `pruneByProximityToToday`. */
 const WEEKLY_LOCKS_LIMIT = 60;
@@ -490,6 +493,11 @@ export function mergeProfile(
     wodGhosts: mergeByKey(remote.wodGhosts, local.wodGhosts, (e) => `${e.date}|${e.part}`, (e) => e.date, 120),
     // Resultados de WOD para «Tu nivel»: uno por fecha y parte, gana el local.
     levelLog: remote.levelLog || local.levelLog ? mergeByKey(remote.levelLog, local.levelLog, (e) => `${e.date}|${e.part}`, (e) => e.date, 400) : undefined,
+    // Resúmenes de fuerza del Escáner: uno por fecha y movimiento (gana el local); los de un día borrado no vuelven.
+    liftArchive:
+      remote.liftArchive || local.liftArchive
+        ? dropDeleted(mergeByKey(remote.liftArchive, local.liftArchive, liftFactKey, (f) => f.date, LIFT_ARCHIVE_LIMIT), liftFactKey, base?.liftArchive, remote.liftArchive, local.liftArchive)
+        : undefined,
     // Fichas de WOD del Escáner: una por fecha y parte (gana la local); las de un día borrado no vuelven.
     wodArchive:
       remote.wodArchive || local.wodArchive

@@ -210,7 +210,7 @@ interface LiftMark {
 }
 
 /** Una serie de trabajo como marca: su 1RM estimado (Epley), solo con series de 1 a 8 repeticiones. */
-function estimate1rm(kg: number, reps: number): number | null {
+export function estimate1rm(kg: number, reps: number): number | null {
   if (!(kg > 0) || reps < 1 || reps > 8) return null;
   return reps === 1 ? kg : kg * (1 + reps / 30);
 }

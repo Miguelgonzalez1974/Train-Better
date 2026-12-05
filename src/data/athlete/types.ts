@@ -425,6 +425,8 @@ export interface AthleteProfile {
   wodLog?: WodLogEntry[];
   /** Las fichas de los WODs hechos, para el informe del Escáner: llega más atrás que el historial (30 sesiones). Una por fecha y parte. */
   wodArchive?: WodFact[];
+  /** El resumen por día de cada levantamiento (informe de fuerza del Escáner). */
+  liftArchive?: LiftFact[];
   /** Los parciales de los WODs cronometrados por tramos, para el modo fantasma. Llega más atrás que el historial (30 sesiones). Una entrada por fecha y parte. */
   wodGhosts?: WodSplitsRecord[];
   /** Los resultados de WOD (en Rx) que cuentan para cada categoría de «Tu nivel», de más atrás que el historial. Ver `engine/levelCategories.ts`. */
@@ -740,6 +742,31 @@ export interface ProgressionSettings {
 export type SetQuality = 'justa' | 'fallada';
 
 /** Una serie de trabajo registrada de un levantamiento de fuerza u oly. Clave: date+movementId+setNumber. */
+/**
+ * El resumen de un levantamiento en un día, para el informe de fuerza del Escáner. Sale de las series anotadas y se archiva en
+ * `AthleteProfile.liftArchive`, porque el registro de series solo guarda las últimas 300.
+ */
+export interface LiftFact {
+  date: string;
+  movementId: string;
+  block: 'strength' | 'oly';
+  /** Series anotadas ese día. */
+  sets: number;
+  /** De ellas, las dadas por buenas «como estaba previsto»: no dicen cómo salieron. */
+  planned?: number;
+  justas?: number;
+  falladas?: number;
+  /** La serie más pesada que se completó. */
+  topKg?: number;
+  topReps?: number;
+  /** El mejor 1RM estimado del día, solo con series anotadas como salieron. */
+  est?: number;
+  /** El RPE de la serie más pesada, si se dio. */
+  rpe?: number;
+  /** Los kilos de un test de máximos de ese día. */
+  test?: number;
+}
+
 export interface WorkSetEntry {
   /** Fecha ISO (yyyy-mm-dd). */
   date: string;

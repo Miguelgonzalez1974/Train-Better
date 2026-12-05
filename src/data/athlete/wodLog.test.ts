@@ -49,6 +49,37 @@ describe('archivo de fichas de WOD (Escáner)', () => {
   });
 });
 
+describe('archivo de fuerza (Escáner)', () => {
+  beforeEach(() => store.clear());
+
+  const set = (i: number) => ({ date: `2026-${String(1 + Math.floor(i / 28)).padStart(2, '0')}-${String(1 + (i % 28)).padStart(2, '0')}`, movementId: 'deadlift', block: 'strength' as const, setNumber: 1, kg: 100, reps: 3 });
+
+  it('llega más atrás que las 300 series del registro, y borrar un día o sus series quita su resumen', () => {
+    for (let i = 0; i < 310; i++) repo.saveWorkSet(set(i));
+    expect(repo.getProfile().workLog).toHaveLength(300);
+    expect(repo.getProfile().liftArchive).toHaveLength(310);
+    repo.deleteHistoryEntry(set(309).date);
+    repo.clearWorkSet(set(308).date, 'deadlift', 1);
+    expect(repo.getProfile().liftArchive).toHaveLength(308);
+  });
+
+  it('al empezar de cero, los informes también se vacían', () => {
+    repo.saveWorkSet(set(0));
+    repo.appendHistoryEntry(entry('2026-01-01'));
+    repo.resetTrainingData();
+    expect(repo.getProfile().liftArchive).toEqual([]);
+    expect(repo.getProfile().wodArchive).toEqual([]);
+  });
+
+  it('al sincronizar, un resumen borrado desde la última vez no vuelve', () => {
+    const fact = (date: string) => ({ date, movementId: 'deadlift', block: 'strength' as const, sets: 1 });
+    const remote = { ...base(), liftArchive: [fact('2026-12-01'), fact('2026-12-02')] };
+    const local = { ...base(), liftArchive: [fact('2026-12-01')] };
+    expect(mergeProfile(remote, local).liftArchive).toHaveLength(2);
+    expect(mergeProfile(remote, local, [], [], { liftArchive: ['2026-12-01|deadlift', '2026-12-02|deadlift'] }).liftArchive?.map((f) => f.date)).toEqual(['2026-12-01']);
+  });
+});
+
 describe('registro largo del WOD', () => {
   beforeEach(() => store.clear());
 

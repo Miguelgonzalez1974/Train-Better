@@ -1,4 +1,5 @@
 import { updatedWodArchive } from '../../engine/wodFacts';
+import { updatedLiftArchive, WORK_LOG_LIMIT } from '../../engine/liftFacts';
 import { mergeHeartLog } from '../../engine/wodHeart';
 import { AthleteProfile, BodyweightEntry, DailySession, DEFAULT_PROFILE, LevelResult, WodScalingEntry, PrLogEntry, ProgressionRecord, ProgressionSettings, ReadinessCheck, SESSION_GEN_VERSION, SessionHistoryEntry, SetFeedbackEntry, WorkSetEntry } from './types';
 
@@ -35,7 +36,7 @@ const SET_FEEDBACK_LOG_LIMIT = 120;
 /** Resultados de fuerza por sesion y levantamiento: ~2 por sesion, mas de 2 meses a 5 dias/semana. */
 const PROGRESSION_LOG_LIMIT = 150;
 /** ~6 levantamientos x 5 series x ~10 sesiones recientes — series a series completo del mazo de anotar. */
-const WORK_LOG_LIMIT = 300;
+
 /** Cubre mas de un año a la maxima frecuencia (6 dias/semana ~ 313/año), con margen. */
 const TRAINING_DATES_LOG_LIMIT = 400;
 
@@ -105,6 +106,12 @@ export interface AthleteRepository {
    * `macrocycles`, `goals` ni `bodyweightLog`.
    */
   resetTrainingData(): void;
+}
+
+/** El perfil con el resumen diario de cada levantamiento al día (`touched`: los días cuyas series han cambiado). */
+function withLiftArchive(profile: AthleteProfile, touched: string[]): AthleteProfile {
+  const sources = { workLog: profile.workLog ?? [], progressionLog: profile.progressionLog ?? [], history: readJson<SessionHistoryEntry[]>(HISTORY_KEY, []) };
+  return { ...profile, liftArchive: updatedLiftArchive(profile.liftArchive, sources, touched) };
 }
 
 function readJson<T>(key: string, fallback: T): T {
@@ -258,6 +265,7 @@ export const localAthleteRepository: AthleteRepository = {
     const profile = localAthleteRepository.getProfile();
     // Las fichas del Escáner se archivan, también las de la sesión que ahora sale del historial.
     const wodArchive = updatedWodArchive(profile.wodArchive, [...history, entry], profile.prs);
+    const liftArchive = updatedLiftArchive(profile.liftArchive, { workLog: profile.workLog ?? [], progressionLog: profile.progressionLog ?? [], history: [...history, entry] });
     const trainingDatesLog = [...new Set([...(profile.trainingDatesLog ?? []), entry.date])]
       .sort()
       .slice(-TRAINING_DATES_LOG_LIMIT);
@@ -279,7 +287,7 @@ export const localAthleteRepository: AthleteRepository = {
     const levelScaledLog = entry.levelScaled && entry.levelScaled.length > 0
       ? [...(profile.levelScaledLog ?? []).filter((r) => r.date !== entry.date), ...entry.levelScaled].sort((a, b) => a.date.localeCompare(b.date) || a.part - b.part).slice(-LEVEL_LOG_LIMIT)
       : profile.levelScaledLog;
-    localStorage.setItem(PROFILE_KEY, JSON.stringify({ ...profile, trainingDatesLog, ...(wodLog ? { wodLog } : {}), ...(wodGhosts ? { wodGhosts } : {}), ...(levelLog ? { levelLog } : {}), ...(levelScaledLog ? { levelScaledLog } : {}), ...(restDates ? { restDates } : {}), ...(wodArchive.length > 0 ? { wodArchive } : {}) }));
+    localStorage.setItem(PROFILE_KEY, JSON.stringify({ ...profile, trainingDatesLog, ...(wodLog ? { wodLog } : {}), ...(wodGhosts ? { wodGhosts } : {}), ...(levelLog ? { levelLog } : {}), ...(levelScaledLog ? { levelScaledLog } : {}), ...(restDates ? { restDates } : {}), ...(wodArchive.length > 0 ? { wodArchive } : {}), ...(liftArchive.length > 0 ? { liftArchive } : {}) }));
   },
   replaceHistory(history) {
     localStorage.setItem(HISTORY_KEY, JSON.stringify(history.slice(-HISTORY_LIMIT)));
@@ -303,7 +311,7 @@ export const localAthleteRepository: AthleteRepository = {
     const profile = localAthleteRepository.getProfile();
     const workLog = [...(profile.workLog ?? []).filter((e) => e.date !== snapshot.date), ...snapshot.workLog].slice(-WORK_LOG_LIMIT);
     const progressionLog = [...(profile.progressionLog ?? []).filter((e) => e.date !== snapshot.date), ...snapshot.progressionLog].slice(-PROGRESSION_LOG_LIMIT);
-    localStorage.setItem(PROFILE_KEY, JSON.stringify({ ...profile, workLog, progressionLog }));
+    localStorage.setItem(PROFILE_KEY, JSON.stringify(withLiftArchive({ ...profile, workLog, progressionLog }, [snapshot.date])));
     return true;
   },
   deleteHistoryEntry(date) {
@@ -320,7 +328,8 @@ export const localAthleteRepository: AthleteRepository = {
     const levelLog = profile.levelLog?.filter((r) => r.date !== date);
     const levelScaledLog = profile.levelScaledLog?.filter((r) => r.date !== date);
     const wodArchive = profile.wodArchive?.filter((f) => f.date !== date);
-    localStorage.setItem(PROFILE_KEY, JSON.stringify({ ...profile, trainingDatesLog, workLog, progressionLog, ...(wodLog ? { wodLog } : {}), ...(wodGhosts ? { wodGhosts } : {}), ...(levelLog ? { levelLog } : {}), ...(levelScaledLog ? { levelScaledLog } : {}), ...(wodArchive ? { wodArchive } : {}) }));
+    const liftArchive = profile.liftArchive?.filter((f) => f.date !== date);
+    localStorage.setItem(PROFILE_KEY, JSON.stringify({ ...profile, trainingDatesLog, workLog, progressionLog, ...(wodLog ? { wodLog } : {}), ...(wodGhosts ? { wodGhosts } : {}), ...(levelLog ? { levelLog } : {}), ...(levelScaledLog ? { levelScaledLog } : {}), ...(wodArchive ? { wodArchive } : {}), ...(liftArchive ? { liftArchive } : {}) }));
   },
   updateHistoryScaling(date, scaling, scaled) {
     const history = readJson<SessionHistoryEntry[]>(HISTORY_KEY, []);
@@ -340,6 +349,7 @@ export const localAthleteRepository: AthleteRepository = {
     const history = readJson<SessionHistoryEntry[]>(HISTORY_KEY, []);
     const updated = history.map((entry) => (entry.date === date ? { ...entry, testLoadKg } : entry));
     localStorage.setItem(HISTORY_KEY, JSON.stringify(updated));
+    localStorage.setItem(PROFILE_KEY, JSON.stringify(withLiftArchive(localAthleteRepository.getProfile(), [])));
   },
   getCachedSession(dateIso) {
     const cache = localAthleteRepository.getProfile().sessionCache ?? {};
@@ -415,7 +425,9 @@ export const localAthleteRepository: AthleteRepository = {
     const replaced = new Set(entries.map((e) => `${e.date}|${e.movementId}`));
     const kept = (profile.progressionLog ?? []).filter((e) => !replaced.has(`${e.date}|${e.movementId}`));
     const progressionLog = [...kept, ...entries].sort((a, b) => a.date.localeCompare(b.date)).slice(-PROGRESSION_LOG_LIMIT);
-    localStorage.setItem(PROFILE_KEY, JSON.stringify({ ...profile, progressionLog }));
+    // El RPE va en el resumen del día; solo se rehace si sus series siguen en el registro.
+    const logged = new Set((profile.workLog ?? []).map((s) => s.date));
+    localStorage.setItem(PROFILE_KEY, JSON.stringify(withLiftArchive({ ...profile, progressionLog }, entries.map((e) => e.date).filter((d) => logged.has(d)))));
   },
   saveProgressionSettings(settings) {
     const profile = localAthleteRepository.getProfile();
@@ -429,20 +441,22 @@ export const localAthleteRepository: AthleteRepository = {
     const without = (profile.workLog ?? []).filter(
       (e) => !(e.date === entry.date && e.movementId === entry.movementId && e.setNumber === entry.setNumber),
     );
-    const workLog = [...without, entry].sort((a, b) => a.date.localeCompare(b.date)).slice(-WORK_LOG_LIMIT);
-    localStorage.setItem(PROFILE_KEY, JSON.stringify({ ...profile, workLog }));
+    const all = [...without, entry].sort((a, b) => a.date.localeCompare(b.date));
+    // El resumen se hace antes de recortar el registro: lo que se va a caer queda archivado entero.
+    const { liftArchive } = withLiftArchive({ ...profile, workLog: all }, [entry.date]);
+    localStorage.setItem(PROFILE_KEY, JSON.stringify({ ...profile, workLog: all.slice(-WORK_LOG_LIMIT), liftArchive }));
   },
   clearWorkSet(date, movementId, setNumber) {
     const profile = localAthleteRepository.getProfile();
     const workLog = (profile.workLog ?? []).filter(
       (e) => !(e.date === date && e.movementId === movementId && e.setNumber === setNumber),
     );
-    localStorage.setItem(PROFILE_KEY, JSON.stringify({ ...profile, workLog }));
+    localStorage.setItem(PROFILE_KEY, JSON.stringify(withLiftArchive({ ...profile, workLog }, [date])));
   },
   clearWorkLogForDate(date) {
     const profile = localAthleteRepository.getProfile();
     const workLog = (profile.workLog ?? []).filter((e) => e.date !== date);
-    localStorage.setItem(PROFILE_KEY, JSON.stringify({ ...profile, workLog }));
+    localStorage.setItem(PROFILE_KEY, JSON.stringify(withLiftArchive({ ...profile, workLog }, [date])));
   },
   resetTrainingData() {
     localStorage.setItem(HISTORY_KEY, JSON.stringify([]));
@@ -470,6 +484,9 @@ export const localAthleteRepository: AthleteRepository = {
         setFeedbackLog: [],
         progressionLog: [],
         workLog: [],
+        // Los informes del Escáner salen de aquí: sin entrenos, también vacíos.
+        wodArchive: [],
+        liftArchive: [],
         sessionCache: {},
       }),
     );
