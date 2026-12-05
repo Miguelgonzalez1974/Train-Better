@@ -11,6 +11,7 @@ import { buildComplexPool } from '../../engine/olyComplexes';
 import { getActivePainFlags } from '../../engine/painFlags';
 import { withAddedLifts } from '../../engine/addedLifts';
 import { clockTime } from '../../engine/energy';
+import { freeWodResult, NO_FREE_WOD, withFreeWod, type FreeWod } from './freeWod';
 import { OtherThingModal, type OtherFormState } from './OtherActivitySheets';
 import { otherDaySession, otherKindInfo } from './otherActivity';
 import { canLogSession, keepingOwnText } from './ownSession';
@@ -28,7 +29,7 @@ function saveEntry(entry: SessionHistoryEntry) {
   if (!isHistorySorted(history)) athleteRepository.replaceHistory(sortHistoryByDate(history));
 }
 
-const NEW_OTHER: OtherFormState = { kind: 'clase', name: '', result: '', rpe: 7, minutes: otherKindInfo('clase').minutes, moveTomorrow: false };
+const NEW_OTHER: OtherFormState = { kind: 'clase', name: '', wod: '', score: NO_FREE_WOD, rpe: 7, minutes: otherKindInfo('clase').minutes, moveTomorrow: false };
 
 /**
  * Anotar un día pasado que se quedó sin apuntar, con las MISMAS tarjetas que «He acabado la sesión» de hoy: una por parte, con los puntos de cada serie y su
@@ -40,26 +41,26 @@ export function PastDayDeck({ dateIso, planned, onSaved, onClose }: { dateIso: s
   const session = canLogSession(planned) ? planned : null;
   const [other, setOther] = useState<OtherFormState | null>(session ? null : NEW_OTHER);
   /** «Otra cosa» con ejercicios: pasa a las tarjetas, con el esfuerzo y los minutos ya puestos. */
-  const [draft, setDraft] = useState<{ session: DailySession; rpe: number; minutes: number } | null>(null);
+  const [draft, setDraft] = useState<{ session: DailySession; rpe: number; minutes: number; score: FreeWod } | null>(null);
 
-  const otherSession = (form: OtherFormState) => keepingOwnText(otherDaySession(dateIso, planned?.mesocycleWeek ?? 1, { kind: form.kind, name: form.name, result: form.result }), planned);
+  const otherSession = (form: OtherFormState) => keepingOwnText(otherDaySession(dateIso, planned?.mesocycleWeek ?? 1, { kind: form.kind, name: form.name, wod: form.wod, scored: Boolean(freeWodResult(form.score)) }), planned);
 
   const saveOther = () => {
     if (!other) return;
     const next = otherSession(other);
-    saveEntry(toHistoryEntry(next, 'rx', other.rpe, other.minutes));
+    saveEntry(withFreeWod(toHistoryEntry(next, 'rx', other.rpe, other.minutes), other.score));
     athleteRepository.saveCachedSession(next);
     onSaved();
   };
 
   const addLifts = () => {
     if (!other) return;
-    setDraft({ session: otherSession(other), rpe: other.rpe, minutes: other.minutes });
+    setDraft({ session: otherSession(other), rpe: other.rpe, minutes: other.minutes, score: other.score });
     setOther(null);
   };
 
   // Con su propia clave: son otras tarjetas, no deben heredar el estado de las de la sesión prevista.
-  if (draft) return <SessionDeck key="otra" dateIso={dateIso} session={draft.session} initial={{ rpe: draft.rpe, minutes: draft.minutes }} openPicker onSaved={onSaved} onClose={onClose} />;
+  if (draft) return <SessionDeck key="otra" dateIso={dateIso} session={draft.session} initial={{ rpe: draft.rpe, minutes: draft.minutes, score: draft.score }} openPicker onSaved={onSaved} onClose={onClose} />;
   const otherModal = (
     <OtherThingModal open={other !== null} onClose={() => (session ? setOther(null) : onClose())} form={other ?? NEW_OTHER} onChange={(patch) => setOther((prev) => ({ ...(prev ?? NEW_OTHER), ...patch }))} onSave={saveOther} onAddLifts={addLifts} movePreview={null} />
   );
@@ -88,8 +89,8 @@ export function SessionDeck({
 }: {
   dateIso: string;
   session: DailySession;
-  /** Esfuerzo y minutos ya puestos en la hoja de «otra cosa». */
-  initial?: { rpe: number; minutes: number };
+  /** Esfuerzo, minutos y resultado ya puestos en la hoja de «otra cosa». */
+  initial?: { rpe: number; minutes: number; score?: FreeWod };
   openPicker?: boolean;
   /** Es el día de hoy: sin rótulo de día pasado y con la hora de cierre. */
   today?: boolean;
@@ -117,6 +118,8 @@ export function SessionDeck({
   const [feel, setFeel] = useState<WodFeel | undefined>(undefined);
   const [rpe, setRpe] = useState(initial?.rpe ?? 7);
   const [durationMin, setDurationMin] = useState(initial?.minutes ?? estimatedMin);
+  /** El resultado de un WOD escrito por el atleta (solo en una sesión suya o de «otra cosa»). */
+  const [freeWod, setFreeWod] = useState<FreeWod>(initial?.score ?? NO_FREE_WOD);
   const commitRef = useRef<(() => SessionBlockResult[] | undefined) | null>(null);
   const accessoryLogs = useRef<Record<number, BlockLog>>({});
 
@@ -145,8 +148,7 @@ export function SessionDeck({
     const added = commitRef.current?.();
     const asked = wodMovements.filter((m) => !skips[m.part === 1 ? 'wod1' : 'wod2']);
     const logged = added ? withAddedLifts(session, added) : { ...session, blocks: withLoggedBlocks(session.blocks, accessoryLogs.current) };
-    saveEntry(
-      buildClosedEntry({
+    const closed = buildClosedEntry({
         session: logged,
         prs: athleteRepository.getProfile().prs,
         skips,
@@ -157,8 +159,8 @@ export function SessionDeck({
         wodParts,
         wodDetail: asked.length > 0 ? buildWodDetail(asked, rxOrScaled, scaling, feel) : undefined,
         closedAt: today ? clockTime(new Date()) : undefined,
-      }),
-    );
+    });
+    saveEntry(added ? withFreeWod(closed, freeWod) : closed);
     recordProgressionFor(session, skips);
     // Se marca como «esto pasó de verdad», igual que al cerrar la sesión de hoy: otro dispositivo no la pisa al sincronizar.
     athleteRepository.saveCachedSession({ ...logged, editedByAthlete: true });
@@ -205,6 +207,7 @@ export function SessionDeck({
       durationMin={durationMin}
       onDuration={setDurationMin}
       onSave={save}
+      freeWod={planned.source === 'custom' ? { value: freeWod, onChange: setFreeWod } : undefined}
       onExit={onClose}
       onOtherThing={onOtherThing}
       openPicker={openPicker}

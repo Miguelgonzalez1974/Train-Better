@@ -1,7 +1,8 @@
 import { Fragment, useEffect, useState } from 'react';
 import { NotebookPen, Brain } from 'lucide-react';
 import type { Block } from '../../data/movements/types';
-import type { DailySession, SessionBlockResult } from '../../data/athlete/types';
+import type { DailySession, SessionBlockResult, WodResult } from '../../data/athlete/types';
+import { freeWodText } from './freeWod';
 import { SessionBlockCard, type RpeFeedback } from './SessionBlockCard';
 import { BlockPreview } from './BlockPreview';
 import { buildTaskSections, SessionTaskView } from './SessionTaskView';
@@ -41,7 +42,7 @@ interface DaySessionBlocksProps {
   /** Lo hecho de verdad en fuerza y oly (series anotadas), bajo cada bloque: en una sesión en marcha o ya cerrada. */
   workDone?: Partial<Record<'strength' | 'oly', WorkDoneLine[]>>;
   /** Lo anotado de un día propio («Clase de CrossFit», «Running»…): esfuerzo y minutos, para que se vea que quedaron guardados. */
-  logged?: { rpe: number; durationMin: number } | null;
+  logged?: { rpe: number; durationMin: number; wod?: WodResult } | null;
 }
 
 /** Agrupa session.blocks por BLOCK_ORDER y renderiza una SessionBlockCard por bloque presente ese dia. */
@@ -83,6 +84,12 @@ export function DaySessionBlocks({
         {logged && (
           <p className="text-sm font-semibold text-white" data-testid="custom-logged">
             Esfuerzo {logged.rpe} de 10 · {logged.durationMin} min
+          </p>
+        )}
+        {logged?.wod && (
+          <p className="flex items-baseline justify-between gap-3 rounded-xl bg-white/5 px-3 py-2" data-testid="custom-wod-result">
+            <span className="text-xs text-neutral-400">{freeWodText(logged.wod).label}</span>
+            <span className="num text-xl font-bold text-white">{freeWodText(logged.wod).value}</span>
           </p>
         )}
         {session.customNote && <p className="whitespace-pre-wrap text-sm text-neutral-300">{session.blocks.length > 0 ? noteForLifts(session.customNote) : session.customNote}</p>}

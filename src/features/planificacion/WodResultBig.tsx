@@ -44,7 +44,10 @@ export function WodResultBig({
   onChange,
   capSeconds,
   accent,
+  noCap,
 }: {
+  /** Sin la pregunta de si se terminó (un WOD escrito por el atleta no tiene time cap). */
+  noCap?: boolean;
   scoreType: WodScoreType;
   form: WodResultForm;
   onChange: (patch: Partial<WodResultForm>) => void;
@@ -58,14 +61,14 @@ export function WodResultBig({
     const tab = (on: boolean) => ({ background: on ? white : 'rgba(255,255,255,0.14)', color: on ? '#000' : white });
     return (
       <div className="flex flex-col gap-4">
-        <div className="flex gap-2" role="radiogroup" aria-label="¿Terminaste el WOD?">
+        {!noCap && <div className="flex gap-2" role="radiogroup" aria-label="¿Terminaste el WOD?">
           <button role="radio" aria-checked={!capped} onClick={() => onChange({ capped: false })} className="min-h-11 flex-1 rounded-full px-3 text-sm font-bold" style={tab(!capped)}>
             Terminé
           </button>
           <button role="radio" aria-checked={capped} onClick={() => onChange({ capped: true, capSeconds: form.capSeconds ?? capSeconds })} className="min-h-11 flex-1 rounded-full px-3 text-sm font-bold" style={tab(capped)}>
             No terminado (CAP)
           </button>
-        </div>
+        </div>}
         {capped ? (
           <div className="flex gap-3">
             <Column label="Rondas" value={form.rounds} onBump={bump('rounds')} steps={[1, 5]} accent={accent} testId="wod-big-rounds" />

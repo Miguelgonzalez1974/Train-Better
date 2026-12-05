@@ -25,5 +25,5 @@ export function canLogSession(session: DailySession | null | undefined): session
 export function keepingOwnText(done: DailySession, previous: DailySession | null | undefined): DailySession {
   const text = isOwnSession(previous) ? previous?.customNote?.trim() : '';
   if (!text) return done;
-  return { ...done, customNote: `${done.customNote}\n\nTenías escrito:\n${text}`, swapLabel: OWN_SESSION_LABEL };
+  return { ...done, customNote: [done.customNote, `Tenías escrito:\n${text}`].filter(Boolean).join('\n\n'), swapLabel: OWN_SESSION_LABEL };
 }

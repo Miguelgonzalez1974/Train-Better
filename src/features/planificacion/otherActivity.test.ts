@@ -17,13 +17,15 @@ describe('otherActivity', () => {
     expect(otherTitle({ kind: 'otro', name: '   ' })).toBe('Otra actividad');
   });
 
-  it('la nota recoge el resultado si lo hay', () => {
+  it('la nota es lo que se escribió, con sus líneas', () => {
     expect(otherNote({ kind: 'clase' })).toContain('sin detalle de bloques');
-    expect(otherNote({ kind: 'clase', result: ' 12 rondas ' })).toBe('Registrado sin detalle de bloques. Resultado: 12 rondas.');
+    expect(otherNote({ kind: 'clase', wod: '  21-15-9  \n thrusters   43 kg \n\n\n\npull-ups  ' })).toBe('21-15-9\nthrusters 43 kg\n\npull-ups');
+    // Con resultado no se dice que solo hay esfuerzo y minutos.
+    expect(otherNote({ kind: 'clase', scored: true })).toBe('');
   });
 
   it('la sesión guardada es un día propio, sin bloques ni series y editado por el atleta', () => {
-    const s = otherDaySession('2026-11-21', 2, { kind: 'running', result: '8 km' });
+    const s = otherDaySession('2026-11-21', 2, { kind: 'running', wod: '8 km' });
     expect(s).toMatchObject({ date: '2026-11-21', isRestDay: false, source: 'custom', swapLabel: 'Otra cosa', editedByAthlete: true, customTitle: 'Running' });
     expect(s.blocks).toEqual([]);
     expect(s.customNote).toContain('8 km');

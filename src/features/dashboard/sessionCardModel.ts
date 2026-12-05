@@ -181,7 +181,8 @@ function doneWodFigure(entry: SessionHistoryEntry): CardFigure | null {
   const what = blocks.length > 0 ? wodWhat(blocks) : '';
   const results = wodResultsOf(entry);
   if (results.length > 0) {
-    const value = `${results.map((r) => r.result.value).join(' · ')} ${entry.rxOrScaled === 'rx' ? 'Rx' : 'escalado'}`;
+    // Un WOD escrito por ti no es ni Rx ni escalado: va solo el resultado.
+    const value = [results.map((r) => r.result.value).join(' · '), entry.freeWod ? '' : entry.rxOrScaled === 'rx' ? 'Rx' : 'escalado'].filter(Boolean).join(' ');
     return { kind: 'wod', value, label: what ? `WOD · ${what}` : 'WOD' };
   }
   if ((entry.skipped ?? []).some((p) => p.block === 'wod')) return { kind: 'wod', value: '—', label: 'WOD sin hacer', tone: 'muted' };

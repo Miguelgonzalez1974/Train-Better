@@ -35,8 +35,10 @@ export interface OtherActivity {
   kind: OtherKind;
   /** Cómo la llama el atleta («Spinning»); sustituye al nombre del tipo. Opcional. */
   name?: string;
-  /** Resultado o peso clave en texto libre («12 rondas», «sentadilla 100 kg»). Opcional. */
-  result?: string;
+  /** El WOD, o lo que se hizo, escrito como se quiera (varias líneas). Opcional. */
+  wod?: string;
+  /** Lleva además un resultado por tiempo o por rondas. */
+  scored?: boolean;
 }
 
 const clean = (s: string | undefined) => (s ?? '').replace(/\s+/g, ' ').trim();
@@ -45,9 +47,17 @@ export function otherTitle(a: OtherActivity): string {
   return clean(a.name) || otherKindInfo(a.kind).title;
 }
 
+/** El texto tal como se escribió, sin espacios sobrantes ni huecos de más. */
+const lines = (s: string | undefined) =>
+  (s ?? '')
+    .split('\n')
+    .map(clean)
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+
 export function otherNote(a: OtherActivity): string {
-  const result = clean(a.result);
-  return result ? `Registrado sin detalle de bloques. Resultado: ${result}.` : 'Registrado solo con esfuerzo y minutos, sin detalle de bloques.';
+  return lines(a.wod) || (a.scored ? '' : 'Registrado solo con esfuerzo y minutos, sin detalle de bloques.');
 }
 
 /** La sesión del día que se guarda en lugar de la prevista. */

@@ -1,17 +1,20 @@
 import { Plus } from 'lucide-react';
 import { Modal } from '../shell/Modal';
+import type { FreeWod } from './freeWod';
+import { FreeWodFields } from './FreeWodFields';
 import { DurationStepper, RpePicker } from './SessionFeelFields';
 import { OTHER_KINDS, otherKindInfo, type OtherKind } from './otherActivity';
 
 /**
- * La hoja de «Hice otra cosa»: el registro corto (qué fue, cuánto duró, cómo de duro, resultado opcional y, si quieres, pasar la sesión
- * prevista a mañana). Solo pinta: el guardado y el cambio de día los hace `Planificacion`.
+ * La hoja de «Hice otra cosa»: el registro corto (qué fue, el WOD escrito y su tiempo o rondas, cuánto duró, cómo de duro y, si quieres, pasar la
+ * sesión prevista a mañana). Solo pinta: el guardado y el cambio de día los hace `Planificacion`.
  */
 
 export interface OtherFormState {
   kind: OtherKind;
   name: string;
-  result: string;
+  wod: string;
+  score: FreeWod;
   rpe: number;
   minutes: number;
   moveTomorrow: boolean;
@@ -66,21 +69,24 @@ export function OtherThingModal({
             className="rounded-lg border border-brand-border bg-black/30 px-3 py-2 text-sm text-white"
           />
         </label>
+        <label className="flex flex-col gap-1.5 text-xs text-neutral-400">
+          El WOD o lo que hiciste (opcional)
+          <textarea
+            value={form.wod}
+            onChange={(e) => onChange({ wod: e.target.value })}
+            maxLength={400}
+            rows={3}
+            placeholder={'21-15-9\nthrusters 43 kg\npull-ups'}
+            className="resize-y rounded-lg border border-brand-border bg-black/30 px-3 py-2 text-sm text-white"
+            data-testid="other-wod"
+          />
+        </label>
+        <FreeWodFields value={form.score} onChange={(score) => onChange({ score })} />
         <DurationStepper value={form.minutes} onChange={(minutes) => onChange({ minutes })} />
         <div>
           <p className="mb-3 text-sm font-medium text-neutral-300">¿Cómo lo has sentido?</p>
           <RpePicker value={form.rpe} onChange={(rpe) => onChange({ rpe })} />
         </div>
-        <label className="flex flex-col gap-1.5 text-xs text-neutral-400">
-          Resultado o peso clave (opcional)
-          <input
-            value={form.result}
-            onChange={(e) => onChange({ result: e.target.value })}
-            maxLength={80}
-            placeholder="12 rondas, sentadilla 100 kg, 8 km…"
-            className="rounded-lg border border-brand-border bg-black/30 px-3 py-2 text-sm text-white"
-          />
-        </label>
         {onAddLifts && (
           <button onClick={onAddLifts} data-testid="other-add-lifts" className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-brand-neon/60 px-3 py-3 text-sm font-semibold text-brand-neon">
             <Plus size={16} strokeWidth={2.75} aria-hidden /> Añadir ejercicios con series y kilos

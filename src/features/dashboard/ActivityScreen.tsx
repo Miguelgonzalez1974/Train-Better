@@ -202,7 +202,7 @@ export function ActivityScreen({ onClose, backLabel, title, subtitle, stats, eff
   }, [onClose]);
 
   const over = effort ? effort.value > effort.high : false;
-  const nothing = programs.length === 0 && (!detail || (detail.lifts.length === 0 && detail.wods.length === 0 && detail.accessory.length === 0 && !detail.note && detail.fallback.length === 0 && !detail.skipped));
+  const nothing = programs.length === 0 && (!detail || (detail.lifts.length === 0 && detail.wods.length === 0 && detail.accessory.length === 0 && !detail.note && !detail.ownWod && detail.fallback.length === 0 && !detail.skipped));
   const prMessage = today?.summary?.prMessage ?? null;
 
   return (
@@ -288,7 +288,13 @@ export function ActivityScreen({ onClose, backLabel, title, subtitle, stats, eff
           </section>
         )}
 
-        {detail?.note && <p className={`${CARD} text-[13px] leading-relaxed text-neutral-300`}>{detail.note}</p>}
+        {detail?.ownWod && (
+          <p className={`${CARD} flex items-baseline justify-between gap-3`} data-testid="detail-own-wod">
+            <span className="text-xs text-neutral-400">WOD · {detail.ownWod.label.toLowerCase()}</span>
+            <span className="num text-2xl font-semibold text-white">{detail.ownWod.value}</span>
+          </p>
+        )}
+        {detail?.note && <p className={`${CARD} whitespace-pre-wrap text-[13px] leading-relaxed text-neutral-300 [overflow-wrap:anywhere]`}>{detail.note}</p>}
         {detail && detail.fallback.length > 0 && <p className={`${CARD} text-[13px] text-neutral-300`}>Hecho: {detail.fallback.join(' · ')}</p>}
         {detail?.skipped && (
           <p className="px-1 text-[13px] text-neutral-400" data-testid="detail-skipped">

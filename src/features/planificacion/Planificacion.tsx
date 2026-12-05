@@ -100,6 +100,7 @@ import { shortSessionLabel } from '../dashboard/rexMove';
 import { planWeekChange, type WeekPlan } from '../../lib/weekShift';
 import { dayLabel } from '../../lib/sessionMove';
 import { withRestUnmarked } from '../../engine/restDays';
+import { freeWodFrom, freeWodFromClock, freeWodResult, NO_FREE_WOD, withFreeWod, type FreeWod } from './freeWod';
 import { OtherThingModal, type OtherFormState } from './OtherActivitySheets';
 import { otherDaySession, otherKindInfo } from './otherActivity';
 import { canLogSession, keepingOwnText, OWN_SESSION_LABEL } from './ownSession';
@@ -259,7 +260,8 @@ export function Planificacion({ onNavigateToObjetivos, onNavigateToPerfil }: Pla
   const wodDetailFromCards = useRef(false);
   /** «Hice otra cosa»: el registro rápido (solo esfuerzo y minutos) para un día en que no se hizo la sesión prevista. Lo ofrece Rex y está dentro del cierre. */
   function openQuickLog() {
-    setOtherForm({ kind: 'clase', name: '', result: '', rpe: 7, minutes: otherKindInfo('clase').minutes, moveTomorrow: true });
+    // Si acabas de parar el cronómetro, su tiempo ya sale puesto.
+    setOtherForm({ kind: 'clase', name: '', wod: '', score: freeWodFromClock(readClockRuns(todayIso)), rpe: 7, minutes: otherKindInfo('clase').minutes, moveTomorrow: true });
     // ¿Se puede pasar la prevista a mañana? Solo si hoy es un día del plan (con estructura) y la semana lo admite.
     if (session && !session.isRestDay && session.source !== 'custom') {
       const wp = planWeekChange(athleteRepository.getProfile(), athleteRepository.getHistory(), { kind: 'desplazar', from: todayIso }, todayIso, shortSessionLabel);
@@ -280,6 +282,8 @@ export function Planificacion({ onNavigateToObjetivos, onNavigateToPerfil }: Pla
   /** Lo anotado en las tarjetas de los accesorios, el calentamiento y la vuelta a la calma (por posición del bloque): se escribe en la sesión del día al guardar. */
   const accessoryLogs = useRef<Record<number, BlockLog>>({});
   function openReview() {
+    // En una sesión escrita por el atleta, el resultado del WOD arranca con lo del cronómetro (al corregir, con lo que ya estaba).
+    if (!correctionRef.current) setOwnWod(freeWodFromClock(readClockRuns(todayIso)));
     setReviewMode(true);
     // El cierre (minutos, resultado del WOD…) arranca ya: con los minutos de una corrección si venían de ahí.
     setTestedLoadKg(testDayBlock?.loadKg ?? 0);
@@ -335,7 +339,9 @@ export function Planificacion({ onNavigateToObjetivos, onNavigateToPerfil }: Pla
   const [painDurationDraft, setPainDurationDraft] = useState<PainDuration>('semanas');
   const [showQuickLog, setShowQuickLog] = useState(false);
   /** «Anotar lo que hice»: la pregunta (¿la prevista o otra cosa?) y el registro corto de otra cosa. */
-  const [otherForm, setOtherForm] = useState<OtherFormState>({ kind: 'clase', name: '', result: '', rpe: 7, minutes: 60, moveTomorrow: true });
+  const [otherForm, setOtherForm] = useState<OtherFormState>({ kind: 'clase', name: '', wod: '', score: NO_FREE_WOD, rpe: 7, minutes: 60, moveTomorrow: true });
+  /** El resultado de un WOD escrito por el atleta, al cerrar una sesión suya. */
+  const [ownWod, setOwnWod] = useState<FreeWod>(NO_FREE_WOD);
   /** Lo que cambiaría en la semana si la sesión prevista pasa a mañana (se calcula al abrir el registro, una vez). */
   const [otherMove, setOtherMove] = useState<WeekPlan | null>(null);
 
@@ -904,8 +910,7 @@ export function Planificacion({ onNavigateToObjetivos, onNavigateToPerfil }: Pla
 
     // La sesión con lo anotado en las tarjetas. El historial solo recoge lo que se hizo (lo mismo que cerrar un día pasado: ver `sessionClose.ts`).
     const logged: DailySession = added ? withAddedLifts(session, added) : { ...session, blocks: withLoggedBlocks(session.blocks, accessoryLogs.current) };
-    athleteRepository.appendHistoryEntry(
-      buildClosedEntry({
+    const closed = buildClosedEntry({
         session: logged,
         prs: profile.prs,
         skips: added ? {} : skips,
@@ -919,8 +924,8 @@ export function Planificacion({ onNavigateToObjetivos, onNavigateToPerfil }: Pla
         wodSplits: splitRecordsToday(),
         // La hora de cierre sitúa la sesión en «Tu energía»; al corregirla se conserva la original.
         closedAt: correctionRef.current ? correctionRef.current.snapshot.entry?.closedAt : clockTime(new Date()),
-      }),
-    );
+    });
+    athleteRepository.appendHistoryEntry(added ? withFreeWod(closed, ownWod) : closed);
     recordProgressionFor(session, skips);
     // Marca la sesion como "esto paso de verdad" en el mismo instante de completarla — no basta con
     // que el historial/workLog ya esten protegidos: sin esto, otro dispositivo que sincronice antes
@@ -969,7 +974,9 @@ export function Planificacion({ onNavigateToObjetivos, onNavigateToPerfil }: Pla
       setWodFeel(entry.wodFeel);
       wodDetailFromCards.current = true;
       setWodForms({ 1: formFromWodResult(entry.wodResult), 2: formFromWodResult(entry.wodResult2) });
+      setOwnWod(entry.freeWod ? freeWodFrom(entry.wodResult) : NO_FREE_WOD);
     }
+    if (!entry) setOwnWod(NO_FREE_WOD);
     correctionRef.current = { snapshot, sessionBefore };
     setHistory(athleteRepository.getHistory());
     setWorkLog(athleteRepository.getWorkLog());
@@ -1029,13 +1036,13 @@ export function Planificacion({ onNavigateToObjetivos, onNavigateToPerfil }: Pla
     const moved = applyOtherMove(session.date);
     const next = otherSessionFromForm(session);
     athleteRepository.saveCachedSession(next);
-    athleteRepository.appendHistoryEntry(toHistoryEntry(next, 'rx', otherForm.rpe, otherForm.minutes));
+    athleteRepository.appendHistoryEntry(withFreeWod(toHistoryEntry(next, 'rx', otherForm.rpe, otherForm.minutes), otherForm.score));
     finishOtherLog(next, moved);
   }
 
   /** Lo que se guarda en «otra cosa». Si había una sesión propia escrita, el texto no se tira (ver `ownSession.ts`). */
   function otherSessionFromForm(current: DailySession): DailySession {
-    return keepingOwnText(otherDaySession(current.date, current.mesocycleWeek, { kind: otherForm.kind, name: otherForm.name, result: otherForm.result }), current);
+    return keepingOwnText(otherDaySession(current.date, current.mesocycleWeek, { kind: otherForm.kind, name: otherForm.name, wod: otherForm.wod, scored: Boolean(freeWodResult(otherForm.score)) }), current);
   }
 
   /**
@@ -1535,7 +1542,7 @@ export function Planificacion({ onNavigateToObjetivos, onNavigateToPerfil }: Pla
           today
           dateIso={otherDraft.date}
           session={otherDraft}
-          initial={{ rpe: otherForm.rpe, minutes: otherForm.minutes }}
+          initial={{ rpe: otherForm.rpe, minutes: otherForm.minutes, score: otherForm.score }}
           openPicker
           beforeSave={() => {
             otherDraftMoved.current = applyOtherMove(otherDraft.date);
@@ -1561,6 +1568,7 @@ export function Planificacion({ onNavigateToObjetivos, onNavigateToPerfil }: Pla
             })
           }
           commitRef={reviewCommit}
+          freeWod={session.source === 'custom' ? { value: ownWod, onChange: setOwnWod } : undefined}
           swap={{ ctx: { prs: profile.prs, variantPrs: profile.variantPrs, painFlags: activePainFlags, todayIso: session.date }, complexPool, complexWeek, prs: profile.prs, variantPrs: profile.variantPrs, onSwap: handleUpdateEntry }}
           rpeToday={Object.fromEntries(setFeedbackLog.filter((e) => e.date === session.date && e.actualRpe !== undefined).map((e) => [e.movementId, e.actualRpe as number]))}
           onRateLift={saveLiftRpe}
@@ -1849,7 +1857,7 @@ export function Planificacion({ onNavigateToObjetivos, onNavigateToPerfil }: Pla
           workDone={workDone}
           logged={(() => {
             const h = history.find((e) => e.date === session.date);
-            return h ? { rpe: h.rpe, durationMin: h.durationMin } : null;
+            return h ? { rpe: h.rpe, durationMin: h.durationMin, ...(h.freeWod && h.wodResult ? { wod: h.wodResult } : {}) } : null;
           })()}
           editable={editMode}
           onUpdateEntry={handleUpdateEntry}

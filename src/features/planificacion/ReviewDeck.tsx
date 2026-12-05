@@ -51,6 +51,8 @@ import type { Movement } from '../../data/movements/types';
 import { addSet, changeReps, dropSet, lastLift, liftSummary, newAddedLift, noteForLifts, settledLift } from '../../engine/addedLifts';
 import { agoText } from '../dashboard/sessionCardModel';
 import { LiftPicker } from './LiftPicker';
+import type { FreeWod } from './freeWod';
+import { FreeWodFields } from './FreeWodFields';
 
 /**
  * Anotar la sesión al acabar, tarjeta a tarjeta: una por cada parte del entreno, a pantalla completa y con un solo botón («Siguiente»). Cada ejercicio
@@ -142,6 +144,8 @@ export interface ReviewDeckProps {
   commitRef: MutableRefObject<(() => SessionBlockResult[] | undefined) | null>;
   /** Una sesión escrita que se abre ya eligiendo el primer ejercicio (se pidió «añadir ejercicios»). */
   openPicker?: boolean;
+  /** El resultado (tiempo o rondas) de un WOD escrito por el atleta; sale en el cierre de una sesión suya. */
+  freeWod?: { value: FreeWod; onChange: (next: FreeWod) => void };
   /** Esfuerzo (RPE) que ya se dio hoy de cada levantamiento (por movimiento), para no perderlo; y cómo se guarda el que se da aquí. */
   rpeToday: Record<string, number>;
   onRateLift: (entry: SessionBlockResult, topSet: { kg: number; reps: number }, rpe: number) => void;
@@ -926,6 +930,12 @@ export function ReviewDeck(p: ReviewDeckProps) {
               ))}
             </div>
           </div>
+
+          {written && p.freeWod && (
+            <div className="mt-4">
+              <FreeWodFields value={p.freeWod.value} onChange={p.freeWod.onChange} />
+            </div>
+          )}
 
           {heart && (
             <div className="mt-4 rounded-2xl p-3.5 text-sm" style={{ background: 'rgba(255,255,255,0.08)' }} data-testid="review-heart">

@@ -5,6 +5,7 @@ import { pctOfMark } from '../../engine/movementProgress';
 import { sessionProgressionView, type SessionProgressionView } from '../../engine/progression';
 import { describeSkipped } from '../../engine/sessionParts';
 import { isMeaningfulWodResult } from '../../engine/wodScoring';
+import { freeWodText } from '../planificacion/freeWod';
 import { previousBenchmarkMark, topsBefore } from './sessionCardModel';
 import { wodWhat } from './sessionCardWod';
 
@@ -67,6 +68,8 @@ export interface ActivityDetail {
   skipped: string | null;
   /** Lo que apuntaste en un día de «Hice otra cosa». */
   note: string | null;
+  /** El tiempo o las rondas de un WOD que escribiste a tu manera. */
+  ownWod: { label: string; value: string } | null;
   /** Cuando no queda nada más: los movimientos del historial. */
   fallback: string[];
 }
@@ -158,7 +161,7 @@ function liftsOf({ entry, session, profile, workLog }: ActivityDetailInput): Lif
 }
 
 function wodsOf({ entry, session, history, profile }: ActivityDetailInput): WodDetail[] {
-  if (session?.source === 'custom') return [];
+  if (session?.source === 'custom' || entry.freeWod) return [];
   const blocks = entry.wodBlocks?.length ? entry.wodBlocks : (session?.blocks.filter((b) => b.block === 'wod') ?? []);
   const skips: SkippedPart[] = (entry.skipped ?? []).filter((p) => p.block === 'wod');
   const parts: (1 | 2)[] = blocks.some((b) => b.wodPart === 2) || entry.wodResult2 ? [1, 2] : [1];
@@ -229,13 +232,15 @@ export function buildActivityDetail(input: ActivityDetailInput): ActivityDetail 
   const wods = safe(() => wodsOf(input), []);
   const accessory = safe(() => accessoryOf(input), []);
   const note = session?.source === 'custom' ? session.customNote?.trim() || null : null;
-  const empty = lifts.length === 0 && wods.length === 0 && accessory.length === 0 && !note;
+  const ownWod = entry.freeWod && isMeaningfulWodResult(entry.wodResult) ? freeWodText(entry.wodResult) : null;
+  const empty = lifts.length === 0 && wods.length === 0 && accessory.length === 0 && !note && !ownWod;
   return {
     lifts,
     wods,
     accessory,
     skipped: safe(() => describeSkipped(entry.skipped), null),
     note,
+    ownWod,
     fallback: empty && session?.source !== 'custom' ? safe(() => [...new Set((entry.movementIds ?? []).map(nameOf))].slice(0, 8), []) : [],
   };
 }

@@ -1186,6 +1186,8 @@ export interface SessionHistoryEntry {
   durationMin: number;
   /** Resultado real del WOD de esa sesion, si se registro */
   wodResult?: WodResult;
+  /** `wodResult` es de un WOD que el atleta escribió a su manera (otra cosa o sesión propia): no cuenta para Tu nivel ni lleva Rx. */
+  freeWod?: boolean;
   /** Resultado de la parte 2 de un día de doble WOD (`wodResult` guarda el de la parte 1). Ausente en un día de un solo WOD. */
   wodResult2?: WodResult;
   /** Hora a la que se cerró la sesión («19:40»), solo en las cerradas el mismo día: sitúa el entreno en «Tu energía». */

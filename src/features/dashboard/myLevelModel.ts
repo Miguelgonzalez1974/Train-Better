@@ -238,7 +238,7 @@ const benchmarkIdOf = (e: SessionHistoryEntry) => e.movementIds?.find((id) => id
 
 /** Tus últimos resultados de WOD, del más reciente al más antiguo. */
 export function recentWods(history: SessionHistoryEntry[], n = 5): RecentWod[] {
-  const withResult = history.filter((e) => wodResultsOf(e).length > 0).sort((a, b) => b.date.localeCompare(a.date));
+  const withResult = history.filter((e) => !e.freeWod && wodResultsOf(e).length > 0).sort((a, b) => b.date.localeCompare(a.date));
   return withResult.slice(0, n).map((e) => {
     const result = wodResultsOf(e)[0].result;
     const bench = benchmarkIdOf(e);
