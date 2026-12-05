@@ -20,6 +20,7 @@ import { planWeekChange, weekPlanFromMove, type WeekPlan } from '../../lib/weekS
 import { buildUndo, clearUndo, peekUndo, saveUndo } from '../../lib/weekUndo';
 import { planMove } from '../../lib/sessionMove';
 import { addDaysIso } from '../../engine/periodization';
+import { isOwnSession } from '../planificacion/ownSession';
 import { applyMark, currentMark, markAskKgAnswer, type MarkKey, markEstimateAnswer, markPickAnswer, markProposalAnswer, markSavedAnswer, markViewAnswer } from './rexMarks';
 import { elsewhereAnswer, helpAnswer, missingAnswer, parseAsk, splitAsk, weightAnswer, type AskAnswer, type AskIntent } from './rexAsk';
 
@@ -82,6 +83,8 @@ export function orderRefusal(kind: 'empezar' | 'cerrar' | 'anotar' | 'otra-cosa'
   if (kind === 'otra-cosa') {
     return session ? null : { lead: 'Hoy no hay día abierto.', tone: 'info', text: 'Abre Planificación y elige qué hacer hoy; después podrás anotar lo que hiciste.', actions: toPlan };
   }
+  // Una sesión propia se anota como cualquier otra, haya o no plan.
+  if (isOwnSession(session)) return null;
   // «Anota lo que hice» con una sesión que no se puede anotar (se anuló el registro y quedó una sesión propia o ninguna): si el plan tiene sesión hoy,
   // Planificación la recupera al abrirse; solo se rechaza si hoy no hay plan.
   if (kind === 'anotar' && (!session || session.isRestDay || session.blocks.length === 0 || session.source === 'custom') && hasActiveTrainingStructure(athleteRepository.getProfile(), todayIso)) {

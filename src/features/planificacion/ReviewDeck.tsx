@@ -304,13 +304,21 @@ export function ReviewDeck(p: ReviewDeckProps) {
   // ───────── Inicio ─────────
   const renderStart = () => {
     const tiles = cards.map((c, i) => ({ c, i })).filter(({ c }) => c.kind !== 'start' && c.kind !== 'end');
+    // Una sesión escrita por el atleta no tiene partes: se enseña lo que escribió.
+    const written = session.source === 'custom';
     return (
       <>
         {header('Tu sesión', THEME.end.accent, NotebookPen)}
         <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-3 pt-3">
           <h2 className="text-[clamp(1.5rem,8vw,1.9rem)] font-extrabold leading-tight text-white">Anota lo que hiciste</h2>
           {p.pastDay && <p className="mt-1 text-base font-bold" style={{ color: THEME.end.accent }} data-testid="review-day">{p.pastDay.label}</p>}
-          <p className="mt-1 text-sm" style={{ color: soft }}>Una tarjeta por parte. Toca una para ir directo a ella.</p>
+          <p className="mt-1 text-sm" style={{ color: soft }}>{written ? 'Esto es lo que quedó escrito. En la siguiente tarjeta pones el esfuerzo y los minutos.' : 'Una tarjeta por parte. Toca una para ir directo a ella.'}</p>
+          {written && (
+            <div className="mt-4 rounded-2xl p-3.5" style={{ background: 'rgba(255,255,255,0.08)' }} data-testid="review-written">
+              {session.customTitle && <p className="mb-1 text-base font-bold text-white">{session.customTitle}</p>}
+              <p className="whitespace-pre-wrap text-sm text-white [overflow-wrap:anywhere]">{session.customNote}</p>
+            </div>
+          )}
           <div className="mt-4 grid grid-cols-2 gap-2.5" data-testid="review-tiles">
             {tiles.map(({ c, i }) => {
               const th = cardTheme(c);

@@ -102,6 +102,7 @@ import { dayLabel } from '../../lib/sessionMove';
 import { withRestUnmarked } from '../../engine/restDays';
 import { OtherThingModal, type OtherFormState } from './OtherActivitySheets';
 import { otherDaySession, otherKindInfo } from './otherActivity';
+import { canLogSession, keepingOwnText, OWN_SESSION_LABEL } from './ownSession';
 import { peekUndo } from '../../lib/weekUndo';
 import { REX_HINTS } from '../dashboard/rexHints';
 import { dayAnswer, type AskAnswer } from '../dashboard/rexAsk';
@@ -519,7 +520,8 @@ export function Planificacion({ onNavigateToObjetivos, onNavigateToPerfil }: Pla
   const testDayBlock = useMemo(() => (session ? getTestDayBlock(session) : undefined), [session]);
   const testDayMovement = testDayBlock ? getMovementById(testDayBlock.movementId) : undefined;
   // Referencia para el cierre de sesión: lo que el coach calculó, a múltiplos de 5 y sin salirse de lo razonable.
-  const estimatedMin = useMemo(() => (session ? Math.min(120, Math.max(20, Math.round(estimateSessionMinutes(session) / 5) * 5)) : 60), [session]);
+  // Una sesión propia no tiene bloques que sumar: se propone una hora.
+  const estimatedMin = useMemo(() => (session && session.source !== 'custom' ? Math.min(120, Math.max(20, Math.round(estimateSessionMinutes(session) / 5) * 5)) : 60), [session]);
   // Al abrir el cierre de sesión la duración arranca en la estimada: si fue lo normal, no hay que tocarla.
   useEffect(() => {
     if (!showCompletePanel) return;
@@ -816,7 +818,7 @@ export function Planificacion({ onNavigateToObjetivos, onNavigateToPerfil }: Pla
       source: 'custom',
       customTitle: customTitleDraft.trim() || undefined,
       customNote: note,
-      swapLabel: 'Tu sesión',
+      swapLabel: OWN_SESSION_LABEL,
     };
     athleteRepository.saveCachedSession(next);
     setSession(next);
@@ -1024,7 +1026,8 @@ export function Planificacion({ onNavigateToObjetivos, onNavigateToPerfil }: Pla
       for (const c of otherMove.changes) if (c.date !== session.date) athleteRepository.saveCachedSession(c.after);
       athleteRepository.saveProfile(withRestUnmarked(athleteRepository.getProfile(), session.date));
     }
-    const next = otherDaySession(session.date, session.mesocycleWeek, { kind: otherForm.kind, name: otherForm.name, result: otherForm.result });
+    // Si había una sesión propia escrita, el texto no se tira (ver `ownSession.ts`).
+    const next = keepingOwnText(otherDaySession(session.date, session.mesocycleWeek, { kind: otherForm.kind, name: otherForm.name, result: otherForm.result }), session);
     athleteRepository.saveCachedSession(next);
     setSession(next);
     athleteRepository.appendHistoryEntry(toHistoryEntry(next, 'rx', otherForm.rpe, otherForm.minutes));
@@ -1062,15 +1065,14 @@ export function Planificacion({ onNavigateToObjetivos, onNavigateToPerfil }: Pla
    * tiene sesión hoy, se vuelve a generar. Con la sesión de hoy ya registrada, o sin plan, no se toca nada. Devuelve si hay una sesión que anotar.
    */
   function recoverPlannedSession(): boolean {
-    const loggable = (s: DailySession | null) => Boolean(s && !s.isRestDay && s.source !== 'custom' && s.blocks.length > 0);
     if (alreadyCompletedToday || athleteRepository.getHistory().some((h) => h.date === todayIso)) return false;
-    if (loggable(session)) return true;
+    if (canLogSession(session)) return true;
     if (!hasActiveTrainingStructure(profile, todayIso)) return false;
     athleteRepository.deleteCachedSession(todayIso);
     const fresh = loadTodaySession(athleteRepository.getProfile(), athleteRepository.getHistory(), goals, todayIso);
     setSession(fresh);
     setProfile(athleteRepository.getProfile());
-    return loggable(fresh);
+    return canLogSession(fresh);
   }
 
   async function handleDeleteTodaySession() {
@@ -1374,7 +1376,7 @@ export function Planificacion({ onNavigateToObjetivos, onNavigateToPerfil }: Pla
     const node = handoff.take('support-start');
     const pending = ['cerrar', 'anotar', 'otra-cosa', 'corregir'].includes(dashboardAct.current ?? '') ? dashboardAct.current : null;
     const act = handoff.take('plan-act') ?? pending;
-    const canOpen = Boolean(session && !session.isRestDay && session.source !== 'custom' && session.blocks.length > 0 && !alreadyCompletedToday);
+    const canOpen = canLogSession(session) && !alreadyCompletedToday;
     if (node) openSupport(node);
     // «He acabado la sesión» (o «anotar») desde el Dashboard o Rex: el mazo para anotar lo hecho.
     else if (act === 'cerrar' && canOpen) openReview();
@@ -1400,7 +1402,7 @@ export function Planificacion({ onNavigateToObjetivos, onNavigateToPerfil }: Pla
   const todayWeekday = new Date(`${todayIso}T12:00:00`).getDay();
   const todayTimeNote = timeLimitFor(profile.rexNotes, todayWeekday);
   const rexList = buildPlanRexSuggestions({
-    canStart: Boolean(session && !alreadyCompletedToday && session.source !== 'custom' && session.blocks.length > 0 && !session.isRestDay),
+    canStart: canLogSession(session) && !alreadyCompletedToday,
     editing: editMode && Boolean(session && !session.isRestDay),
     restDay: Boolean(session?.isRestDay && !session.competition?.eventDay),
     completed: completedInfo,
@@ -1416,7 +1418,7 @@ export function Planificacion({ onNavigateToObjetivos, onNavigateToPerfil }: Pla
     emphasis: session?.profileEmphasis?.summary ?? null,
     notices: { count: noticesWithoutPain, actionable: noticeSummary.actionable },
     program: companionForRex,
-    timeNote: todayTimeNote ? { day: weekdayPlural(todayWeekday), minutes: todayTimeNote, sessionMinutes: estimatedMin } : null,
+    timeNote: todayTimeNote && session?.source !== 'custom' ? { day: weekdayPlural(todayWeekday), minutes: todayTimeNote, sessionMinutes: estimatedMin } : null,
   });
   const rexPick = pickRexSuggestion(rexList, rexMemory, todayIso, rexCursor);
   const showRexBar = rexList.length > 0 && rexPick.current.id !== 'quiet';
@@ -1808,7 +1810,7 @@ export function Planificacion({ onNavigateToObjetivos, onNavigateToPerfil }: Pla
       )}
 
       {/* Al acabar de entrenar: el mazo de tarjetas para anotar lo hecho (una por parte y el cierre al final). Es la misma acción que «Anotar lo que hice» de Rex. */}
-      {!editMode && !alreadyCompletedToday && !session.isRestDay && session.source !== 'custom' && session.blocks.length > 0 && (
+      {!editMode && !alreadyCompletedToday && canLogSession(session) && (
         <button
           onClick={() => openReview()}
           data-testid="finish-session"

@@ -11,6 +11,7 @@ import { buildComplexPool } from '../../engine/olyComplexes';
 import { getActivePainFlags } from '../../engine/painFlags';
 import { OtherThingModal, type OtherFormState } from './OtherActivitySheets';
 import { otherDaySession, otherKindInfo } from './otherActivity';
+import { canLogSession, keepingOwnText } from './ownSession';
 import { isHistorySorted, sortHistoryByDate } from './pastDayLog';
 import { ReviewDeck } from './ReviewDeck';
 import { buildClosedEntry, liftRpeEntry, patchBlock, recordProgressionFor, withLoggedBlocks, type BlockLog } from './sessionClose';
@@ -34,12 +35,12 @@ const NEW_OTHER: OtherFormState = { kind: 'clase', name: '', result: '', rpe: 7,
  * Si ese día no había una sesión prevista que anotar, va directo a «otra cosa».
  */
 export function PastDayDeck({ dateIso, planned, onSaved, onClose }: { dateIso: string; planned: DailySession | null; onSaved: () => void; onClose: () => void }) {
-  const session = planned && !planned.isRestDay && planned.source !== 'custom' && planned.blocks.length > 0 ? planned : null;
+  const session = canLogSession(planned) ? planned : null;
   const [other, setOther] = useState<OtherFormState | null>(session ? null : NEW_OTHER);
 
   const saveOther = () => {
     if (!other) return;
-    const next = otherDaySession(dateIso, planned?.mesocycleWeek ?? 1, { kind: other.kind, name: other.name, result: other.result });
+    const next = keepingOwnText(otherDaySession(dateIso, planned?.mesocycleWeek ?? 1, { kind: other.kind, name: other.name, result: other.result }), planned);
     saveEntry(toHistoryEntry(next, 'rx', other.rpe, other.minutes));
     athleteRepository.saveCachedSession(next);
     onSaved();
@@ -67,7 +68,7 @@ function PlannedDeck({ dateIso, session: planned, onSaved, onClose, onOtherThing
   const scoreTypes = useMemo<Record<1 | 2, WodScoreType | null>>(() => ({ 1: getWodScoreType(session, 1), 2: getWodScoreType(session, 2) }), [session]);
   const caps = useMemo(() => ({ 1: wodCapFor(session, 1), 2: wodCapFor(session, 2) }), [session]);
   const wodMovements = useMemo(() => wodMovementsOfSession(session), [session]);
-  const estimatedMin = useMemo(() => Math.min(120, Math.max(20, Math.round(estimateSessionMinutes(session) / 5) * 5)), [session]);
+  const estimatedMin = useMemo(() => (session.source === 'custom' ? 60 : Math.min(120, Math.max(20, Math.round(estimateSessionMinutes(session) / 5) * 5))), [session]);
 
   const [forms, setForms] = useState<Record<1 | 2, WodResultForm>>({ 1: EMPTY_WOD_FORM, 2: EMPTY_WOD_FORM });
   const [skips, setSkips] = useState<Skips>({});
