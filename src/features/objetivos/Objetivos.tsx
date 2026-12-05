@@ -549,7 +549,7 @@ export function Objetivos({ initialSection }: { initialSection?: ObjetivosSectio
           <span className="font-normal text-neutral-500">/ {SECTION_TITLE[activeSection]}</span>
         </button>
       )}
-      {activeSection === 'perfil' && <PerfilAtleta mode="programacion" profile={profile} history={history} onChange={(patch) => persist({ ...profile, ...patch })} onOpenOther={openProfileWheel} />}
+      {activeSection === 'perfil' && <PerfilAtleta profile={profile} history={history} onChange={(patch) => persist({ ...profile, ...patch })} onOpenOther={openProfileWheel} />}
       {activeSection === 'perfil' && <ProgrammingSettings profile={profile} onChange={saveProgramming} />}
 
       {activeSection === 'macrociclos' && (

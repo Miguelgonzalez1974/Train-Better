@@ -37,8 +37,10 @@ import { MyWeek, type WeekView } from './MyWeek';
 import { STRENGTH_METHOD_LABEL } from '../../engine/strengthPrograms';
 import { summarizeCompanionEntry } from '../../engine/companionSummary';
 import { resolveMovementDisplayName } from '../../data/movements';
-import { LevelSummaryCard } from './LevelSummaryCard';
-import { LevelScreen, type LevelChip } from './LevelScreen';
+import { BodyPanel } from './BodyPanel';
+import { MarksContent } from './MarksContent';
+import { LiftExtras, WodExtras } from '../scanner/extras';
+import { ScanLevelPanel } from '../scanner/ScanLevelPanel';
 import { ScannerCard } from '../scanner/ScannerCard';
 import { ScannerScreen, type ScanChip } from '../scanner/ScannerScreen';
 import { buildLevelCard } from './myLevelModel';
@@ -154,16 +156,15 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
     return act === 'historial' ? 'diario' : act === 'constancia' || act === 'volumen' ? act : null;
   });
   const [showNutrition, setShowNutrition] = useState(false);
-  // Lo que otra pantalla deja dicho al llegar: «Mi perfil» abre el Análisis en su pestaña Perfil; «Mis marcas» abre esa pantalla (con un levantamiento desplegado si viene).
+  // Lo que otra pantalla deja dicho al llegar: «Mi perfil» abre el Escáner en «Nivel»; «Mis marcas» abre esa ventana (con un levantamiento desplegado si viene).
   const [handed] = useState<string | null>(() => handoff.peek('analisis-tab'));
   const handedMarks = handed === 'marcas' || handed?.startsWith('marcas:') ? { key: (handed.split(':')[1] as MarkKey | undefined) ?? null } : null;
-  /** La pantalla «Tu nivel» abierta por uno de sus apartados (null: cerrada), con el levantamiento que «Marcas» enseña desplegado. */
-  const [levelScreen, setLevelScreen] = useState<{ chip: LevelChip; mark: MarkKey | null } | null>(
-    handedMarks ? { chip: 'marcas', mark: handedMarks.key } : handed === 'perfil' ? { chip: 'nivel', mark: null } : null,
-  );
-  const openLevel = (chip: LevelChip, mark: MarkKey | null = null) => setLevelScreen({ chip, mark });
-  /** La pantalla «Escáner» abierta por uno de sus chips (null: cerrada). Desde «Nivel» se abre «Tu nivel» por encima. */
-  const [scanner, setScanner] = useState<ScanChip | null>(null);
+  /** La ventana «Mis marcas» (con el levantamiento que sale desplegado) o «Mi peso»; null: ninguna. */
+  const [levelWindow, setLevelWindow] = useState<{ kind: 'marcas'; mark: MarkKey | null } | { kind: 'peso' } | null>(handedMarks ? { kind: 'marcas', mark: handedMarks.key } : null);
+  const openMarks = (mark: MarkKey | null = null) => setLevelWindow({ kind: 'marcas', mark });
+  const openWeight = () => setLevelWindow({ kind: 'peso' });
+  /** La pantalla «Escáner» abierta por uno de sus chips (null: cerrada). */
+  const [scanner, setScanner] = useState<ScanChip | null>(handed === 'perfil' ? 'nivel' : null);
   useEffect(() => {
     handoff.take('analisis-tab');
   }, []);
@@ -493,25 +494,19 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
   const askNight = isToday && dayEnergy.computed !== null && (new Date().getHours() >= NIGHT_FROM_HOUR || dayEnergy.nightFeel !== undefined);
   const showMorning = isToday && !askNight && todayReadiness !== undefined && !dayEnergy.items.some((i) => i.done);
 
-  // La tarjeta «Tu nivel» (solo cuenta hoy). Si algo de los datos la rompiera al calcularla, no sale en vez de romper el Resumen.
+  // La cabecera del chip «Nivel» del Escáner (solo cuenta hoy). Si algo de los datos la rompiera al calcularla, no sale en vez de romper el Resumen.
+  const levelOpen = scanner === 'nivel';
   const levelCard = useMemo(() => {
+    if (!levelOpen) return null;
     try {
       const level = computeLevel({ profile, history });
       const todayPlan = todaySession ?? athleteRepository.getCachedSession(todayIso);
       return { level, model: buildLevelCard({ profile, history, level, todayIso, todayPlan, sessionOn: (iso) => previewSession(profile, history, iso), readiness: readiness.total }) };
     } catch (error) {
-      console.error('La tarjeta Tu nivel no se pudo calcular:', error);
+      console.error('El resumen de tu nivel no se pudo calcular:', error);
       return null;
     }
-  }, [profile, history, todayIso, todaySession, readiness.total]);
-  // El peso apuntado desde la tarjeta: se guarda y se recalculan con él los escalones.
-  function saveWeight(kg: number) {
-    athleteRepository.appendBodyweightEntry({ date: todayIso, kg });
-    const saved = athleteRepository.getProfile();
-    setBodyweightLog(athleteRepository.getBodyweightLog());
-    setProfile((prev) => ({ ...prev, bodyweightLog: saved.bodyweightLog }));
-    toast.show(`Peso apuntado: ${String(kg).replace('.', ',')} kg`);
-  }
+  }, [levelOpen, profile, history, todayIso, todaySession, readiness.total]);
 
   // Rex, arriba del todo: qué toca ahora y atajos a los módulos. Lee lo mismo que el resto del Dashboard.
   const goalsBehind = useMemo(() => buildOpenItems(profile, history, todayIso).objetivos.filter((i) => i.chip.tone === 'warn').length, [profile, history, todayIso]);
@@ -655,9 +650,9 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
       // El Análisis abre en el Perfil (la rueda y las áreas); «Mi perfil» ya no es un botón aparte, pero «perfil» en la caja lleva al mismo sitio.
       case 'analisis':
       case 'perfil':
-        return openLevel('nivel');
+        return setScanner('nivel');
       case 'marcas':
-        return openLevel('marcas');
+        return openMarks();
       case 'objetivos':
         return onNavigateToObjetivos();
       case 'competicion-fecha':
@@ -677,7 +672,7 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
         appNav.goTo('nutricion');
         return;
       case 'peso':
-        return openLevel('cuerpo');
+        return openWeight();
       case 'forma':
         return setFormChip('preparacion');
       case 'preparacion':
@@ -765,6 +760,13 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
     });
   }
 
+  /** El objetivo «Subir PR» que propone Rex (en «Nivel» y en «Mis marcas»). */
+  function createLiftGoal(movementId: string) {
+    const next = addSubirPrGoal(athleteRepository.getProfile(), movementId, todayIso);
+    athleteRepository.saveProfile(next);
+    setProfile(next);
+  }
+
   /** Guardar las marcas editadas (desde «Mis marcas»): una marca distinta cambia los pesos, así que las sesiones ya generadas se recalculan al abrirlas. */
   function saveMarks(patch: Pick<AthleteProfile, 'prs' | 'variantPrs'>) {
     athleteRepository.saveProfile({ ...athleteRepository.getProfile(), ...patch });
@@ -779,7 +781,7 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
       onWeightLogged: () => setBodyweightLog(athleteRepository.getBodyweightLog()),
       onMarkSaved: () => setProfile(athleteRepository.getProfile()),
       onWeekChanged: () => setProfile(athleteRepository.getProfile()),
-      openMarks: (key) => openLevel('marcas', key),
+      openMarks: (key) => openMarks(key),
       missing: () => (nutrition ? { protein: Math.max(0, nutrition.protein.target - nutrition.protein.done), carbs: Math.max(0, nutrition.carbs.target - nutrition.carbs.done) } : null),
       local: {
         dia: (intent) => dayAnswer(intent.label, describeDayForAsk({ offset: intent.offset, todayIso, profile, history, todaySession, todayStrain, bias: strainLearned.bias })),
@@ -836,7 +838,7 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
           onClose={() => setShowNutrition(false)}
           onOpenBodyweight={() => {
             setShowNutrition(false);
-            openLevel('cuerpo');
+            openWeight();
           }}
         />
       )}
@@ -1136,72 +1138,97 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
             profile={profile}
             history={history}
             todayIso={todayIso}
+            wodExtra={
+              <WodExtras
+                profile={profile}
+                history={history}
+                todayIso={todayIso}
+                onCreateWorkGoal={(goal) => {
+                  athleteRepository.saveProfile({ ...athleteRepository.getProfile(), goals: [...athleteRepository.getProfile().goals, goal] });
+                  // Un objetivo nuevo cambia lo que sale en las sesiones: las ya preparadas se vuelven a generar.
+                  resetUpcomingSessions(todayIso);
+                  setProfile(athleteRepository.getProfile());
+                }}
+              />
+            }
+            liftExtra={<LiftExtras profile={profile} history={history} todayIso={todayIso} bodyweightLog={bodyweightLog} imbalanceGroups={imbalanceGroups} />}
             level={
-              levelCard ? (
-                <LevelSummaryCard model={levelCard.model} level={levelCard.level} onOpen={() => openLevel('nivel')} onSaveWeight={saveWeight} />
-              ) : (
-                <button type="button" onClick={() => openLevel('nivel')} className="day-card w-full px-4 py-3 text-left text-[13px] font-semibold text-white" data-testid="my-level-card">
-                  Tu nivel · toca para verlo
-                </button>
-              )
+              <ScanLevelPanel
+                profile={profile}
+                history={history}
+                todayIso={todayIso}
+                card={levelCard}
+                stats={stats}
+                bodyweightLog={bodyweightLog}
+                imbalanceGroups={imbalanceGroups}
+                strengthRatio={strengthRatio}
+                onSaveProfile={(patch) => {
+                  athleteRepository.saveProfile({ ...athleteRepository.getProfile(), ...patch });
+                  setProfile(athleteRepository.getProfile());
+                }}
+                onToggleTests={(enabled) => {
+                  const current = athleteRepository.getProfile();
+                  athleteRepository.saveProfile({ ...current, testPlan: { ...current.testPlan, enabled } });
+                  dropTestDaySessions(todayIso);
+                  setProfile(athleteRepository.getProfile());
+                }}
+                onSaveScaling={(date, scaling, scaled) => {
+                  athleteRepository.updateHistoryScaling(date, scaling, scaled);
+                  setHistory(athleteRepository.getHistory());
+                  setProfile(athleteRepository.getProfile());
+                }}
+                onCreateGoal={createLiftGoal}
+                onOpenObjetivos={() => {
+                  setScanner(null);
+                  onNavigateToObjetivos();
+                }}
+                onOpenProgramming={() => {
+                  setScanner(null);
+                  onNavigateToObjetivos('perfil');
+                }}
+                onOpenMarks={() => openMarks()}
+                onOpenBody={openWeight}
+              />
             }
           />
         </Modal>
       )}
 
-      {levelScreen && (
-        <Modal open onClose={() => setLevelScreen(null)} title="Tu nivel">
-          <LevelScreen
-            chip={levelScreen.chip}
-            onChip={(chip) => setLevelScreen((cur) => ({ chip, mark: cur?.mark ?? null }))}
-            profile={profile}
-            history={history}
-            imbalanceGroups={imbalanceGroups}
-            strengthRatio={strengthRatio}
-            stats={stats}
-            bodyweightLog={bodyweightLog}
-            onBodyweightChange={(log) => {
-              setBodyweightLog(log);
-              setProfile(athleteRepository.getProfile());
-            }}
-            todayIso={todayIso}
-            marksKey={levelScreen.mark}
-            onSaveProfile={(patch) => {
-              athleteRepository.saveProfile({ ...athleteRepository.getProfile(), ...patch });
-              setProfile(athleteRepository.getProfile());
-            }}
-            onSaveMarks={saveMarks}
-            onToggleTests={(enabled) => {
-              const current = athleteRepository.getProfile();
-              athleteRepository.saveProfile({ ...current, testPlan: { ...current.testPlan, enabled } });
-              dropTestDaySessions(todayIso);
-              setProfile(athleteRepository.getProfile());
-            }}
-            onSaveScaling={(date, scaling, scaled) => {
-              athleteRepository.updateHistoryScaling(date, scaling, scaled);
-              setHistory(athleteRepository.getHistory());
-              setProfile(athleteRepository.getProfile());
-            }}
-            onCreateWorkGoal={(goal) => {
-              athleteRepository.saveProfile({ ...athleteRepository.getProfile(), goals: [...athleteRepository.getProfile().goals, goal] });
-              // Un objetivo nuevo cambia lo que sale en las sesiones: las ya preparadas se vuelven a generar.
-              resetUpcomingSessions(todayIso);
-              setProfile(athleteRepository.getProfile());
-            }}
-            onOpenProgramming={() => {
-              setLevelScreen(null);
-              onNavigateToObjetivos('perfil');
-            }}
-            onCreateGoal={(movementId) => {
-              const next = addSubirPrGoal(athleteRepository.getProfile(), movementId, todayIso);
-              athleteRepository.saveProfile(next);
-              setProfile(next);
-            }}
-            onOpenObjetivos={() => {
-              setLevelScreen(null);
-              onNavigateToObjetivos();
-            }}
-          />
+      {levelWindow?.kind === 'marcas' && (
+        <Modal open onClose={() => setLevelWindow(null)} title="Mis marcas">
+          <PartGuard name="Mis marcas" fallback={<p className="text-sm text-neutral-400">Tus marcas no se han podido mostrar.</p>}>
+            <MarksContent
+              profile={profile}
+              history={history}
+              imbalanceGroups={imbalanceGroups}
+              strengthRatio={strengthRatio}
+              bodyweightKg={latestBodyweightKg}
+              todayIso={todayIso}
+              initialKey={levelWindow.mark}
+              onSaveProfile={saveMarks}
+              onCreateGoal={createLiftGoal}
+              onOpenObjetivos={() => {
+                setLevelWindow(null);
+                setScanner(null);
+                onNavigateToObjetivos();
+              }}
+            />
+          </PartGuard>
+        </Modal>
+      )}
+
+      {levelWindow?.kind === 'peso' && (
+        <Modal open onClose={() => setLevelWindow(null)} title="Mi peso">
+          <PartGuard name="Mi peso" fallback={<p className="text-sm text-neutral-400">Tu peso no se ha podido mostrar.</p>}>
+            <BodyPanel
+              profile={profile}
+              bodyweightLog={bodyweightLog}
+              onBodyweightChange={(log) => {
+                setBodyweightLog(log);
+                setProfile(athleteRepository.getProfile());
+              }}
+            />
+          </PartGuard>
         </Modal>
       )}
     </div>

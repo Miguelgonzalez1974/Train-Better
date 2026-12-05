@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { ArrowLeft, ChevronRight } from 'lucide-react';
 import type { AthleteProfile, SessionHistoryEntry } from '../../data/athlete/types';
 import { allLiftFacts } from '../../engine/liftFacts';
@@ -293,7 +293,7 @@ function Detail({ detail, periodLabel, onBack }: { detail: LiftDetail; periodLab
 }
 
 /** El chip «Fuerza» del Escáner: qué barra está parada, cómo salen las series, qué sube o baja y en qué proporción cojeas. */
-export function ScanLiftPanel({ profile, history, todayIso }: { profile: AthleteProfile; history: SessionHistoryEntry[]; todayIso: string }) {
+export function ScanLiftPanel({ profile, history, todayIso, extra }: { profile: AthleteProfile; history: SessionHistoryEntry[]; todayIso: string; extra?: ReactNode }) {
   const [period, setPeriod] = useState<ScanPeriod>('3m');
   const [open, setOpen] = useState<string | null>(null);
   const facts = useMemo(() => allLiftFacts(profile, history), [profile, history]);
@@ -354,6 +354,7 @@ export function ScanLiftPanel({ profile, history, todayIso }: { profile: Athlete
         </>
       )}
       {scan.balance.length > 0 && <Balance rows={scan.balance} />}
+      {extra}
     </div>
   );
 }

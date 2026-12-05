@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { ArrowLeft, ChevronRight } from 'lucide-react';
 import type { AthleteProfile, SessionHistoryEntry } from '../../data/athlete/types';
 import { addDaysIso } from '../../engine/periodization';
@@ -182,7 +182,7 @@ function Detail({ detail, periodLabel, onBack }: { detail: ScanDetail; periodLab
 }
 
 /** El chip «WOD» del Escáner: cuánto entrenas cada tipo de WOD y en cuál bajas, una barra por clasificación; al tocar un tipo, por qué. */
-export function ScanWodPanel({ profile, history, todayIso }: { profile: AthleteProfile; history: SessionHistoryEntry[]; todayIso: string }) {
+export function ScanWodPanel({ profile, history, todayIso, extra }: { profile: AthleteProfile; history: SessionHistoryEntry[]; todayIso: string; extra?: ReactNode }) {
   const [period, setPeriod] = useState<ScanPeriod>('3m');
 
   const [open, setOpen] = useState<{ dimension: ScanDimension; type: string } | null>(null);
@@ -242,6 +242,7 @@ export function ScanWodPanel({ profile, history, todayIso }: { profile: AthleteP
           <p className="text-[11px] leading-snug text-neutral-500">El ancho es cuánto lo entrenas; el color, cómo rindes. Toca un nombre para ver por qué. Los WOD escritos a mano no entran.</p>
         </>
       )}
+      {extra}
     </div>
   );
 }

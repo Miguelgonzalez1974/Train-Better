@@ -14,7 +14,6 @@ import {
 } from '../../engine/athleteDiagnosis';
 import { toLocalIsoDate } from '../../engine/periodization';
 import { describeLever, ensureEmphasisPlan, formatRatio, leverFor, nextReviewOn } from '../../engine/programmingEmphasis';
-import { Fold } from '../shell/Fold';
 import { Modal } from '../shell/Modal';
 import { computeLevel, LEVEL_ORDER, levelSeries, recentOfCategory, type LevelKey, type RecentItem } from '../../engine/levelCategories';
 import { CategoryRadar } from '../dashboard/CategoryRadar';
@@ -284,41 +283,153 @@ function EmphasisCard({ profile, diagnosis, history, onChange }: { profile: Athl
   );
 }
 
-// ---------- La pantalla ----------
+// ---------- Las pantallas ----------
 
-/**
- * El perfil se reparte en dos sitios: `analisis` (Dashboard → Análisis → Perfil) enseña lo que el coach ve en ti: la rueda, las áreas y lo que
- * priorizaría; `programacion` (Objetivos) deja decidir cómo programa con eso: la revisión de las 4 semanas y el interruptor.
- */
+/** Cómo programa el coach (Objetivos): la revisión de las 4 semanas y el interruptor. Lo que ve en ti está en el Escáner (chip «Nivel»). */
 export function PerfilAtleta({
   profile,
   history,
   onChange,
-  mode = 'analisis',
   onOpenOther,
-  extra,
-  onSaveScaling,
 }: {
   profile: AthleteProfile;
   history: SessionHistoryEntry[];
   onChange: (patch: Partial<AthleteProfile>) => void;
-  mode?: 'analisis' | 'programacion';
-  /** Lleva al otro sitio: de la programación a la rueda (Dashboard) y de la rueda a la programación (Objetivos). */
+  /** Lleva a tu nivel, en el Dashboard. */
   onOpenOther?: () => void;
-  /** Detalle plegable que va tras «Qué priorizaría» (en el Dashboard: la energía y las parejas de levantamientos). */
-  extra?: React.ReactNode;
-  /** Guardar qué se escaló en un WOD ya cerrado. */
-  onSaveScaling?: SaveScaling;
 }) {
   const diagnosis = useMemo(() => computeAthleteDiagnosis({ profile, history }), [profile, history]);
-  // Tu nivel con las 8 categorías: la foto de hoy, su evolución mes a mes y los 3 últimos entrenos de cada una (solo se calcula en la pantalla del perfil).
-  const [openCategory, setOpenCategory] = useState<LevelKey | null>(null);
-  const level = useMemo(() => (mode === 'analisis' ? computeLevel({ profile, history }) : null), [mode, profile, history]);
-  const series = useMemo(() => (mode === 'analisis' ? levelSeries({ profile, history }) : null), [mode, profile, history]);
-  const recents = useMemo(
-    () => (mode === 'analisis' ? Object.fromEntries(LEVEL_ORDER.map((k) => [k, recentOfCategory({ profile, history, key: k })])) as Record<LevelKey, RecentItem[]> : null),
-    [mode, profile, history],
+  return (
+    <section className="flex animate-section-in flex-col gap-4 motion-reduce:animate-none">
+      <div>
+        <p className="text-sm text-neutral-400">Programación</p>
+        <p className="text-lg font-semibold text-white">Cómo programa el coach</p>
+        <p className="mt-0.5 text-xs text-neutral-500">{diagnosis.headline}</p>
+      </div>
+      {profile.emphasisPlan?.review && (
+        <ReviewCard
+          review={profile.emphasisPlan.review}
+          onSeen={(scroll) => {
+            onChange({ emphasisPlan: { ...profile.emphasisPlan!, review: { ...profile.emphasisPlan!.review!, seen: true, noticed: true } } });
+            if (scroll) setTimeout(() => document.getElementById('emphasis-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+          }}
+        />
+      )}
+      <EmphasisCard profile={profile} diagnosis={diagnosis} history={history} onChange={onChange} />
+      {onOpenOther && (
+        <button onClick={onOpenOther} className="self-start rounded-full border border-brand-border px-4 py-2 text-sm font-semibold text-neutral-200 transition-colors hover:bg-white/5">
+          Ver mi nivel
+        </button>
+      )}
+    </section>
   );
+}
+
+/** Tus 8 categorías: el radar de hoy frente al de hace tres meses y, al tocar una, su evolución y sus últimos entrenos (con corregir lo escalado). */
+export function LevelCategories({ profile, history, onSaveScaling }: { profile: AthleteProfile; history: SessionHistoryEntry[]; onSaveScaling?: SaveScaling }) {
+  const [openCategory, setOpenCategory] = useState<LevelKey | null>(null);
+  const level = useMemo(() => computeLevel({ profile, history }), [profile, history]);
+  const series = useMemo(() => levelSeries({ profile, history }), [profile, history]);
+  const recents = useMemo(() => Object.fromEntries(LEVEL_ORDER.map((k) => [k, recentOfCategory({ profile, history, key: k })])) as Record<LevelKey, RecentItem[]>, [profile, history]);
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="rounded-2xl bg-white/[0.03] px-3 py-4" data-testid="level-profile">
+        <p className="px-1 text-[11px] text-neutral-500">
+          {level.filled} de {level.categories.length} categorías · 100 es tu mejor marca de cada una en el último año
+        </p>
+        <CategoryRadar categories={level.categories} />
+        <div className="flex items-center justify-center gap-4 text-[11px] text-neutral-500">
+          <span className="flex items-center gap-1.5">
+            <span className="h-0.5 w-3.5 bg-brand-orange" aria-hidden="true" />
+            Hoy
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="w-3.5 border-t-2 border-dashed border-white/50" aria-hidden="true" />
+            Hace 3 meses
+          </span>
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-px overflow-hidden rounded-2xl bg-white/[0.06]">
+        {level.categories.map((c) => {
+          const open = openCategory === c.key;
+          const empty = c.score === null;
+          return (
+            <article key={c.key} className="bg-brand-surface" data-testid="profile-category" data-key={c.key}>
+              <button type="button" onClick={() => setOpenCategory(open ? null : c.key)} aria-expanded={open} className="block w-full px-3.5 py-2.5 text-left transition-colors hover:bg-white/[0.04]">
+                <span className="flex items-baseline justify-between gap-2">
+                  <span className={`text-[13px] font-semibold ${empty ? 'text-neutral-500' : 'text-white'}`}>{c.label}</span>
+                  <span className="flex shrink-0 items-baseline gap-2">
+                    {c.confidence === 'provisional' && <span className="rounded-md bg-warn/15 px-1.5 py-0.5 text-[11px] font-semibold text-warn">{c.scaled ? 'con escalados' : 'provisional'}</span>}
+                    {!empty && <span className="num text-[15px] font-bold text-white">{c.score}</span>}
+                    {c.delta !== null && (
+                      <span className="num text-[11px] font-semibold" style={{ color: c.delta > 0 ? TONE_COLOR.good : c.delta < 0 ? TONE_COLOR.mid : TONE_COLOR.none }}>
+                        {c.delta > 0 ? '▲' : c.delta < 0 ? '▼' : '='} {Math.abs(c.delta)}
+                      </span>
+                    )}
+                    <ChevronDown size={13} className={`self-center text-neutral-600 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+                  </span>
+                </span>
+                <span className="mt-1.5 block h-1 rounded-full bg-white/10" aria-hidden="true">
+                  <span className={`block h-1 rounded-full bg-brand-orange ${c.confidence === 'provisional' ? 'opacity-55' : ''}`} style={{ width: `${c.score ?? 0}%` }} />
+                </span>
+                {empty && c.need && <span className="mt-1.5 block text-[11px] leading-snug text-neutral-500">{c.need}</span>}
+              </button>
+              {open && (
+                <div className="px-3.5 pb-3.5">
+                  <p className="mb-3 text-xs leading-relaxed text-neutral-400">{c.detail}</p>
+                  <CategoryRecent
+                    items={recents[c.key]}
+                    series={series[c.key]}
+                    // Sin datos, lo que falta ya se lee en la propia fila.
+                    need={empty ? null : c.need}
+                    renderFix={
+                      onSaveScaling &&
+                      ((fix, close) => {
+                        const entry = history.find((e) => e.date === fix.date);
+                        return entry ? <ScaleFix entry={entry} part={fix.part} prs={profile.prs} onSave={onSaveScaling} onClose={close} /> : null;
+                      })
+                    }
+                  />
+                </div>
+              )}
+            </article>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** Lo que el coach priorizaría estas semanas, en orden. */
+export function PriorityList({ diagnosis }: { diagnosis: AthleteDiagnosis }) {
+  if (diagnosis.focus.length === 0) {
+    return <p className="text-xs leading-relaxed text-neutral-500">Aún no hay nada claro que priorizar: con más marcas reales y WODs puntuados en Rx, aquí saldrá lo que más margen tiene.</p>;
+  }
+  return (
+    <ul className="divide-y divide-white/[0.06]">
+      {diagnosis.focus.map((f, i) => (
+        <li key={`${f.key}-${i}`} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
+          <span
+            className="mt-px flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full text-xs font-extrabold"
+            style={f.kind === 'prioridad' ? { color: 'rgb(var(--c-brand-orange))', backgroundColor: 'rgb(var(--c-brand-orange) / 0.16)' } : { color: TONE_COLOR.good, backgroundColor: 'rgb(var(--c-state-good) / 0.14)' }}
+            aria-hidden="true"
+          >
+            {f.kind === 'prioridad' ? i + 1 : <Check size={12} strokeWidth={3} />}
+          </span>
+          <p className="text-[13px] leading-snug text-neutral-200">
+            <strong className="font-semibold text-white">{f.action}.</strong>
+            <span className="mt-0.5 block text-xs text-neutral-500">{f.why}</span>
+          </p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Cómo lee el coach tus cinco áreas, con «Cuadra» y «No cuadra», y el paso a cómo programa con ello. */
+export function CoachReading({ profile, diagnosis, onChange, onOpenProgramming }: { profile: AthleteProfile; diagnosis: AthleteDiagnosis; onChange: (patch: Partial<AthleteProfile>) => void; onOpenProgramming?: () => void }) {
   const [asking, setAsking] = useState<DiagnosisArea | null>(null);
   const [reason, setReason] = useState<DiagnosisReason>('cansado');
   const checks = profile.diagnosisChecks ?? {};
@@ -335,226 +446,77 @@ export function PerfilAtleta({
     setAsking(area);
   }
 
-  if (mode === 'programacion') {
-    return (
-      <section className="flex animate-section-in flex-col gap-4 motion-reduce:animate-none">
-        <div>
-          <p className="text-sm text-neutral-400">Programación</p>
-          <p className="text-lg font-semibold text-white">Cómo programa el coach</p>
-          <p className="mt-0.5 text-xs text-neutral-500">{diagnosis.headline}</p>
-        </div>
-        {profile.emphasisPlan?.review && (
-          <ReviewCard
-            review={profile.emphasisPlan.review}
-            onSeen={(scroll) => {
-              onChange({ emphasisPlan: { ...profile.emphasisPlan!, review: { ...profile.emphasisPlan!.review!, seen: true, noticed: true } } });
-              if (scroll) setTimeout(() => document.getElementById('emphasis-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
-            }}
-          />
-        )}
-        <EmphasisCard profile={profile} diagnosis={diagnosis} history={history} onChange={onChange} />
-        {onOpenOther && (
-          <button onClick={onOpenOther} className="self-start rounded-full border border-brand-border px-4 py-2 text-sm font-semibold text-neutral-200 transition-colors hover:bg-white/5">
-            Ver mi nivel
-          </button>
-        )}
-      </section>
-    );
-  }
-
   return (
-    <section className="flex animate-section-in flex-col gap-4 motion-reduce:animate-none">
-      {level && series && recents && (
-        <>
-          <div className="rounded-2xl bg-white/[0.03] px-3 py-4" data-testid="level-profile">
-            <div className="flex items-baseline gap-2.5 px-1">
-              <span className="num text-[44px] font-semibold leading-none text-white">{level.overall ?? '—'}</span>
-              {level.delta !== null && (
-                <span className="text-sm font-semibold" style={{ color: level.delta > 0 ? TONE_COLOR.good : level.delta < 0 ? TONE_COLOR.mid : TONE_COLOR.none }}>
-                  {level.delta > 0 ? '+' : level.delta < 0 ? '−' : ''}
-                  {Math.abs(level.delta)} en 3 meses
+    <div className="flex flex-col gap-3" data-testid="coach-reading">
+      <p className="text-xs leading-relaxed text-neutral-500">
+        El coach usa estas cinco áreas (fuerza, halterofilia, motor, gimnásticos y constancia) para inclinar tus semanas. Son las proporciones entre tus levantamientos y lo que rindes frente a lo que estimó; aquí puedes decir si «cuadra» o «no cuadra».
+      </p>
+      {diagnosis.areas.map((area) => {
+        const check = checks[area.key];
+        const state = checkState(area, check);
+        const trend = TREND_LABEL[area.trend];
+        return (
+          <article key={area.key} className="rounded-2xl bg-white/[0.03] p-4">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-[15px] font-semibold text-white">{area.title}</h3>
+              {trend && (
+                <span className="text-xs font-semibold" style={{ color: trend.color }}>
+                  {trend.text}
                 </span>
               )}
             </div>
-            {level.overall === null && (
-              <p className="mt-1 px-1 text-xs text-neutral-400">
-                {level.filled} de {level.categories.length} categorías con datos. Hacen falta al menos 3 para dar un número.
-              </p>
-            )}
-            <p className="mt-1 px-1 text-[11px] text-neutral-500">
-              {level.filled} de {level.categories.length} categorías · 100 es tu mejor marca de cada una en el último año
-            </p>
-            <CategoryRadar categories={level.categories} />
-            <div className="flex items-center justify-center gap-4 text-[11px] text-neutral-500">
-              <span className="flex items-center gap-1.5">
-                <span className="h-0.5 w-3.5 bg-brand-orange" aria-hidden="true" />
-                Hoy
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="w-3.5 border-t-2 border-dashed border-white/50" aria-hidden="true" />
-                Hace 3 meses
-              </span>
-            </div>
-          </div>
+            <p className="mt-1.5 text-[13px] leading-relaxed text-neutral-300">{area.verdict}</p>
 
-          <div className="flex flex-col gap-px overflow-hidden rounded-2xl bg-white/[0.06]">
-            {level.categories.map((c) => {
-              const open = openCategory === c.key;
-              const empty = c.score === null;
-              return (
-                <article key={c.key} className="bg-brand-surface" data-testid="profile-category" data-key={c.key}>
-                  <button type="button" onClick={() => setOpenCategory(open ? null : c.key)} aria-expanded={open} className="block w-full px-3.5 py-2.5 text-left transition-colors hover:bg-white/[0.04]">
-                    <span className="flex items-baseline justify-between gap-2">
-                      <span className={`text-[13px] font-semibold ${empty ? 'text-neutral-500' : 'text-white'}`}>{c.label}</span>
-                      <span className="flex shrink-0 items-baseline gap-2">
-                        {c.confidence === 'provisional' && <span className="rounded-md bg-warn/15 px-1.5 py-0.5 text-[11px] font-semibold text-warn">{c.scaled ? 'con escalados' : 'provisional'}</span>}
-                        {!empty && <span className="num text-[15px] font-bold text-white">{c.score}</span>}
-                        {c.delta !== null && (
-                          <span className="num text-[11px] font-semibold" style={{ color: c.delta > 0 ? TONE_COLOR.good : c.delta < 0 ? TONE_COLOR.mid : TONE_COLOR.none }}>
-                            {c.delta > 0 ? '▲' : c.delta < 0 ? '▼' : '='} {Math.abs(c.delta)}
-                          </span>
-                        )}
-                        <ChevronDown size={13} className={`self-center text-neutral-600 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
-                      </span>
-                    </span>
-                    <span className="mt-1.5 block h-1 rounded-full bg-white/10" aria-hidden="true">
-                      <span className={`block h-1 rounded-full bg-brand-orange ${c.confidence === 'provisional' ? 'opacity-55' : ''}`} style={{ width: `${c.score ?? 0}%` }} />
-                    </span>
-                    {empty && c.need && <span className="mt-1.5 block text-[11px] leading-snug text-neutral-500">{c.need}</span>}
-                  </button>
-                  {open && (
-                    <div className="px-3.5 pb-3.5">
-                      <p className="mb-3 text-xs leading-relaxed text-neutral-400">{c.detail}</p>
-                      <CategoryRecent
-                        items={recents[c.key]}
-                        series={series[c.key]}
-                        // Sin datos, lo que falta ya se lee en la propia fila.
-                        need={empty ? null : c.need}
-                        renderFix={
-                          onSaveScaling &&
-                          ((fix, close) => {
-                            const entry = history.find((e) => e.date === fix.date);
-                            return entry ? <ScaleFix entry={entry} part={fix.part} prs={profile.prs} onSave={onSaveScaling} onClose={close} /> : null;
-                          })
-                        }
-                      />
-                    </div>
-                  )}
-                </article>
-              );
-            })}
-          </div>
-        </>
-      )}
-
-      <Fold title="Qué priorizaría estas semanas" summary={diagnosis.focus.length > 0 ? String(diagnosis.focus.length) : undefined}>
-        {diagnosis.focus.length === 0 ? (
-          <p className="text-xs leading-relaxed text-neutral-500">
-            Aún no hay nada claro que priorizar: con más marcas reales y WODs puntuados en Rx, aquí saldrá lo que más margen tiene.
-          </p>
-        ) : (
-          <ul className="divide-y divide-white/[0.06]">
-            {diagnosis.focus.map((f, i) => (
-              <li key={`${f.key}-${i}`} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
-                <span
-                  className="mt-px flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full text-xs font-extrabold"
-                  style={f.kind === 'prioridad' ? { color: 'rgb(var(--c-brand-orange))', backgroundColor: 'rgb(var(--c-brand-orange) / 0.16)' } : { color: TONE_COLOR.good, backgroundColor: 'rgb(var(--c-state-good) / 0.14)' }}
-                  aria-hidden="true"
-                >
-                  {f.kind === 'prioridad' ? i + 1 : <Check size={12} strokeWidth={3} />}
-                </span>
-                <p className="text-[13px] leading-snug text-neutral-200">
-                  <strong className="font-semibold text-white">{f.action}.</strong>
-                  <span className="mt-0.5 block text-xs text-neutral-500">{f.why}</span>
-                </p>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Fold>
-
-      {level && level.consistencyPct !== null && (
-        <Fold title="Constancia" summary={`${level.consistencyPct} %`}>
-          <p className="text-xs leading-relaxed text-neutral-400">Tus días de entreno de las últimas 8 semanas: {level.consistencyPct} %. Es un hábito, no cuenta en tu nivel.</p>
-        </Fold>
-      )}
-
-      <details className="rounded-2xl bg-white/[0.03] px-4 py-3" data-testid="coach-reading">
-        <summary className="cursor-pointer list-none text-[13px] font-semibold text-neutral-200">Cómo lo lee el coach</summary>
-        <p className="mt-2 text-xs leading-relaxed text-neutral-500">
-          El coach usa estas cinco áreas (fuerza, halterofilia, motor, gimnásticos y constancia) para inclinar tus semanas. Son las proporciones entre tus levantamientos y lo que rindes frente a lo que estimó; aquí puedes decir si «cuadra» o «no cuadra».
-        </p>
-      <div className="mt-3 flex flex-col gap-3">
-        {diagnosis.areas.map((area) => {
-          const check = checks[area.key];
-          const state = checkState(area, check);
-          const trend = TREND_LABEL[area.trend];
-          return (
-            <article key={area.key} className="rounded-2xl bg-white/[0.03] p-4">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-[15px] font-semibold text-white">{area.title}</h3>
-                {trend && (
-                  <span className="text-xs font-semibold" style={{ color: trend.color }}>
-                    {trend.text}
-                  </span>
-                )}
+            {area.rows.length > 0 && (
+              <div className="mt-3 flex flex-col gap-2.5">
+                {area.rows.map((row) => (
+                  <Row key={row.id} row={row} />
+                ))}
               </div>
-              <p className="mt-1.5 text-[13px] leading-relaxed text-neutral-300">{area.verdict}</p>
+            )}
+            {area.need && <p className="mt-2 text-xs leading-relaxed text-neutral-500">{area.need}</p>}
 
-              {area.rows.length > 0 && (
-                <div className="mt-3 flex flex-col gap-2.5">
-                  {area.rows.map((row) => (
-                    <Row key={row.id} row={row} />
-                  ))}
+            <p className="mt-3 text-[11px] text-neutral-500">
+              {area.confidence === 'sin-datos' ? 'Sin datos suficientes' : `${CONFIDENCE_LABEL[area.confidence]} · ${area.samples} ${area.samples === 1 ? 'dato' : 'datos'}`}
+              {area.rows.some((r) => r.ratio !== null) && ' · la marca blanca es lo esperable'}
+            </p>
+
+            {area.confidence !== 'sin-datos' && (
+              <div className="mt-3 border-t border-white/[0.06] pt-3">
+                {state === 'no-cuadra' && check && (
+                  <p className="mb-2 text-xs leading-relaxed text-neutral-400">
+                    Dijiste que no cuadra{check.reason ? `: ${REASON_TEXT[check.reason]}` : ''}. No lo priorizo hasta tener {REVIEW_STEP} datos más.
+                  </p>
+                )}
+                {state === 'revisar' && <p className="mb-2 text-xs leading-relaxed text-neutral-400">Hay datos nuevos desde que dijiste que no cuadra. ¿Sigue sin cuadrar?</p>}
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => saveCheck(area.key, { verdict: 'cuadra', samples: area.samples, date: toLocalIsoDate(new Date()) })}
+                    aria-pressed={state === 'cuadra'}
+                    className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      state === 'cuadra' ? 'border-white/40 bg-white/10 text-white' : 'border-brand-border text-neutral-400 hover:text-white'
+                    }`}
+                  >
+                    {state === 'cuadra' && <Check size={12} strokeWidth={3} aria-hidden="true" />} Cuadra
+                  </button>
+                  <button
+                    onClick={() => openNo(area)}
+                    aria-pressed={state === 'no-cuadra'}
+                    className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      state === 'no-cuadra' ? 'border-white/40 bg-white/10 text-white' : 'border-brand-border text-neutral-400 hover:text-white'
+                    }`}
+                  >
+                    No cuadra
+                  </button>
                 </div>
-              )}
-              {area.need && <p className="mt-2 text-xs leading-relaxed text-neutral-500">{area.need}</p>}
+              </div>
+            )}
+          </article>
+        );
+      })}
 
-              <p className="mt-3 text-[11px] text-neutral-500">
-                {area.confidence === 'sin-datos' ? 'Sin datos suficientes' : `${CONFIDENCE_LABEL[area.confidence]} · ${area.samples} ${area.samples === 1 ? 'dato' : 'datos'}`}
-                {area.rows.some((r) => r.ratio !== null) && ' · la marca blanca es lo esperable'}
-              </p>
-
-              {area.confidence !== 'sin-datos' && (
-                <div className="mt-3 border-t border-white/[0.06] pt-3">
-                  {state === 'no-cuadra' && check && (
-                    <p className="mb-2 text-xs leading-relaxed text-neutral-400">
-                      Dijiste que no cuadra{check.reason ? `: ${REASON_TEXT[check.reason]}` : ''}. No lo priorizo hasta tener {REVIEW_STEP} datos más.
-                    </p>
-                  )}
-                  {state === 'revisar' && <p className="mb-2 text-xs leading-relaxed text-neutral-400">Hay datos nuevos desde que dijiste que no cuadra. ¿Sigue sin cuadrar?</p>}
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => saveCheck(area.key, { verdict: 'cuadra', samples: area.samples, date: toLocalIsoDate(new Date()) })}
-                      aria-pressed={state === 'cuadra'}
-                      className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                        state === 'cuadra' ? 'border-white/40 bg-white/10 text-white' : 'border-brand-border text-neutral-400 hover:text-white'
-                      }`}
-                    >
-                      {state === 'cuadra' && <Check size={12} strokeWidth={3} aria-hidden="true" />} Cuadra
-                    </button>
-                    <button
-                      onClick={() => openNo(area)}
-                      aria-pressed={state === 'no-cuadra'}
-                      className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                        state === 'no-cuadra' ? 'border-white/40 bg-white/10 text-white' : 'border-brand-border text-neutral-400 hover:text-white'
-                      }`}
-                    >
-                      No cuadra
-                    </button>
-                  </div>
-                </div>
-              )}
-            </article>
-          );
-        })}
-      </div>
-      {/* La energía y los desequilibrios (los pone el Dashboard) van dentro de la misma sección: una sola lectura del coach, no tres desplegables sueltos. */}
-      {extra && <div className="mt-4">{extra}</div>}
-      </details>
-
-      {onOpenOther && (
-        <button onClick={onOpenOther} className="self-start rounded-full border border-brand-border px-4 py-2 text-sm font-semibold text-neutral-200 transition-colors hover:bg-white/5">
+      {onOpenProgramming && (
+        <button onClick={onOpenProgramming} className="self-start rounded-full border border-brand-border px-4 py-2 text-sm font-semibold text-neutral-200 transition-colors hover:bg-white/5">
           Cómo programa el coach con esto
         </button>
       )}
@@ -593,6 +555,6 @@ export function PerfilAtleta({
           </button>
         </Modal>
       )}
-    </section>
+    </div>
   );
 }

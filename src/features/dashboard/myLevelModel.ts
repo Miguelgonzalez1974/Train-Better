@@ -15,8 +15,8 @@ import { agoText } from './sessionCardModel';
 import { wodWhat } from './sessionCardWod';
 
 /**
- * «Tu nivel»: la tarjeta del Resumen (tu escalón frente a otros, lo que toca mejorar, tu peso, el salto que tienes más cerca, el próximo test y tu
- * último récord) y las listas de su pantalla. Todo sale de datos que ya existen. Puro: lo pintan `LevelSummaryCard` y `LevelScreen`.
+ * Tu nivel: la cabecera del chip «Nivel» del Escáner (tu escalón frente a otros, lo que toca mejorar, tu peso, el salto que tienes más cerca, el próximo test y tu
+ * último récord) y las listas de su pantalla. Todo sale de datos que ya existen. Puro: lo pintan `ScanLevelPanel` y los plegados del chip «WOD».
  */
 
 const num = (v: number) => String(Math.round(v * 10) / 10).replace('.', ',');
