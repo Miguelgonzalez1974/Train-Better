@@ -20,14 +20,16 @@ export const SCAN_DIMENSIONS: { id: ScanDimension; label: string }[] = [
   { id: 'modality', label: 'Modalidad' },
   { id: 'scheme', label: 'Esquema' },
   { id: 'duration', label: 'Duración' },
-  { id: 'reps', label: 'Reps' },
+  { id: 'reps', label: 'Repeticiones' },
   { id: 'load', label: 'Carga' },
 ];
 
 interface ScanType {
   id: string;
-  /** Como fila de la lista. */
+  /** Como título de su detalle. */
   label: string;
+  /** En la leyenda de la barra, donde hay poco sitio. */
+  short: string;
   /** En una frase: «WODs largos», «Chippers». */
   name: string;
   note?: string;
@@ -35,36 +37,36 @@ interface ScanType {
 
 const TYPES: Record<ScanDimension, ScanType[]> = {
   modality: [
-    { id: 'M', label: 'Cardio', name: 'WODs de cardio' },
-    { id: 'G', label: 'Gimnasia', name: 'WODs de gimnasia' },
-    { id: 'W', label: 'Peso', name: 'WODs de peso' },
-    { id: 'MG', label: 'Cardio y gimnasia', name: 'Cardio y gimnasia' },
-    { id: 'MW', label: 'Cardio y peso', name: 'Cardio y peso' },
-    { id: 'GW', label: 'Gimnasia y peso', name: 'Gimnasia y peso' },
-    { id: 'MGW', label: 'Los tres juntos', name: 'WODs con las tres modalidades' },
+    { id: 'M', label: 'Cardio', short: 'Cardio', name: 'WODs de cardio' },
+    { id: 'G', label: 'Gimnasia', short: 'Gimnasia', name: 'WODs de gimnasia' },
+    { id: 'W', label: 'Peso', short: 'Peso', name: 'WODs de peso' },
+    { id: 'MG', label: 'Cardio y gimnasia', short: 'Cardio+gim.', name: 'Cardio y gimnasia' },
+    { id: 'MW', label: 'Cardio y peso', short: 'Cardio+peso', name: 'Cardio y peso' },
+    { id: 'GW', label: 'Gimnasia y peso', short: 'Gim.+peso', name: 'Gimnasia y peso' },
+    { id: 'MGW', label: 'Los tres juntos', short: 'Los tres', name: 'WODs con las tres modalidades' },
   ],
   scheme: [
-    { id: '1', label: '1 movimiento', name: 'WODs de un movimiento' },
-    { id: '2', label: '2 movimientos', name: 'Parejas de movimientos' },
-    { id: '3', label: '3 movimientos', name: 'Tripletes' },
-    { id: 'chipper', label: 'Chipper', name: 'Chippers' },
-    { id: 'varios', label: '4 o más en rondas', name: '4 o más movimientos en rondas' },
+    { id: '1', label: '1 movimiento', short: '1 mov.', name: 'WODs de un movimiento' },
+    { id: '2', label: '2 movimientos', short: '2 mov.', name: 'Parejas de movimientos' },
+    { id: '3', label: '3 movimientos', short: '3 mov.', name: 'Tripletes' },
+    { id: 'chipper', label: 'Chipper', short: 'Chipper', name: 'Chippers' },
+    { id: 'varios', label: '4 o más en rondas', short: '4+ en rondas', name: '4 o más movimientos en rondas' },
   ],
   duration: [
-    { id: 'sprint', label: 'Sprint', note: 'menos de 5 min', name: 'Sprints' },
-    { id: 'corto', label: 'Corto', note: '5 a 10 min', name: 'WODs cortos' },
-    { id: 'medio', label: 'Medio', note: '10 a 20 min', name: 'WODs medios' },
-    { id: 'largo', label: 'Largo', note: '20 min o más', name: 'WODs largos' },
+    { id: 'sprint', label: 'Sprint', short: "Sprint <5'", note: 'menos de 5 min', name: 'Sprints' },
+    { id: 'corto', label: 'Corto', short: "Corto 5-10'", note: '5 a 10 min', name: 'WODs cortos' },
+    { id: 'medio', label: 'Medio', short: "Medio 10-20'", note: '10 a 20 min', name: 'WODs medios' },
+    { id: 'largo', label: 'Largo', short: "Largo 20'+", note: '20 min o más', name: 'WODs largos' },
   ],
   reps: [
-    { id: 'bajas', label: 'Pocas', note: 'menos de 60', name: 'WODs de pocas repeticiones' },
-    { id: 'medias', label: 'Medias', note: '60 a 150', name: 'WODs de repeticiones medias' },
-    { id: 'altas', label: 'Muchas', note: 'más de 150', name: 'WODs de muchas repeticiones' },
+    { id: 'bajas', label: 'Pocas', short: 'Pocas <60', note: 'menos de 60', name: 'WODs de pocas repeticiones' },
+    { id: 'medias', label: 'Medias', short: 'Medias 60-150', note: '60 a 150', name: 'WODs de repeticiones medias' },
+    { id: 'altas', label: 'Muchas', short: 'Muchas 150+', note: 'más de 150', name: 'WODs de muchas repeticiones' },
   ],
   load: [
-    { id: 'sin', label: 'Sin peso', name: 'WODs sin peso' },
-    { id: 'ligero', label: 'Ligero para ti', note: 'barra por debajo del 50 %', name: 'WODs ligeros' },
-    { id: 'pesado', label: 'Pesado para ti', note: 'barra desde el 50 %', name: 'WODs pesados' },
+    { id: 'sin', label: 'Sin peso', short: 'Sin peso', name: 'WODs sin peso' },
+    { id: 'ligero', label: 'Ligero para ti', short: 'Ligero', note: 'barra por debajo del 50 %', name: 'WODs ligeros' },
+    { id: 'pesado', label: 'Pesado para ti', short: 'Pesado', note: 'barra desde el 50 %', name: 'WODs pesados' },
   ],
 };
 
@@ -183,9 +185,10 @@ function causeOf(s: Signals): { cause: ScanCause; text: string } {
 export interface ScanRow {
   id: string;
   label: string;
+  short: string;
   note?: string;
   count: number;
-  /** Parte de tus WODs del periodo (0-100). */
+  /** Parte de los WODs del periodo que se pudieron clasificar así (0-100). */
   share: number;
   verdict: ScanVerdict;
   judged: number;
@@ -231,7 +234,7 @@ export function buildWodScan(facts: WodFact[], todayIso: string, period: ScanPer
       const mine = list.filter((j) => typeOfFact(j.fact, dim) === type.id);
       if (mine.length === 0) continue;
       const v = verdictOf(mine);
-      rows[dim].push({ id: type.id, label: type.label, ...(type.note ? { note: type.note } : {}), count: mine.length, share: Math.round((100 * mine.length) / list.length), verdict: v.verdict, judged: v.judged, missing: v.missing });
+      rows[dim].push({ id: type.id, label: type.label, short: type.short, ...(type.note ? { note: type.note } : {}), count: mine.length, share: Math.round((100 * mine.length) / (list.length - unknown[dim])), verdict: v.verdict, judged: v.judged, missing: v.missing });
       // Un tipo que agrupa todos tus WODs no dice dónde flojeas.
       if (v.verdict !== 'bajas' || mine.length === list.length) continue;
       const score = v.score as number;

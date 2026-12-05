@@ -104,6 +104,12 @@ describe('el informe de WOD', () => {
     expect(scan.weakest?.title).toContain('no llegas al final');
   });
 
+  it('los porcentajes de cada barra son sobre los WOD que se pueden clasificar así', () => {
+    const scan = buildWodScan([fact(1, { reps: 40 }), fact(2, { reps: 200 }), fact(3)], TODAY, '3m');
+    expect(scan.rows.reps.map((r) => [r.short, r.share])).toEqual([['Pocas <60', 50], ['Muchas 150+', 50]]);
+    expect(scan.unknown.reps).toBe(1);
+  });
+
   it('con menos de tres dice cuántos faltan; sin datos para juzgar no inventa', () => {
     const scan = buildWodScan([fact(1, { capped: true }), fact(2), fact(3)], TODAY, '3m');
     expect(scan.rows.scheme[0]).toMatchObject({ verdict: 'faltan', judged: 1, missing: 2, count: 3 });

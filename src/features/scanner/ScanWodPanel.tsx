@@ -52,24 +52,48 @@ function Counter({ value, label }: { value: number; label: string }) {
   );
 }
 
-function Row({ row, onOpen }: { row: ScanRow; onOpen: () => void }) {
+/** El color de un tipo dice cómo rindes en él. */
+const FILL: Record<ScanVerdict, string> = { bien: 'bg-good', objetivo: 'bg-warn', bajas: 'bg-bad', faltan: 'bg-neutral-600' };
+
+const KEY: { verdict: ScanVerdict; text: string }[] = [
+  { verdict: 'bien', text: 'Rindes bien' },
+  { verdict: 'objetivo', text: 'En objetivo' },
+  { verdict: 'bajas', text: 'Bajas' },
+  { verdict: 'faltan', text: 'Faltan datos' },
+];
+
+const Square = ({ verdict }: { verdict: ScanVerdict }) => <span className={`inline-block h-[9px] w-[9px] shrink-0 rounded-[3px] ${FILL[verdict]}`} aria-hidden="true" />;
+
+/** Una clasificación en una barra: el ancho de cada trozo es cuánto lo entrenas y el color, cómo rindes. Debajo, cada tipo con su parte; al tocarlo, su detalle. */
+function Bar({ title, rows, unknown, onOpen, dimension }: { title: string; rows: ScanRow[]; unknown: number; onOpen: (type: string) => void; dimension: ScanDimension }) {
   return (
-    <button type="button" onClick={onOpen} className="w-full rounded-2xl bg-white/[0.04] px-3.5 py-3 text-left" data-testid={`scan-row-${row.id}`}>
-      <span className="flex items-center gap-2">
-        <span className="min-w-0 flex-1 text-sm font-semibold text-white">
-          {row.label}
-          {row.note && <span className="ml-1.5 text-[11px] font-normal text-neutral-500">{row.note}</span>}
-        </span>
-        <Pill verdict={row.verdict} missing={row.missing} />
-        <ChevronRight size={14} className="shrink-0 text-neutral-600" aria-hidden="true" />
-      </span>
-      <span className="num mt-1 block text-[11px] text-neutral-400">
-        {row.count} WOD · {row.share} %{row.verdict === 'faltan' && row.count >= 3 ? ` · solo ${row.judged} con datos para juzgar` : ''}
-      </span>
-      <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-white/[0.08]">
-        <span className="block h-full rounded-full bg-info" style={{ width: `${row.share}%` }} />
-      </span>
-    </button>
+    <section className="rounded-2xl bg-white/[0.04] px-3 py-3" aria-label={title} data-testid={`scan-bar-${dimension}`}>
+      <p className="flex items-baseline justify-between gap-2">
+        <span className="text-[13px] font-bold text-white">{title}</span>
+        {unknown > 0 && <span className="text-[11px] text-neutral-500">{unknown} WOD sin clasificar</span>}
+      </p>
+      {rows.length === 0 ? (
+        <p className="mt-1.5 text-[11px] text-neutral-500">Sin datos para clasificarlos así.</p>
+      ) : (
+        <>
+          <div className="mt-2 flex h-[22px] gap-0.5 overflow-hidden rounded-[7px]" aria-hidden="true">
+            {rows.map((row) => (
+              <span key={row.id} className={`min-w-[3px] ${FILL[row.verdict]}`} style={{ flexGrow: row.count, flexBasis: 0 }} />
+            ))}
+          </div>
+          <div className="mt-1 flex flex-wrap gap-x-3">
+            {rows.map((row) => (
+              <button key={row.id} type="button" onClick={() => onOpen(row.id)} className="inline-flex min-h-8 items-center gap-1.5 whitespace-nowrap text-[11px] text-neutral-300" data-testid={`scan-row-${row.id}`} data-verdict={row.verdict}>
+                <Square verdict={row.verdict} />
+                {row.short}
+                <b className="num font-bold text-white">{row.share} %</b>
+                <span className="sr-only">: {row.verdict === 'faltan' ? `faltan ${row.missing} WOD con datos` : VERDICT[row.verdict].text}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </section>
   );
 }
 
@@ -186,10 +210,10 @@ function Detail({ detail, periodLabel, onBack }: { detail: ScanDetail; periodLab
   );
 }
 
-/** El chip «WOD» del Escáner: cuánto entrenas cada tipo de WOD y en cuál bajas; al tocar un tipo, por qué. */
+/** El chip «WOD» del Escáner: cuánto entrenas cada tipo de WOD y en cuál bajas, una barra por clasificación; al tocar un tipo, por qué. */
 export function ScanWodPanel({ profile, history, todayIso }: { profile: AthleteProfile; history: SessionHistoryEntry[]; todayIso: string }) {
   const [period, setPeriod] = useState<ScanPeriod>('3m');
-  const [dimension, setDimension] = useState<ScanDimension>('scheme');
+
   const [open, setOpen] = useState<{ dimension: ScanDimension; type: string } | null>(null);
   const facts = useMemo(() => allWodFacts(profile, history), [profile, history]);
   const scan = useMemo(() => buildWodScan(facts, todayIso, period), [facts, todayIso, period]);
@@ -201,8 +225,6 @@ export function ScanWodPanel({ profile, history, todayIso }: { profile: AthleteP
 
   if (detail) return <Detail detail={detail} periodLabel={periodLabel} onBack={() => setOpen(null)} />;
 
-  const rows = scan.rows[dimension];
-  const unknown = scan.unknown[dimension];
   return (
     <div className="flex flex-col gap-3" data-testid="scan-wod">
       <Choice items={SCAN_PERIODS} active={period} onChange={setPeriod} label="Periodo" />
@@ -234,13 +256,18 @@ export function ScanWodPanel({ profile, history, todayIso }: { profile: AthleteP
                 : 'Ningún tipo de WOD destaca como flojo en este periodo.'}
             </p>
           )}
-          <Choice items={SCAN_DIMENSIONS} active={dimension} onChange={setDimension} label="Clasificar por" />
-          {rows.map((row) => (
-            <Row key={row.id} row={row} onOpen={() => setOpen({ dimension, type: row.id })} />
+          <div className="flex flex-wrap gap-x-3 gap-y-1 px-1" data-testid="scan-key">
+            {KEY.map((k) => (
+              <span key={k.verdict} className="inline-flex items-center gap-1.5 text-[11px] text-neutral-400">
+                <Square verdict={k.verdict} />
+                {k.text}
+              </span>
+            ))}
+          </div>
+          {SCAN_DIMENSIONS.map(({ id, label }) => (
+            <Bar key={id} dimension={id} title={label} rows={scan.rows[id]} unknown={scan.unknown[id]} onOpen={(type) => setOpen({ dimension: id, type })} />
           ))}
-          <p className="text-[11px] leading-snug text-neutral-500">
-            La barra es cuánto lo entrenas; la etiqueta, cómo rindes.{unknown > 0 ? ` ${unknown} WOD sin datos para clasificarlos así.` : ''} Los WOD escritos a mano no entran.
-          </p>
+          <p className="text-[11px] leading-snug text-neutral-500">El ancho es cuánto lo entrenas; el color, cómo rindes. Toca un nombre para ver por qué. Los WOD escritos a mano no entran.</p>
         </>
       )}
     </div>
