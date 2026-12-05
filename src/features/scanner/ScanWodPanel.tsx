@@ -4,6 +4,7 @@ import type { AthleteProfile, SessionHistoryEntry } from '../../data/athlete/typ
 import { addDaysIso } from '../../engine/periodization';
 import { allWodFacts } from '../../engine/wodFacts';
 import { buildWodScan, SCAN_DIMENSIONS, SCAN_PERIODS, wodScanDetail, type ScanDetail, type ScanDimension, type ScanPeriod, type ScanRow, type ScanVerdict } from '../../engine/wodScan';
+import { RxCard } from './RxCard';
 
 const SHORT_DATE = new Intl.DateTimeFormat('es', { day: 'numeric', month: 'short' });
 const shortDate = (iso: string) => SHORT_DATE.format(new Date(`${iso}T12:00:00`)).replace('.', '');
@@ -256,6 +257,7 @@ export function ScanWodPanel({ profile, history, todayIso }: { profile: AthleteP
                 : 'Ningún tipo de WOD destaca como flojo en este periodo.'}
             </p>
           )}
+          <RxCard rx={scan.rx} period={period} />
           <div className="flex flex-wrap gap-x-3 gap-y-1 px-1" data-testid="scan-key">
             {KEY.map((k) => (
               <span key={k.verdict} className="inline-flex items-center gap-1.5 text-[11px] text-neutral-400">

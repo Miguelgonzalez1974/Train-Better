@@ -202,7 +202,129 @@ export interface ScanWeakness {
   title: string;
 }
 
+/** Un movimiento en el que escalas el peso. */
+export interface RxWeight {
+  id: string;
+  name: string;
+  times: number;
+  /** Los kilos de la última vez que lo escalaste, y los del Rx si se saben. */
+  usedKg: number | null;
+  rxKg: number | null;
+  /** Lo que te faltaba para el Rx la primera vez del periodo que lo escalaste (si lo has escalado más de una). */
+  gapBefore: number | null;
+  /** La última vez que salió no escalaste su peso. */
+  lastAsWritten: boolean;
+}
+
+/** Un movimiento que cambias por otro. */
+export interface RxMove {
+  id: string;
+  name: string;
+  times: number;
+  /** De las veces que salió (con el escalado dicho), cuántas lo hiciste como estaba escrito. */
+  asWritten: number;
+  appearances: number;
+  /** Las últimas veces, de la más antigua a la más reciente: true = como estaba escrito. */
+  recent: boolean[];
+  /** Por cuál sueles cambiarlo. */
+  substitute: string | null;
+}
+
+export interface RxReport {
+  total: number;
+  rx: number;
+  pct: number;
+  /** Puntos de Rx más (o menos) que en el periodo anterior, si en él hubo WODs bastantes. */
+  delta: number | null;
+  /** Cuántos WODs de cada clase: solo peso, solo movimiento, las dos cosas o escalados sin decir qué. */
+  split: { weight: number; movement: number; both: number; unknown: number };
+  weights: RxWeight[];
+  moves: RxMove[];
+  /** Por tiempo que no terminaste, de los que iban por tiempo. */
+  unfinished: Count;
+}
+
+/** Cuántos movimientos de cada clase se enseñan. */
+export const RX_MOVEMENTS = 4;
+const RX_RECENT = 6;
+
+const kgGap = (s: { loadKg?: number; rxKg?: number }) => (s.loadKg && s.rxKg ? Math.max(0, Math.round((s.rxKg - s.loadKg) * 10) / 10) : null);
+
+function rxReport(list: WodFact[], before: WodFact[]): RxReport {
+  const chronological = [...list].sort((a, b) => a.date.localeCompare(b.date) || a.part - b.part);
+  const rx = list.filter((f) => !f.scaled).length;
+  const kinds = (f: WodFact) => new Set((f.scales ?? []).map((s) => s.kind));
+  const scaled = list.filter((f) => f.scaled).map(kinds);
+  const pctOf = (facts: WodFact[]) => Math.round((100 * facts.filter((f) => !f.scaled).length) / facts.length);
+
+  const idsOfKind = (kind: 'peso' | 'movimiento') => [...new Set(list.flatMap((f) => (f.scales ?? []).filter((s) => s.kind === kind).map((s) => s.movementId)))];
+  const entryOf = (f: WodFact, id: string, kind: 'peso' | 'movimiento') => f.scales?.find((s) => s.movementId === id && s.kind === kind);
+  // Las veces que salió un movimiento y se sabe cómo lo hiciste: un WOD escalado sin decir qué no cuenta.
+  const seen = (id: string) => chronological.filter((f) => (f.movementIds.includes(id) || f.scales?.some((s) => s.movementId === id)) && (!f.scaled || (f.scales?.length ?? 0) > 0));
+
+  const weights = idsOfKind('peso')
+    .map((id): RxWeight => {
+      const times = chronological.map((f) => entryOf(f, id, 'peso')).filter((s) => s !== undefined);
+      const last = times[times.length - 1];
+      const measured = times.filter((s) => kgGap(s) !== null);
+      const latest = measured[measured.length - 1];
+      const all = seen(id);
+      return {
+        id,
+        name: nameOf(id),
+        times: times.length,
+        usedKg: latest?.loadKg ?? last.loadKg ?? null,
+        rxKg: latest?.rxKg ?? last.rxKg ?? null,
+        gapBefore: measured.length > 1 ? kgGap(measured[0]) : null,
+        lastAsWritten: !entryOf(all[all.length - 1], id, 'peso') && !entryOf(all[all.length - 1], id, 'movimiento'),
+      };
+    })
+    .sort((a, b) => b.times - a.times || a.name.localeCompare(b.name))
+    .slice(0, RX_MOVEMENTS);
+
+  const moves = idsOfKind('movimiento')
+    .map((id): RxMove => {
+      const all = seen(id);
+      const asWritten = all.map((f) => !entryOf(f, id, 'movimiento'));
+      const subs = new Map<string, number>();
+      for (const f of all) {
+        const sub = entryOf(f, id, 'movimiento')?.substituteId;
+        if (sub) subs.set(sub, (subs.get(sub) ?? 0) + 1);
+      }
+      const substitute = [...subs.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+      return {
+        id,
+        name: nameOf(id),
+        times: asWritten.filter((ok) => !ok).length,
+        asWritten: asWritten.filter(Boolean).length,
+        appearances: all.length,
+        recent: asWritten.slice(-RX_RECENT),
+        substitute: substitute ? nameOf(substitute) : null,
+      };
+    })
+    .sort((a, b) => b.times - a.times || a.name.localeCompare(b.name))
+    .slice(0, RX_MOVEMENTS);
+
+  const timed = list.filter((f) => f.scoreType === 'time');
+  return {
+    total: list.length,
+    rx,
+    pct: list.length > 0 ? pctOf(list) : 0,
+    delta: list.length > 0 && before.length >= SCAN_MIN_JUDGED ? pctOf(list) - pctOf(before) : null,
+    split: {
+      weight: scaled.filter((k) => k.has('peso') && !k.has('movimiento')).length,
+      movement: scaled.filter((k) => k.has('movimiento') && !k.has('peso')).length,
+      both: scaled.filter((k) => k.has('peso') && k.has('movimiento')).length,
+      unknown: scaled.filter((k) => k.size === 0).length,
+    },
+    weights,
+    moves,
+    unfinished: { n: timed.filter((f) => f.capped).length, of: timed.length },
+  };
+}
+
 export interface WodScan {
+  rx: RxReport;
   total: number;
   reference: number;
   repeated: number;
@@ -243,7 +365,11 @@ export function buildWodScan(facts: WodFact[], todayIso: string, period: ScanPer
       }
     }
   }
+  const days = SCAN_PERIODS.find((p) => p.id === period)!.days;
+  const from = addDaysIso(todayIso, -days);
+  const previousFrom = addDaysIso(todayIso, -2 * days);
   return {
+    rx: rxReport(list.map((j) => j.fact), facts.filter((f) => f.date > previousFrom && f.date <= from)),
     total: list.length,
     reference: list.filter((j) => j.fact.reference).length,
     repeated: list.filter((j) => j.fact.key && facts.some((x) => x.key === j.fact.key && x.date < j.fact.date)).length,
@@ -278,6 +404,7 @@ export interface ScanDetail {
 }
 
 const nameOf = (id: string) => getMovementById(id)?.name ?? id;
+const scaledIdsOf = (f: WodFact) => [...new Set((f.scales ?? []).map((s) => s.movementId))];
 
 function brakeOf(facts: WodFact[]): ScanDetail['brake'] {
   const top = (names: string[]) => {
@@ -287,7 +414,7 @@ function brakeOf(facts: WodFact[]): ScanDetail['brake'] {
   };
   const weak = top(facts.map((f) => f.weak).filter((w): w is string => Boolean(w)));
   if (weak && weak[1] >= 2) return { name: weak[0], why: 'cede', n: weak[1], of: facts.filter((f) => f.fade !== undefined).length };
-  const scaled = top(facts.flatMap((f) => [...new Set(f.scaledIds ?? [])]));
+  const scaled = top(facts.flatMap(scaledIdsOf));
   if (scaled && scaled[1] >= 2) return { name: nameOf(scaled[0]), why: 'escala', n: scaled[1], of: facts.filter((f) => f.movementIds.includes(scaled[0])).length };
   return null;
 }

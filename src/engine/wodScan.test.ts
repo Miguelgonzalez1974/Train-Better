@@ -92,6 +92,34 @@ describe('el archivo de fichas', () => {
 
 const fact = (daysAgo: number, extra: Partial<WodFact> = {}): WodFact => ({ date: addDaysIso(TODAY, -daysAgo), part: 1, movementIds: ['thruster', 'kipping-pull-up'], modality: 'GW', scheme: '2', minutes: 8, ...extra });
 
+describe('cuánto vas en Rx', () => {
+  const weight = (daysAgo: number, loadKg: number) => fact(daysAgo, { scaled: true, scales: [{ movementId: 'thruster', kind: 'peso', loadKg, rxKg: 43 }] });
+  const swap = (daysAgo: number) => fact(daysAgo, { scaled: true, scales: [{ movementId: 'kipping-pull-up', kind: 'movimiento', substituteId: 'ring-row' }] });
+
+  it('reparte los WOD entre Rx, peso, movimiento, las dos cosas y sin decir qué', () => {
+    const both = fact(4, { scaled: true, scales: [{ movementId: 'thruster', kind: 'peso', loadKg: 30, rxKg: 43 }, { movementId: 'kipping-pull-up', kind: 'movimiento' }] });
+    const { rx } = buildWodScan([fact(1), fact(2), fact(3), both, weight(5, 35), swap(6), fact(7, { scaled: true }), fact(8, { scoreType: 'time', capped: true })], TODAY, '3m');
+    expect(rx).toMatchObject({ total: 8, rx: 4, pct: 50, split: { weight: 1, movement: 1, both: 1, unknown: 1 }, unfinished: { n: 1, of: 1 }, delta: null });
+  });
+
+  it('en el peso dice cuánto falta ahora y cuánto faltaba antes', () => {
+    const { rx } = buildWodScan([weight(20, 31), weight(5, 35)], TODAY, '3m');
+    expect(rx.weights).toEqual([expect.objectContaining({ id: 'thruster', times: 2, usedKg: 35, rxKg: 43, gapBefore: 12, lastAsWritten: false })]);
+    expect(buildWodScan([weight(20, 31), fact(5)], TODAY, '3m').rx.weights[0]).toMatchObject({ gapBefore: null, lastAsWritten: true });
+  });
+
+  it('en un movimiento cuenta las veces que salió como estaba, sin los escalados sin detalle', () => {
+    const { rx } = buildWodScan([swap(9), fact(6), swap(4), fact(2, { scaled: true })], TODAY, '3m');
+    expect(rx.moves[0]).toMatchObject({ id: 'kipping-pull-up', times: 2, asWritten: 1, appearances: 3, recent: [false, true, false] });
+    expect(rx.moves[0].substitute).toBeTruthy();
+  });
+
+  it('compara con el periodo anterior cuando hay con qué', () => {
+    const earlier = [40, 45, 50].map((d) => fact(d, { scaled: true }));
+    expect(buildWodScan([...earlier, fact(3), fact(5)], TODAY, '4s').rx.delta).toBe(100);
+  });
+});
+
 describe('el informe de WOD', () => {
   const chippers = [2, 9, 16].map((d) => fact(d, { scheme: 'chipper', modality: 'G', minutes: 18, scoreType: 'time', value: 'CAP', capped: true }));
   const couplets = [3, 10, 17].map((d) => fact(d, { scoreType: 'time', value: '7:00', num: 420, vsTarget: 1.12 }));
@@ -123,7 +151,7 @@ describe('el informe de WOD', () => {
   });
 
   it('el detalle de un tipo da las cifras, lo que frena y un consejo', () => {
-    const facts = [1, 8, 15].map((d) => fact(d, { scheme: 'chipper', scaled: true, scaledIds: ['toes-to-bar'], movementIds: ['toes-to-bar', 'row'], feel: 'duro', fade: 1.3, quarters: [1, 0.95, 0.85, 0.7], value: '15:00' }));
+    const facts = [1, 8, 15].map((d) => fact(d, { scheme: 'chipper', scaled: true, scales: [{ movementId: 'toes-to-bar', kind: 'movimiento' }], movementIds: ['toes-to-bar', 'row'], feel: 'duro', fade: 1.3, quarters: [1, 0.95, 0.85, 0.7], value: '15:00' }));
     const detail = wodScanDetail(facts, TODAY, '3m', 'scheme', 'chipper')!;
     expect(detail.verdict).toBe('bajas');
     expect(detail.signals.scaled).toEqual({ n: 3, of: 3 });

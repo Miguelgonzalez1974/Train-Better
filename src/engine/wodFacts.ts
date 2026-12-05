@@ -154,7 +154,7 @@ function factOfPart(entry: SessionHistoryEntry, part: 1 | 2, prs: Partial<Person
 
   const scaling = scalingOfPart(entry, part);
   const scaled = scaling.kind !== 'rx';
-  const scaledIds = (entry.wodScaling ?? []).filter((s) => (s.part ?? 1) === part).map((s) => s.movementId);
+  const scales = (entry.wodScaling ?? []).filter((s) => (s.part ?? 1) === part).map(({ part: _, ...s }) => s);
 
   const base = part === 1 ? entry.wodTargetBase : undefined;
   let vsTarget: number | undefined;
@@ -190,7 +190,7 @@ function factOfPart(entry: SessionHistoryEntry, part: 1 | 2, prs: Partial<Person
     ...(result?.capped ? { capped: true } : {}),
     ...(vsTarget !== undefined ? { vsTarget } : {}),
     ...(scaled ? { scaled: true } : {}),
-    ...(scaledIds.length > 0 ? { scaledIds } : {}),
+    ...(scales.length > 0 ? { scales } : {}),
     ...(entry.wodFeel ? { feel: entry.wodFeel } : {}),
     ...pacingOf(split),
   };

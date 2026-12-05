@@ -1131,7 +1131,8 @@ export interface WodFact {
   /** Frente a lo que el motor preveía (>1 = mejor); solo en Rx. */
   vsTarget?: number;
   scaled?: boolean;
-  scaledIds?: string[];
+  /** Lo que dijiste que escalaste en esta parte (peso o movimiento); vacío si está escalado sin decir qué. */
+  scales?: Omit<WodScalingEntry, 'part'>[];
   feel?: WodFeel;
   /** Las dos últimas rondas entre las dos primeras (>1 = acabas más lento). */
   fade?: number;
