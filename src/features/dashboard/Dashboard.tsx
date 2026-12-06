@@ -41,6 +41,7 @@ import { BodyPanel } from './BodyPanel';
 import { MarksContent } from './MarksContent';
 import { LiftExtras, WodExtras } from '../scanner/extras';
 import { ScanLevelPanel } from '../scanner/ScanLevelPanel';
+import { scanHeadline } from '../../engine/scanHeadline';
 import { ScannerCard } from '../scanner/ScannerCard';
 import { ScannerScreen, type ScanChip } from '../scanner/ScannerScreen';
 import { buildLevelCard } from './myLevelModel';
@@ -217,6 +218,8 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
   const acwr = useMemo(() => computeAcwr(engineLoad), [engineLoad]);
   const acwrTrend = useMemo(() => getAcwrTrend(engineLoad), [engineLoad]);
   const todayIso = toLocalIsoDate(new Date());
+  // Lo primero que ve el Escáner en ti, para la frase de su tarjeta.
+  const scannerHeadline = useMemo(() => scanHeadline(profile, history, todayIso), [profile, history, todayIso]);
   const imbalanceGroups = useMemo(() => computeImbalances(profile.prs, profile.variantPrs, history), [profile.prs, profile.variantPrs, history]);
   const weekCount = useMemo(() => computeWeekCount(profile, history, new Date()), [profile, history]);
   const yearConsistency = useMemo(() => computeYearConsistency(profile, history, new Date()), [profile, history]);
@@ -988,7 +991,7 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
               const test = (isToday ? athleteRepository.getCachedSession(dayIso) : profile.sessionCache?.[dayIso])?.levelTest;
               return test ? <TestResultCard profile={profile} history={history} testKey={test.key} date={dayIso} /> : null;
             })()}
-            {isToday ? <ScannerCard onOpen={() => setScanner('wod')} /> : null}
+            {isToday ? <ScannerCard onOpen={() => setScanner('wod')} headline={scannerHeadline} /> : null}
           </>
         }
       />
