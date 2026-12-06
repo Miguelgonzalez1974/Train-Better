@@ -4,6 +4,7 @@ import { createRecognizer, getSpeechCtor, numberWordsToDigits, speechProblem, ty
 import { RexMascot } from '../objetivos/RexMascot';
 import { RexBar } from './RexBar';
 import type { AskAnswer } from './rexAsk';
+import { toLocalIsoDate } from '../../engine/periodization';
 import { appNav } from '../../lib/appNav';
 import { useClockActive } from '../../lib/clockState';
 import { handoff } from '../../lib/handoff';
@@ -37,22 +38,22 @@ const LEAD_COLOR: Record<NonNullable<RexSuggestion['tone']>, string> = {
   gold: 'rgb(var(--c-brand-gold))',
 };
 
-const FOLDED_KEY = 'tb-rex-dock-folded';
+const DOCK_DAY_KEY = 'tb-rex-dock-day';
 
-/** ¿Tiene el atleta plegado el globo fijo de Rex? Se recuerda en este dispositivo, para todas las pantallas. */
-function readFolded(): boolean {
+/** El globo fijo de Rex sale entero la primera vez del día; el resto del día arranca plegado a una línea (se despliega con la flecha). */
+function dockSeenToday(): boolean {
   try {
-    return typeof window !== 'undefined' && window.localStorage.getItem(FOLDED_KEY) === '1';
+    return typeof window !== 'undefined' && window.localStorage.getItem(DOCK_DAY_KEY) === toLocalIsoDate(new Date());
   } catch {
     return false;
   }
 }
 
-function writeFolded(folded: boolean): void {
+function markDockSeen(): void {
   try {
-    window.localStorage.setItem(FOLDED_KEY, folded ? '1' : '0');
+    window.localStorage.setItem(DOCK_DAY_KEY, toLocalIsoDate(new Date()));
   } catch {
-    /* sin almacenamiento: se vuelve a desplegar al abrir */
+    /* sin almacenamiento: saldrá entero cada vez */
   }
 }
 
@@ -194,13 +195,8 @@ export function RexCorner({
     return () => window.clearInterval(t);
   }, [open, hints]);
   const [bubble, setBubble] = useState(false);
-  const [folded, setFolded] = useState(() => readFolded());
-  const toggleFold = () => {
-    setFolded((v) => {
-      writeFolded(!v);
-      return !v;
-    });
-  };
+  const [folded, setFolded] = useState(() => dockSeenToday());
+  const toggleFold = () => setFolded((v) => !v);
   const blocked = useBlockingOverlay();
   const clockActive = useClockActive();
   const typingInField = useTyping();
@@ -262,6 +258,11 @@ export function RexCorner({
     }, BUBBLE_MS);
     return () => window.clearTimeout(timer);
   }, [hinting, dock !== null, speak, quiet, suppressed, open, blocked, clockActive, key]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Cuando el globo fijo se ha visto de verdad (no con una ventana encima), el día queda marcado: el resto de entradas lo abren plegado.
+  useEffect(() => {
+    if (bubble && dock) markDockSeen();
+  }, [bubble, dock !== null]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const said = hint ?? { lead: suggestion.lead && suggestion.text.startsWith(suggestion.lead) ? suggestion.lead : '', text: '' };
   const leadLen = said.lead.length;

@@ -64,31 +64,38 @@ function ActivityRow({ item, onOpen, onRemove }: ActivityEntry) {
 }
 
 /**
- * El día en filas iguales y, al final, el botón para añadir otro entreno. Antes de entrenar, a su lado está «Hoy no entreno»; en un día de
+ * El día en filas iguales y, al final, «Añadir entreno» como texto gris. Antes de entrenar, a su lado está «Hoy no entreno»; en un día de
  * descanso, entre las filas y el botón va la movilidad propuesta (`suggestion`).
  */
 export function ActivityList({ rows, onAdd, onRest, suggestion, pulse }: { rows: ActivityEntry[]; onAdd: () => void; onRest?: () => void; suggestion?: ReactNode; pulse?: ReactNode }) {
   const boxed = rows.length > 0 || Boolean(suggestion) || Boolean(pulse);
-  const button = `flex w-full items-center justify-center gap-1.5 text-[13px] font-semibold transition-colors ${boxed ? 'rounded-[10px] bg-white/[0.05] py-2.5 hover:bg-white/[0.08]' : 'day-card py-3'}`;
-  return (
-    <div className={boxed ? 'day-card flex flex-col gap-2 p-2' : 'flex flex-col'} data-testid="activity-list">
-      {rows.map((row) => (
-        <ActivityRow key={row.item.id} {...row} />
-      ))}
-      {pulse}
-      {suggestion}
-      <div className={onRest ? 'grid grid-cols-2 gap-2' : 'flex'}>
-        <button type="button" onClick={onAdd} className={`${button} text-white`} data-testid="add-workout">
-          <Plus size={15} strokeWidth={2.5} aria-hidden="true" />
-          Añadir entreno
+  // Lo secundario va como texto gris, sin caja ni color: el único botón de color del día es «Empezar».
+  const link = 'flex min-h-10 items-center justify-center gap-1.5 px-2 text-[13px] font-medium text-neutral-400 transition-colors hover:text-white';
+  const links = (
+    <div className="flex items-center justify-center gap-5">
+      <button type="button" onClick={onAdd} className={link} data-testid="add-workout">
+        <Plus size={14} strokeWidth={2.5} aria-hidden="true" />
+        Añadir entreno
+      </button>
+      {onRest && (
+        <button type="button" onClick={onRest} className={link} data-testid="rest-today">
+          <BedDouble size={14} strokeWidth={2.25} aria-hidden="true" />
+          Hoy no entreno
         </button>
-        {onRest && (
-          <button type="button" onClick={onRest} className={`${button} text-good`} data-testid="rest-today">
-            <BedDouble size={15} strokeWidth={2.25} aria-hidden="true" />
-            Hoy no entreno
-          </button>
-        )}
+      )}
+    </div>
+  );
+  if (!boxed) return <div data-testid="activity-list">{links}</div>;
+  return (
+    <div className="flex flex-col gap-1" data-testid="activity-list">
+      <div className="day-card flex flex-col gap-2 p-2">
+        {rows.map((row) => (
+          <ActivityRow key={row.item.id} {...row} />
+        ))}
+        {pulse}
+        {suggestion}
       </div>
+      {links}
     </div>
   );
 }
