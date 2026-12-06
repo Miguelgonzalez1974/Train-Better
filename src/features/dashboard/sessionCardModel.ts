@@ -144,6 +144,13 @@ function pendingTitle(name: string): string {
   return full.length > TITLE_ROOM ? name : full;
 }
 
+/** El nombre corto de una sesión («Push Press + WOD», «Doble WOD», «Sesión propia»): el de la tarjeta, sin «Hoy:». */
+export function sessionNameOf(session: DailySession): string {
+  const main = mainLifts(session)[0];
+  const hasWod = session.blocks.some((b) => b.block === 'wod');
+  return session.source === 'custom' ? session.customTitle || 'Sesión propia' : session.doubleWod ? 'Doble WOD' : main ? `${blockName(main)}${hasWod ? ' + WOD' : ''}` : buildPreviewLine(session);
+}
+
 function pendingModel(input: SessionCardInput, session: DailySession): SessionCardModel {
   const { profile, history, workLog, strain, dayIso } = input;
   const lifts = mainLifts(session);
@@ -155,7 +162,7 @@ function pendingModel(input: SessionCardInput, session: DailySession): SessionCa
   const over = planned !== null && planned > strain.target.high;
   const effort: CardEffort | undefined = planned === null ? undefined : { value: planned, planned: true, label: over ? 'se pasa' : 'previsto', over, high: strain.target.high };
 
-  const name = session.source === 'custom' ? session.customTitle || 'Sesión propia' : session.doubleWod ? 'Doble WOD' : main ? `${blockName(main)}${wod ? ' + WOD' : ''}` : buildPreviewLine(session);
+  const name = sessionNameOf(session);
 
   // Una sola línea más, por este orden: el coach ha cambiado la sesión, toca el programa de fuerza, o de dónde partes.
   let line: CardLine | undefined;

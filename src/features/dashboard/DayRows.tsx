@@ -26,6 +26,7 @@ export function DayRows({
   top,
   checkin,
   morning,
+  tomorrow,
   onOpenDone,
   onNavigateToPlanificacion,
   onAddWorkout,
@@ -57,6 +58,8 @@ export function DayRows({
   checkin?: ReactNode;
   /** De dónde sales, antes de entrenar. */
   morning?: ReactNode;
+  /** La fila «Mañana»: solo se enseña cuando hoy ya hay un entreno hecho. */
+  tomorrow?: ReactNode;
   /** Abre la pantalla del entreno hecho: la sesión del macro y la del programa de ese día. */
   onOpenDone: () => void;
   onNavigateToPlanificacion: () => void;
@@ -93,6 +96,8 @@ export function DayRows({
       {checkin}
       {!hideCard && <SessionCard model={card} energy={sessionEnergy} onOpenPlan={onNavigateToPlanificacion} onOpenDone={onOpenDone} quiet={Boolean(checkin)} />}
       <ActivityList rows={rows} onAdd={onAddWorkout} onRest={onRest} suggestion={suggestion} pulse={pulse} />
+      {/* Con la sesión de hoy hecha, lo que viene mañana. */}
+      {trained && tomorrow}
       {morning}
       {extra}
     </section>

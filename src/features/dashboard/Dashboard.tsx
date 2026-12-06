@@ -53,7 +53,7 @@ import { resolveTodaySession } from './todaySession';
 import type { StrainView } from './StrainRing';
 import { isoDiffDays, toLocalIsoDate } from '../../engine/periodization';
 import { BalanceBox, DayRing } from './DayRing';
-import { buildDayEnergy, isTraining, tomorrowEstimate, usualTrainingHour } from './dayEnergy';
+import { buildDayEnergy, isTraining, usualTrainingHour } from './dayEnergy';
 import { buildDayCurve } from '../../engine/dayCurve';
 import { buildStrapBlock } from '../../engine/strapDay';
 import { useStrapDay } from './useStrapDay';
@@ -124,6 +124,7 @@ import { addSubirPrGoal } from './rexAnalysis';
 import { Movilidad } from '../movilidad/Movilidad';
 import { Modal } from '../shell/Modal';
 import { MoreMenu } from './MoreMenu';
+import { TomorrowRow } from './TomorrowRow';
 import { NutritionModal } from './NutritionModal';
 
 
@@ -1019,16 +1020,19 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
         onEditMobility={(id) => setWorkoutSheet({ editing: null, mobility: profile.mobilityLog?.find((m) => m.id === id) })}
         top={
           askNight ? (
-            <NightCard
-              energy={dayEnergy}
-              onPick={saveNight}
-              estimates={dayEnergy.energy === null ? [] : [6, 8].map((hours) => ({ hours, energy: tomorrowEstimate(profile, history, todayIso, dayEnergy.energy!, hours) }))}
-            />
+            <NightCard energy={dayEnergy} onPick={saveNight} />
           ) : null
         }
         checkin={needCheckin ? <CheckinHero onOpen={onOpenMorning} /> : null}
         // Antes de entrenar, de dónde sales, debajo de la sesión.
         morning={showMorning ? <MorningCard readiness={readiness} /> : null}
+        tomorrow={
+          isToday ? (
+            <PartGuard name="mañana" fallback={null}>
+              <TomorrowRow profile={profile} history={history} goals={profile.goals ?? []} todayIso={todayIso} onOpen={setWeekDay} />
+            </PartGuard>
+          ) : null
+        }
         onOpenDone={() => setShowDone(true)}
         onNavigateToPlanificacion={onNavigateToPlanificacion}
         onAddWorkout={() => setWorkoutSheet({ editing: null })}

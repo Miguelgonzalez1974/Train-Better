@@ -1,6 +1,6 @@
 import { Moon } from 'lucide-react';
 import type { NightFeel } from '../../data/athlete/types';
-import { hoursText, NIGHT_LABEL } from '../../engine/energy';
+import { NIGHT_LABEL } from '../../engine/energy';
 import type { ReadinessScore } from '../../engine/readinessScore';
 import { PartGuard } from '../shell/PartGuard';
 import type { DayEnergy } from './dayEnergy';
@@ -10,8 +10,8 @@ import { MorningBreakdown } from './MorningBreakdown';
 
 const FEELS: NightFeel[] = ['reventado', 'cansado', 'normal', 'bien'];
 
-/** «¿Cómo acabas el día?»: un toque que corrige la energía con la que te vas a dormir y dice con cuánta podrías amanecer. */
-export function NightCard({ energy, onPick, estimates }: { energy: DayEnergy; onPick: (feel: NightFeel) => void; estimates: { hours: number; energy: number }[] }) {
+/** «¿Cómo acabas el día?»: un toque que corrige la energía con la que te vas a dormir (las horas de sueño las da la pulsera; ya no se adivinan). */
+export function NightCard({ energy, onPick }: { energy: DayEnergy; onPick: (feel: NightFeel) => void }) {
   return (
     <section className="day-card px-[13px] py-3" aria-label="¿Cómo acabas el día?" data-testid="night-card">
       <p className="flex items-center gap-2 text-[13px] font-semibold text-white">
@@ -39,11 +39,6 @@ export function NightCard({ energy, onPick, estimates }: { energy: DayEnergy; on
       {energy.nightFeel === 'bien' && energy.computed !== null && energy.energy !== null && energy.energy > energy.computed && (
         <p className="mt-2 text-[11px] font-semibold leading-snug text-good" data-testid="night-gain">
           «Bien» te ha sumado {energy.energy - energy.computed}&nbsp;%.
-        </p>
-      )}
-      {estimates.length > 0 && (
-        <p className="mt-2 text-[11px] leading-snug text-neutral-500">
-          {estimates.map((e, i) => `${i === 0 ? 'Si duermes' : 'con'} ${hoursText(e.hours)}${i === 0 ? ' amanecerás sobre ' : ', sobre '}${e.energy} %`).join('; ')}.
         </p>
       )}
     </section>
