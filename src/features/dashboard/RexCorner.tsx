@@ -163,7 +163,7 @@ export function RexCorner({
    * una pista opcional (`tip`), el botón de su primera acción y el botón «RexLab». Se pliega con la flechita a una sola línea, pero no se
    * quita. null = sin globo fijo (solo el globo que sale un rato).
    */
-  dock?: { stats?: string | null; tip?: string | null } | null;
+  dock?: { stats?: string | null; tip?: string | null; startFolded?: boolean } | null;
 }) {
   const [open, setOpen] = useState(false);
   // Los atajos que el atleta fija o esconde: se recuerdan en este dispositivo, para todas las pantallas.
@@ -195,7 +195,8 @@ export function RexCorner({
     return () => window.clearInterval(t);
   }, [open, hints]);
   const [bubble, setBubble] = useState(false);
-  const [folded, setFolded] = useState(() => dockSeenToday());
+  // Plegado si ya salió entero hoy o si la pantalla ya tiene su propio bloque grande (el check-in) y el globo solo lo taparía.
+  const [folded, setFolded] = useState(() => dockSeenToday() || Boolean(dock?.startFolded));
   const toggleFold = () => setFolded((v) => !v);
   const blocked = useBlockingOverlay();
   const clockActive = useClockActive();

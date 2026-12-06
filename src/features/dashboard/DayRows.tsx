@@ -24,6 +24,7 @@ export function DayRows({
   suggestion,
   onEditMobility,
   top,
+  checkin,
   morning,
   onOpenDone,
   onNavigateToPlanificacion,
@@ -52,6 +53,8 @@ export function DayRows({
   onEditMobility: (id: string) => void;
   /** Lo que va antes de la sesión: la pregunta de la noche. */
   top?: ReactNode;
+  /** El check-in de hoy, si falta: pasa a ser el bloque grande y la sesión espera pequeña debajo. */
+  checkin?: ReactNode;
   /** De dónde sales, antes de entrenar. */
   morning?: ReactNode;
   /** Abre la pantalla del entreno hecho: la sesión del macro y la del programa de ese día. */
@@ -87,7 +90,8 @@ export function DayRows({
           {competitionHeadline(session.competition)}
         </p>
       )}
-      {!hideCard && <SessionCard model={card} energy={sessionEnergy} onOpenPlan={onNavigateToPlanificacion} onOpenDone={onOpenDone} />}
+      {checkin}
+      {!hideCard && <SessionCard model={card} energy={sessionEnergy} onOpenPlan={onNavigateToPlanificacion} onOpenDone={onOpenDone} quiet={Boolean(checkin)} />}
       <ActivityList rows={rows} onAdd={onAddWorkout} onRest={onRest} suggestion={suggestion} pulse={pulse} />
       {morning}
       {extra}

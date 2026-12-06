@@ -88,6 +88,8 @@ interface SessionCardProps {
   energy?: EnergyItem;
   onOpenPlan: () => void;
   onOpenDone: () => void;
+  /** Hay otra cosa más urgente por delante (el check-in): la sesión por hacer va en una fila pequeña. */
+  quiet?: boolean;
 }
 
 /** Lo que restará de energía la sesión si la haces como está planteada. Discontinua porque aún no ha pasado. */
@@ -124,9 +126,27 @@ export function SessionCard(props: SessionCardProps) {
  * La sesión de hoy antes de hacerla: es lo que manda en el Dashboard. Título grande, el esfuerzo previsto y un solo botón de color («Empezar»,
  * que lleva a la sesión); el detalle (peso, WOD, última vez, energía) queda bajo «Ver detalle».
  */
-function PendingHero({ model, energy, onOpenPlan }: SessionCardProps) {
+function PendingHero({ model, energy, onOpenPlan, quiet }: SessionCardProps) {
   const [showing, setShowing] = useState(false);
   const { figures, line, effort } = model;
+  // Con otra cosa por delante (el check-in), la sesión espera en una fila pequeña, sin botón de color.
+  if (quiet) {
+    return (
+      <button type="button" onClick={onOpenPlan} className="day-card flex w-full items-center gap-3 px-4 py-3 text-left" data-testid="session-card" data-kind="pending" data-quiet="true">
+        <span className="min-w-0 flex-1 truncate text-[13px] text-neutral-400">
+          <span className="font-semibold text-neutral-200">Después: </span>
+          {model.title.replace(/^Hoy: /, '')}
+        </span>
+        {effort && (
+          <span className="num shrink-0 text-[13px] text-neutral-400">
+            {effort.planned ? '~' : ''}
+            {effort.value}
+          </span>
+        )}
+        <ChevronRight size={14} className="shrink-0 text-neutral-600" aria-hidden="true" />
+      </button>
+    );
+  }
   const LineIcon = line ? LINE_ICON[line.icon] : Clock;
   const hasEnergy = Boolean(energy && !energy.done && energy.cost > 0);
   const hasDetail = figures.length > 0 || Boolean(line) || hasEnergy;

@@ -63,6 +63,7 @@ import { shiftIso } from '../../engine/energy';
 import { MOBILITY_ZONE_LABEL, type MobilityZone } from '../../data/mobility';
 import { activePainAreas, mobilitySeed, restRoutine, sessionPatterns, suggestMobilityZones, withMobilityDone } from '../../engine/mobility';
 import { MorningCard, NightCard } from './EnergyCards';
+import { CheckinHero, DayVerdict } from './DayVerdict';
 import { WorkoutSheet } from './WorkoutSheet';
 import { explainEnergy } from '../../engine/explainNumbers';
 import { explainDone, explainEffort, explainLoad, explainObjective, explainPlanned, explainReadiness, type ExplainId } from '../../engine/explainNumbers';
@@ -496,6 +497,8 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
   // La pregunta de la noche sale a partir de las 20:00 (o si ya la contestaste); de dónde sales, antes de entrenar.
   const askNight = isToday && dayEnergy.computed !== null && (new Date().getHours() >= NIGHT_FROM_HOUR || dayEnergy.nightFeel !== undefined);
   const showMorning = isToday && !askNight && todayReadiness !== undefined && !dayEnergy.items.some((i) => i.done);
+  // Sin check-in, antes de la noche y sin nada hecho, lo primero del día es el check-in: es el bloque grande y la sesión espera pequeña.
+  const needCheckin = isToday && !askNight && todayReadiness === undefined && !restMarked && !dayEnergy.items.some((i) => i.done);
 
   // La cabecera del chip «Nivel» del Escáner (solo cuenta hoy). Si algo de los datos la rompiera al calcularla, no sale en vez de romper el Resumen.
   const levelOpen = scanner === 'nivel';
@@ -825,7 +828,7 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
         }}
         ask={askRex}
         hints={REX_HINTS.dashboard}
-        dock={{ stats: rexDockStats, tip: ringHintPending ? 'Toca un aro o un número para ver de dónde sale.' : null }}
+        dock={{ stats: rexDockStats, tip: ringHintPending ? 'Toca un aro o un número para ver de dónde sale.' : null, startFolded: needCheckin }}
         suggestion={rexPick.current}
         waiting={rexPick.waiting}
         typedAlready={wasTyped(rexMemory, rexPick.current.id, todayIso)}
@@ -955,6 +958,13 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
       />
       </div>
 
+      {/* Hoy en palabras: lo que dice el consejo del día (lee lo mismo que los aros); los números quedan al tocar un aro. */}
+      {isToday && advice.lead && (
+        <PartGuard name="la frase de hoy" fallback={null}>
+          <DayVerdict lead={advice.lead} reason={advice.reason} />
+        </PartGuard>
+      )}
+
       {/* Tu día: la tarjeta de la sesión (las cifras que importan) y las demás filas. */}
       <DayRows
         isToday={isToday}
@@ -976,6 +986,7 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
             />
           ) : null
         }
+        checkin={needCheckin ? <CheckinHero onOpen={onOpenMorning} /> : null}
         // Antes de entrenar, de dónde sales, debajo de la sesión.
         morning={showMorning ? <MorningCard readiness={readiness} /> : null}
         onOpenDone={() => setShowDone(true)}
