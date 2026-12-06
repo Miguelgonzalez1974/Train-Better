@@ -123,6 +123,7 @@ import { dropTestDaySessions } from '../planificacion/testActions';
 import { addSubirPrGoal } from './rexAnalysis';
 import { Movilidad } from '../movilidad/Movilidad';
 import { Modal } from '../shell/Modal';
+import { MoreMenu } from './MoreMenu';
 import { NutritionModal } from './NutritionModal';
 
 
@@ -160,6 +161,8 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
     return act === 'historial' ? 'diario' : act === 'constancia' || act === 'volumen' ? act : null;
   });
   const [showNutrition, setShowNutrition] = useState(false);
+  /** La ventana «Más» del botón de la cabecera (historial, marcas y peso). */
+  const [showMore, setShowMore] = useState(false);
   // Lo que otra pantalla deja dicho al llegar: «Mi perfil» abre el Escáner en «Nivel»; «Mis marcas» abre esa ventana (con un levantamiento desplegado si viene).
   const [handed] = useState<string | null>(() => handoff.peek('analisis-tab'));
   const handedMarks = handed === 'marcas' || handed?.startsWith('marcas:') ? { key: (handed.split(':')[1] as MarkKey | undefined) ?? null } : null;
@@ -939,7 +942,13 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
       )}
 
       {/* Selector de día y pestañas, al estilo Whoop: el día elegido manda sobre todo lo de debajo. */}
-      <DayHeader dayIso={dayIso} macro={macroChip(profile.macrocycles, todayIso, todaySession?.competition?.daysToEvent ?? null)} onOpenMacro={() => onNavigateToObjetivos()} />
+      <DayHeader
+        dayIso={dayIso}
+        macro={macroChip(profile.macrocycles, todayIso, todaySession?.competition?.daysToEvent ?? null)}
+        onOpenMacro={() => onNavigateToObjetivos()}
+        onOpenMore={() => setShowMore(true)}
+      />
+      {showMore && <MoreMenu onClose={() => setShowMore(false)} onHistory={() => setTrainingView('diario')} onMarks={() => openMarks()} onWeight={openWeight} />}
       {/* La semana a la vista: tocar un día lo mira aquí; los que faltan y los pasados sin apuntar abren su ventana. Si fallara, vuelve el selector de siempre. */}
       <PartGuard name="la semana" fallback={<DaySelector dayIso={dayIso} todayIso={todayIso} onChange={setDayIso} left={<ThemeToggle round />} />}>
         <WeekRibbon
