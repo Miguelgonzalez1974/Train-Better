@@ -64,6 +64,8 @@ import { MOBILITY_ZONE_LABEL, type MobilityZone } from '../../data/mobility';
 import { activePainAreas, mobilitySeed, restRoutine, sessionPatterns, suggestMobilityZones, withMobilityDone } from '../../engine/mobility';
 import { MorningCard, NightCard } from './EnergyCards';
 import { CheckinHero, DayVerdict } from './DayVerdict';
+import { WeekRibbon } from './WeekRibbon';
+import { WeekDayModal } from '../planificacion/WeekDayModal';
 import { WorkoutSheet } from './WorkoutSheet';
 import { explainEnergy } from '../../engine/explainNumbers';
 import { explainDone, explainEffort, explainLoad, explainObjective, explainPlanned, explainReadiness, type ExplainId } from '../../engine/explainNumbers';
@@ -194,6 +196,8 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
   const [weekMoveMemory, setWeekMoveMemory] = useState<WeekMoveMemory>(() => loadWeekMoveMemory(typeof window !== 'undefined' ? window.localStorage : null));
   // Día que se está mirando (hoy por defecto).
   // Se abre en ese día si Planificación manda aquí a mirar uno ya hecho (la tira de la semana): `dia:yyyy-mm-dd`. Un día futuro o mal escrito no vale.
+  /** El día de la tira de la semana cuya ventana está abierta (uno que falta o uno pasado sin apuntar). */
+  const [weekDay, setWeekDay] = useState<Date | null>(null);
   const [dayIso, setDayIso] = useState(() => {
     const today = toLocalIsoDate(new Date());
     const act = handoff.peek('dash-act');
@@ -936,7 +940,34 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
 
       {/* Selector de día y pestañas, al estilo Whoop: el día elegido manda sobre todo lo de debajo. */}
       <DayHeader dayIso={dayIso} macro={macroChip(profile.macrocycles, todayIso, todaySession?.competition?.daysToEvent ?? null)} onOpenMacro={() => onNavigateToObjetivos()} />
-      <DaySelector dayIso={dayIso} todayIso={todayIso} onChange={setDayIso} left={<ThemeToggle round />} />
+      {/* La semana a la vista: tocar un día lo mira aquí; los que faltan y los pasados sin apuntar abren su ventana. Si fallara, vuelve el selector de siempre. */}
+      <PartGuard name="la semana" fallback={<DaySelector dayIso={dayIso} todayIso={todayIso} onChange={setDayIso} left={<ThemeToggle round />} />}>
+        <WeekRibbon
+          profile={profile}
+          history={history}
+          goals={profile.goals ?? []}
+          todayIso={todayIso}
+          dayIso={dayIso}
+          onSelectDay={setDayIso}
+          onOpenDay={setWeekDay}
+          left={<ThemeToggle round />}
+        />
+      </PartGuard>
+      {weekDay && (
+        <WeekDayModal
+          profile={profile}
+          history={history}
+          goals={profile.goals ?? []}
+          date={weekDay}
+          todayIso={todayIso}
+          onClose={() => setWeekDay(null)}
+          onLoggedDay={() => {
+            setHistory(athleteRepository.getHistory());
+            setProfile(athleteRepository.getProfile());
+          }}
+          onRestChange={() => setProfile(athleteRepository.getProfile())}
+        />
+      )}
       {/*
         El estado del día: el check-in (el primer gesto de la mañana: al contestar se fija el objetivo de esfuerzo y se
         rehace la sesión) y los dos anillos, esfuerzo y preparación. Tocar un número le pregunta a Rex de dónde sale.

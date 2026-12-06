@@ -1,68 +1,16 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState } from 'react';
 import { appNav } from '../../lib/appNav';
 import { handoff } from '../../lib/handoff';
-import { Check, ChevronLeft, ChevronRight, Dumbbell, Ghost, Moon, Shuffle, Zap, Flag } from 'lucide-react';
-import { addDaysIso, getDayPlan, getWeekdayIndex, toLocalIsoDate } from '../../engine/periodization';
-import { generateSessionForDate, hasActiveTrainingStructure, isCachedSessionOrphaned, isCachedSessionStale } from '../../engine/generateSession';
-import { athleteRepository } from '../../data/athlete/athleteRepository';
-import type { AthleteProfile, DailySession, DayLightInfo, Goal, SessionHistoryEntry, LevelTestKey } from '../../data/athlete/types';
-import { feltLight } from '../../engine/dayLight';
-import { Modal } from '../shell/Modal';
-import { CompanionDayBlock } from './CompanionDayBlock';
-import { DaySessionBlocks } from './DaySessionBlocks';
+import { Check, ChevronLeft, ChevronRight, Dumbbell, Moon, Zap, Flag } from 'lucide-react';
+import { addDaysIso, toLocalIsoDate } from '../../engine/periodization';
+import type { AthleteProfile, Goal, SessionHistoryEntry } from '../../data/athlete/types';
 import { testName } from '../../engine/levelTestPlan';
-import { TestPostponed } from './LevelTestCards';
-import { TrainingTimer } from './TrainingTimer';
-import { clockPropsFor } from './clockProps';
-import { ensureWeekLocked } from './weeklyLock';
-import { PastDayDeck } from './PastDayDeck';
-import { RepeatWodModal } from './RepeatWodModal';
-import { applyRepeatedWod, listRepeatableWods } from '../../engine/wodRepeat';
-import { estimatePlannedStrain, strainFit } from '../../engine/plannedStrain';
-import { buildStrainTarget } from '../../engine/strainTarget';
-import { dayStrain } from '../../engine/strain';
-import { isRestMarked, withRestMarked, withRestUnmarked } from '../../engine/restDays';
-
-const DAY_LABELS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
-
-function startOfWeek(date: Date): Date {
-  const start = new Date(date);
-  start.setDate(start.getDate() - getWeekdayIndex(date));
-  start.setHours(0, 0, 0, 0);
-  return start;
-}
+import { strainFit } from '../../engine/plannedStrain';
+import { buildWeekDays, DAY_LABELS, startOfWeek, weekDatesOf } from './weekDays';
+import { WeekDayModal } from './WeekDayModal';
 
 function formatShort(date: Date): string {
   return new Intl.DateTimeFormat('es', { day: 'numeric', month: 'short' }).format(date);
-}
-
-/** Botón discreto con la luna para marcar (o quitar) un descanso elegido. */
-function RestButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
-  return (
-    <button
-      onClick={onClick}
-      className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-neutral-300 transition-colors duration-200 hover:bg-white/[0.08]"
-    >
-      <Moon size={13} strokeWidth={2.5} aria-hidden="true" />
-      {children}
-    </button>
-  );
-}
-
-/** Lo que se dibuja de cada día de la semana. */
-interface WeekDay {
-  kind: 'done' | 'missed' | 'planned' | 'rest';
-  /** El test de nivel previsto ese día (si se aplaza, no se marca). */
-  test?: LevelTestKey;
-  /** Descanso que el atleta marcó a propósito ("Hoy descanso"), no el que toca por la plantilla. */
-  chosen?: boolean;
-  /** Esfuerzo (0-100): el real si está hecho, el previsto si no. */
-  strain: number;
-  emphasis?: 'fuerza' | 'metcon';
-  /** Color del semáforo de hoy (solo hoy y con el check-in hecho). */
-  light?: DayLightInfo['color'];
-  /** Franja del objetivo del día; `estimated` = aún no está fijado (día que falta o hoy sin check-in). */
-  band?: { low: number; high: number; estimated: boolean };
 }
 
 interface WeekStripProps {
@@ -81,7 +29,6 @@ interface WeekStripProps {
 }
 
 export function WeekStrip({ profile, history, goals, today = new Date(), onLoggedDay, onLoggingChange, onRestChange, initialDate }: WeekStripProps) {
-  const { trainingDaysPerWeek } = profile;
   const [weekOffset, setWeekOffset] = useState(0);
   const [expanded, setExpanded] = useState<number | null>(() => {
     if (!initialDate || initialDate <= toLocalIsoDate(today)) return null;
@@ -89,137 +36,14 @@ export function WeekStrip({ profile, history, goals, today = new Date(), onLogge
     const index = Array.from({ length: 7 }, (_, i) => addDaysIso(toLocalIsoDate(first), i)).indexOf(initialDate);
     return index >= 0 ? index : null;
   });
-  /** Día (índice de la semana) cuyo formulario de registro está abierto. */
-  const [loggingFor, setLoggingFor] = useState<number | null>(null);
-  useEffect(() => {
-    onLoggingChange?.(loggingFor !== null);
-    return () => onLoggingChange?.(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loggingFor]);
-  /** Aviso de «Otro WOD» en la ventana de un día (por ejemplo, que ese WOD está fijado). */
-  const [wodNote, setWodNote] = useState<string | null>(null);
-  /** El selector «Repetir un WOD que ya hice» abierto desde la ventana de un día. */
-  const [repeatOpen, setRepeatOpen] = useState(false);
-  useEffect(() => {
-    setWodNote(null);
-    setRepeatOpen(false);
-  }, [expanded, weekOffset]);
-  const repeatableWods = useMemo(() => (repeatOpen ? listRepeatableWods(history, profile) : []), [repeatOpen, history, profile]);
   const todayIso = toLocalIsoDate(today);
-  /** Marca o quita el descanso elegido de un día (se guarda en el perfil y el padre lo relee). */
-  const setRest = (iso: string, on: boolean) => {
-    const current = athleteRepository.getProfile();
-    athleteRepository.saveProfile(on ? withRestMarked(current, iso) : withRestUnmarked(current, iso));
-    setExpanded(null);
-    onRestChange?.();
-  };
-  const monday = startOfWeek(today);
-  monday.setDate(monday.getDate() + weekOffset * 7);
-  const weekDates = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(monday);
-    d.setDate(d.getDate() + i);
-    return d;
-  });
-
-  /** La sesión prevista de un día aún sin registrar: la cacheada o, si no la hay, la generada y sellada. */
-  const sessionFor = (date: Date): DailySession | null => {
-    const dateIso = toLocalIsoDate(date);
-    const cached = athleteRepository.getCachedSession(dateIso);
-    // Ignora una sesión periodizada huérfana (su macro/programa se borró) —se limpia de verdad al
-    // borrar la estructura— o generada por una versión anterior del motor (se regenera abajo,
-    // determinista, y se re-cachea sellada). Aquí solo hay días futuros sin registrar.
-    // El bloqueo semanal se resuelve antes de servir la cache: una re-planificacion tras un dia
-    // perdido puede dejar la sesion cacheada de este dia contradiciendo al bloqueo nuevo.
-    const structured = hasActiveTrainingStructure(profile, dateIso);
-    const lockedProfile = structured ? ensureWeekLocked(profile, history, goals, dateIso) : profile;
-    if (
-      cached &&
-      !isCachedSessionOrphaned(cached, profile, dateIso) &&
-      !isCachedSessionStale(cached, lockedProfile.weeklyLocks?.[dateIso], history, lockedProfile.painFlags, lockedProfile.regenVariants?.[dateIso] ?? 0)
-    ) {
-      return cached;
-    }
-    // Sin macrociclo NI programa de fuerza activo ese dia y nada elegido todavia: no se
-    // auto-genera ni se muestra "Mantenimiento" — mismo criterio que la vista de "Sesion de hoy".
-    if (!structured) return null;
-    const fresh = generateSessionForDate(lockedProfile, history, date, goals);
-    athleteRepository.saveCachedSession(fresh);
-    return fresh;
-  };
-
-  /**
-   * «Otro WOD» para un día que aún no ha llegado: sube la variante de ese día (`profile.regenVariants`, la misma que usa «Otro WOD» de hoy) hasta
-   * que sale un WOD distinto, y deja esa sesión guardada para ese día. Si el WOD está fijado por la semana (test, referencia), lo dice y no cambia nada.
-   */
-  const regenerateWodFor = (date: Date) => {
-    const dateIso = toLocalIsoDate(date);
-    const wodSignature = (s: DailySession | null) =>
-      (s?.blocks ?? []).filter((b) => b.block === 'wod').map((b) => `${b.movementId}|${b.reps ?? ''}|${b.format ?? ''}|${b.wodPart ?? ''}`).join(';');
-    const current = athleteRepository.getProfile();
-    const structured = hasActiveTrainingStructure(current, dateIso);
-    const locked = structured ? ensureWeekLocked(current, history, goals, dateIso) : current;
-    const before = wodSignature(sessionFor(date));
-    const base = locked.regenVariants?.[dateIso] ?? 0;
-    for (let k = 1; k <= 4; k++) {
-      const merged = { ...(locked.regenVariants ?? {}), [dateIso]: base + k };
-      const recent = Object.fromEntries(Object.keys(merged).sort().slice(-14).map((d) => [d, merged[d]]));
-      const candidateProfile: AthleteProfile = { ...locked, regenVariants: recent };
-      const candidate = generateSessionForDate(candidateProfile, history, date, candidateProfile.goals);
-      if (wodSignature(candidate) === before) continue;
-      athleteRepository.saveProfile(candidateProfile);
-      athleteRepository.saveCachedSession(candidate);
-      setWodNote(null);
-      onRestChange?.();
-      return;
-    }
-    setWodNote('El WOD de ese día está fijado por la semana (día de test o de referencia), así que no hay otro que dar.');
-  };
-
-  /** La sesión que había prevista para un día pasado sin registrar: la cacheada (la que se vio ese día) o, si no, la que se generó con el historial de entonces. */
-  const plannedForPast = (date: Date): DailySession | null => {
-    const dateIso = toLocalIsoDate(date);
-    const cached = athleteRepository.getCachedSession(dateIso);
-    if (cached && !isCachedSessionOrphaned(cached, profile, dateIso)) return cached;
-    if (!hasActiveTrainingStructure(profile, dateIso)) return null;
-    return generateSessionForDate(profile, history.filter((h) => h.date < dateIso), date, goals);
-  };
-
-  const expandedPreview = useMemo<DailySession | null>(() => {
-    if (expanded === null) return null;
-    const date = weekDates[expanded];
-    const dateIso = toLocalIsoDate(date);
-    if (dateIso === todayIso) return null;
-    if (history.some((h) => h.date === dateIso)) return null;
-    if (dateIso < todayIso) return null;
-    return sessionFor(date);
-  }, [expanded, weekOffset, profile, history, goals]);
+  const weekDates = weekDatesOf(today, weekOffset);
 
   /**
    * Lo que se pinta en cada día de un vistazo: qué fue (hecho, no registrado, previsto, descanso), cuánto esfuerzo (real si
    * ya se hizo, previsto si no: la misma estimación de la sesión de hoy) y de qué va (fuerza o metcon).
    */
-  const days = useMemo(
-    () =>
-      weekDates.map((date, index): WeekDay => {
-        const dateIso = toLocalIsoDate(date);
-        const entry = history.find((h) => h.date === dateIso);
-        const isTrainingDay = getDayPlan(index, trainingDaysPerWeek).isTrainingDay;
-        // La franja es el objetivo del día. El de ayer y el de hoy es el que se fijó por la mañana; el de los días que faltan
-        // no existe todavía (se fija con el check-in de ese día) y se estima con lo que se sabe hoy.
-        const stored = profile.strainTargets?.[dateIso];
-        const futureOrToday = dateIso >= todayIso;
-        const band = stored ?? (futureOrToday ? buildStrainTarget(profile, history, dateIso) : undefined);
-        const bandInfo = band ? { low: band.low, high: band.high, estimated: dateIso > todayIso || band.provisional } : undefined;
-        if (entry) return { kind: 'done', strain: dayStrain(entry) ?? 0, band: bandInfo };
-        if (dateIso <= todayIso && isRestMarked(profile.restDates, dateIso)) return { kind: 'rest', strain: 0, chosen: true };
-        if (dateIso < todayIso) return { kind: isTrainingDay ? 'missed' : 'rest', strain: 0, band: isTrainingDay ? bandInfo : undefined };
-        const session = isTrainingDay ? sessionFor(date) : null;
-        if (!session || session.isRestDay) return { kind: 'rest', strain: 0 };
-        const planned = estimatePlannedStrain(session, history);
-        return { kind: 'planned', strain: planned?.strain ?? 0, emphasis: session.dayEmphasis, light: dateIso === todayIso && session.dayLight ? feltLight(session.dayLight) : undefined, band: bandInfo, test: session.levelTest?.key };
-      }),
-    [weekOffset, profile, history, goals],
-  );
+  const days = useMemo(() => buildWeekDays(profile, history, goals, todayIso, weekDates), [weekOffset, profile, history, goals]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Eje vertical común a toda la semana: de unos 12 puntos bajo lo más bajo a unos 10 sobre lo más alto (franjas incluidas),
   // para que las barras y las franjas de distintos días se comparen y no queden aplastadas.
@@ -369,118 +193,19 @@ export function WeekStrip({ profile, history, goals, today = new Date(), onLogge
         })}
       </div>
       </div>
-      {expanded !== null &&
-        (() => {
-          const date = weekDates[expanded];
-          const dateIso = toLocalIsoDate(date);
-          const entry = history.find((h) => h.date === dateIso);
-          const isPast = dateIso < todayIso;
-          const isToday = dateIso === todayIso;
-          // El crono de la vista previa de otro día: cronometra el WOD de ese día (con su cinta y su fantasma) y no guarda nada.
-          const previewClock =
-            !entry && !isPast && !isToday && expandedPreview && !expandedPreview.isRestDay && expandedPreview.source !== 'custom'
-              ? clockPropsFor(expandedPreview, history, profile.wodGhosts ?? [])
-              : null;
-
-          return (
-            <>
-            {loggingFor === expanded && onLoggedDay && (
-              <PastDayDeck
-                dateIso={dateIso}
-                planned={plannedForPast(date)}
-                onClose={() => setLoggingFor(null)}
-                onSaved={() => {
-                  setLoggingFor(null);
-                  setExpanded(null);
-                  onLoggedDay();
-                }}
-              />
-            )}
-            <Modal open={loggingFor !== expanded} onClose={() => { setExpanded(null); setLoggingFor(null); }} title={`${DAY_LABELS[expanded]} · ${dateIso}`}>
-              {isPast ? (
-                <div className="flex flex-col items-start gap-3">
-                  {isRestMarked(profile.restDates, dateIso) ? (
-                    <>
-                      <p className="text-sm text-neutral-400">Descanso elegido</p>
-                      <RestButton onClick={() => setRest(dateIso, false)}>Quitar la marca</RestButton>
-                    </>
-                  ) : (
-                    <>
-                      <p className="text-sm text-neutral-500">No registrado</p>
-                      {onLoggedDay && (
-                        // Abre las mismas tarjetas que «He acabado la sesión», a pantalla completa y con la fecha de ese día.
-                        <button
-                          onClick={() => setLoggingFor(expanded)}
-                          className="rounded-lg bg-brand-orange px-4 py-2 text-sm font-semibold text-black shadow-md shadow-brand-orange/20 transition-all duration-200 hover:bg-brand-orange-dark"
-                        >
-                          Registrar este día
-                        </button>
-                      )}
-                      <RestButton onClick={() => setRest(dateIso, true)}>Descansé este día</RestButton>
-                    </>
-                  )}
-                </div>
-              ) : isToday ? (
-                <div className="flex flex-col items-start gap-3">
-                  <p className="text-sm text-neutral-400">{isRestMarked(profile.restDates, dateIso) ? 'Hoy es un descanso elegido.' : 'Consulta el detalle completo en «Sesión de hoy».'}</p>
-                  {isRestMarked(profile.restDates, dateIso) ? (
-                    <RestButton onClick={() => setRest(dateIso, false)}>Quitar la marca</RestButton>
-                  ) : (
-                    <RestButton onClick={() => setRest(dateIso, true)}>Hoy descanso</RestButton>
-                  )}
-                </div>
-              ) : expandedPreview?.isRestDay ? (
-                <p className="text-sm text-neutral-400">Descanso</p>
-              ) : expandedPreview ? (
-                <>
-                  {expandedPreview.levelTestPostponed && (
-                    <div className="mb-3">
-                      <TestPostponed profile={profile} testKey={expandedPreview.levelTestPostponed.key} reason={expandedPreview.levelTestPostponed.reason} date={dateIso} />
-                    </div>
-                  )}
-                  <DaySessionBlocks session={expandedPreview} clockScope="preview" />
-                  {/* Cambiar el WOD de un día que aún no ha llegado (el de hoy se cambia desde RexLab). */}
-                  {expandedPreview.blocks.some((b) => b.block === 'wod') && (
-                    <div className="mt-3 flex flex-col items-start gap-2">
-                      <button
-                        onClick={() => regenerateWodFor(date)}
-                        className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-neutral-200 transition-colors duration-200 hover:bg-white/[0.08]"
-                      >
-                        <Shuffle size={13} strokeWidth={2.5} aria-hidden="true" />
-                        Otro WOD para este día
-                      </button>
-                      <button
-                        onClick={() => setRepeatOpen(true)}
-                        className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-neutral-200 transition-colors duration-200 hover:bg-white/[0.08]"
-                      >
-                        <Ghost size={13} strokeWidth={2.5} aria-hidden="true" />
-                        Repetir WOD fantasma
-                      </button>
-                      {wodNote && <p className="text-[11px] leading-relaxed text-warn">{wodNote}</p>}
-                    </div>
-                  )}
-                </>
-              ) : (
-                <p className="text-sm text-neutral-400">Sin macrociclo activo ese día todavía — ese día decides tú qué hacer.</p>
-              )}
-              {/* El programa de fuerza (Texas) de ese día: lo hecho o la sesión prevista. */}
-              <CompanionDayBlock profile={profile} history={history} dateIso={dateIso} todayIso={todayIso} />
-            </Modal>
-            <RepeatWodModal
-              open={repeatOpen && Boolean(expandedPreview)}
-              onClose={() => setRepeatOpen(false)}
-              list={repeatableWods}
-              onPick={(w) => {
-                if (!expandedPreview) return;
-                athleteRepository.saveCachedSession(applyRepeatedWod(expandedPreview, w.blocks));
-                setRepeatOpen(false);
-                onRestChange?.();
-              }}
-            />
-            {previewClock && <TrainingTimer scope="preview" caps={previewClock.caps} track={previewClock.track} />}
-            </>
-          );
-        })()}
+      {expanded !== null && (
+        <WeekDayModal
+          profile={profile}
+          history={history}
+          goals={goals}
+          date={weekDates[expanded]}
+          todayIso={todayIso}
+          onClose={() => setExpanded(null)}
+          onLoggedDay={onLoggedDay}
+          onLoggingChange={onLoggingChange}
+          onRestChange={onRestChange}
+        />
+      )}
     </div>
   );
 }
