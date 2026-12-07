@@ -159,7 +159,7 @@ export function RexAssistant({
     setPhase('done');
     setMood('lift');
     setNodeId(null);
-    push('rex', `Listo: ${items.length} ${items.length === 1 ? 'cosa creada' : 'cosas creadas'}. Ya las tienes en Objetivos y en Planificación.`);
+    push('rex', `Listo: ${items.length} ${items.length === 1 ? 'cosa creada' : 'cosas creadas'}. Ya las tienes en Objetivos y en Sesión.`);
     window.setTimeout(() => setMood('happy'), reduced ? 0 : 2800);
   }
 

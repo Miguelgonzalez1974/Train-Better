@@ -217,7 +217,7 @@ function strengthArea(profile: AthleteProfile, history: SessionHistoryEntry[], t
   const real = realPrs(profile, history);
   const { prs } = profile;
   if (!real.has('backSquat') || prs.backSquat <= 0) {
-    return emptyArea('fuerza', title, 'Aún sin marcas reales para compararlas.', 'Anota tu sentadilla y tus levantamientos básicos (en Planificación → Tu perfil).');
+    return emptyArea('fuerza', title, 'Aún sin marcas reales para compararlas.', 'Anota tu sentadilla y tus levantamientos básicos (en Dashboard → Más → Mis marcas).');
   }
   const bw = [...(profile.bodyweightLog ?? [])].sort((a, b) => a.date.localeCompare(b.date)).pop()?.kg;
   const fmt = (kg: number) => (bw ? `${num1(kg / bw)}× tu peso` : `${Math.round(kg)} kg`);

@@ -892,8 +892,10 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
             todaySession={todaySession}
             onOpenDay={(iso) => {
               setWeekWindow(null);
-              if (iso !== todayIso) handoff.put('plan-act', `dia:${iso}`);
-              onNavigateToPlanificacion();
+              // Hoy: a la pestaña Sesión. Otro día: uno hecho se mira aquí; uno que falta o sin apuntar abre su ventana (la de la tira).
+              if (iso === todayIso) return onNavigateToPlanificacion();
+              if (iso < todayIso && history.some((h) => h.date === iso)) return setDayIso(iso);
+              setWeekDay(new Date(`${iso}T12:00:00`));
             }}
             review={
               weekWindow.review

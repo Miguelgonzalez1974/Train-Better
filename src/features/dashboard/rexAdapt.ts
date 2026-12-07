@@ -79,6 +79,6 @@ export function adaptRefusalAnswer(reason: AdaptRefusal | 'hecha' | 'nada-que-de
     case 'dejaria-vacia':
       return { lead: 'Eso la dejaría vacía.', tone: 'mid', text: 'Quitar todo no tiene sentido: dime qué parte prefieres mantener («solo fuerza», «solo el WOD»).', actions: [] };
     case 'nada-que-deshacer':
-      return { lead: 'Nada que deshacer.', tone: 'info', text: 'No he cambiado la sesión de hoy desde que abriste Planificación.', actions: [] };
+      return { lead: 'Nada que deshacer.', tone: 'info', text: 'No he cambiado la sesión de hoy desde que abriste Sesión.', actions: [] };
   }
 }

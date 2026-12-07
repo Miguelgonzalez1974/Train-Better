@@ -98,7 +98,7 @@ export function MobilityGuide({
       </div>
 
       <p className="text-center text-[13px] leading-relaxed text-neutral-300">
-        {skippedNote ? 'Vale, lo salto. Si la zona te molesta, avísale a Rex en Planificación para que la tenga en cuenta.' : phase.exercise.how}
+        {skippedNote ? 'Vale, lo salto. Si la zona te molesta, avísale a Rex en Sesión para que la tenga en cuenta.' : phase.exercise.how}
       </p>
 
       <a

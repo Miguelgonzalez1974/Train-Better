@@ -67,8 +67,6 @@ import { applyMacroReview, buildWeeklyMacroReview, withMacroWeekReviewed } from 
 import { buildNextMacroSuggestion } from '../../engine/nextMacroSuggestion';
 import { qualifiesForE1RMEstimate } from '../../engine/e1rm';
 import { findTopWorkSet } from '../../engine/setFeedback';
-import { WeekStrip } from './WeekStrip';
-import { SeasonMapCompact, SeasonMapFull } from '../objetivos/SeasonMap';
 import { DaySessionBlocks } from './DaySessionBlocks';
 import { wodDoneInfos } from '../../engine/wodDone';
 import { workDoneLines } from './workDoneLines';
@@ -116,7 +114,7 @@ import { handoff } from '../../lib/handoff';
 import { rexBus } from '../../lib/rexBus';
 import type { LabSection } from '../dashboard/RexCorner';
 import { generateCompanionSession } from '../../engine/generateSession';
-import { acceptedCompanionLoad, withExtraLoad } from '../../engine/companionLoad';
+import { acceptedCompanionLoad } from '../../engine/companionLoad';
 import { clockTime } from '../../engine/energy';
 import { acceptCompanion, companionStatus, declineCompanion, isCompanionTestSession, pauseCompanion, skipCompanion } from '../../engine/strengthCompanion';
 import { feltLight, LIGHT_LABEL, levelTestDue, withTodayChoice } from '../../engine/dayLight';
@@ -137,7 +135,6 @@ import { resetUpcomingSessions } from '../../lib/sessionCacheReset';
 import { testNotice } from '../../engine/levelTestPlan';
 import { TestDayCard, TestNotice, TestPostponed, TestResultCard } from './LevelTestCards';
 import { postponeTest } from './testActions';
-import { ProfileEmphasisLine } from './ProfileEmphasis';
 import { clockFormFor, isFormUntouched, pickClockStop, readClockRuns } from './workoutClockResult';
 import { estimateSessionMinutes } from '../../lib/sessionDuration';
 import { timeLimitFor, weekdayPlural } from '../../engine/rexNotes';
@@ -240,11 +237,9 @@ function loadTodaySessionBase(
 
 interface PlanificacionProps {
   onNavigateToObjetivos: () => void;
-  /** Abre Objetivos → Perfil (desde la línea de lo que el diagnóstico inclina). */
-  onNavigateToPerfil: () => void;
 }
 
-export function Planificacion({ onNavigateToObjetivos, onNavigateToPerfil }: PlanificacionProps) {
+export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
   const [profile, setProfile] = useState<AthleteProfile>(() => athleteRepository.getProfile());
   const [history, setHistory] = useState<SessionHistoryEntry[]>(() => athleteRepository.getHistory());
   const goals = profile.goals;
@@ -271,8 +266,6 @@ export function Planificacion({ onNavigateToObjetivos, onNavigateToPerfil }: Pla
   }
   /** «He acabado la sesión»: el mazo de tarjetas para anotar lo hecho al terminar (una por parte, con los pesos de cada serie y el cierre al final). */
   const [reviewMode, setReviewMode] = useState(false);
-  /** Las tarjetas de anotar un día pasado (desde la tira de la semana) están abiertas: Rex se aparta, como con las de hoy. */
-  const [pastLogging, setPastLogging] = useState(false);
   /** Guarda las series que hay en pantalla en el mazo de anotar; se llama justo antes de registrar la sesión. */
   const reviewCommit = useRef<(() => SessionBlockResult[] | undefined) | null>(null);
   /** «Hice otra cosa» con ejercicios: la sesión que se está anotando en las tarjetas, aún sin guardar. */
@@ -293,7 +286,6 @@ export function Planificacion({ onNavigateToObjetivos, onNavigateToPerfil }: Pla
   const correctionRef = useRef<{ snapshot: DaySnapshot; sessionBefore: DailySession } | null>(null);
   /** Los minutos que ya estaban anotados en la sesión que se corrige: el cierre los enseña en vez de la estimación. */
   const correctionPrefill = useRef<{ durationMin: number } | null>(null);
-  const [showSeasonMap, setShowSeasonMap] = useState(false);
   const [showComplexes, setShowComplexes] = useState(false);
   /** «Repetir un WOD que ya hice»: el selector abierto. */
   const [showRepeat, setShowRepeat] = useState(false);
@@ -418,7 +410,6 @@ export function Planificacion({ onNavigateToObjetivos, onNavigateToPerfil }: Pla
   const hardnessLearn = useMemo(() => learnHardness(profile, history, todayIso), [profile, history, todayIso]);
   // La carga del programa de fuerza que convive con el macro cuenta en el esfuerzo (ver `engine/companionLoad.ts`): la tira de la semana lo enseña con ella
   // y la previsión de hoy suma la sesión del programa si ya has aceptado hacerla. Lo que aprende el coach sigue con el historial del macro solo.
-  const loadHistory = useMemo(() => withExtraLoad(profile, history), [history, profile.companionLog, profile.workouts]);
   const companionExtra = useMemo(() => acceptedCompanionLoad(profile, todayIso, (p) => generateCompanionSession(profile, history, p, todayIso, { neutral: true })), [profile, history, todayIso]);
   const plannedStrain = useMemo(
     () => (session && !alreadyCompletedToday ? estimatePlannedStrain(session, history, strainBias + (session.hardness ? hardnessLearn.bias : 0), companionExtra) : null),
@@ -1087,22 +1078,6 @@ export function Planificacion({ onNavigateToObjetivos, onNavigateToPerfil }: Pla
     setShowCompletePanel(false);
   }
 
-  /**
-   * Se registró un día pasado que se había quedado sin apuntar (ver LogPastDay). El historial y el perfil (fechas de entreno, trabajo del día)
-   * se vuelven a leer, y la sesión de hoy se rehace si aún no se ha tocado: el coach ya sabe que ese día se entrenó (y no fue descanso).
-   */
-  function handleLoggedPastDay() {
-    const nextHistory = athleteRepository.getHistory();
-    const nextProfile = athleteRepository.getProfile();
-    setHistory(nextHistory);
-    setProfile(nextProfile);
-    setWorkLog(athleteRepository.getWorkLog());
-    if (session && !history.some((h) => h.date === session.date) && !session.editedByAthlete && session.source !== 'custom') {
-      const next = generateSessionForDate(nextProfile, nextHistory, new Date(), nextProfile.goals);
-      athleteRepository.saveCachedSession(next);
-      setSession(next);
-    }
-  }
 
   /**
    * Para anotar lo que se hizo hace falta la sesión prevista de hoy. Si no está (se anuló el registro y quedó una sesión propia, o ninguna) y el plan
@@ -1414,8 +1389,6 @@ export function Planificacion({ onNavigateToObjetivos, onNavigateToPerfil }: Pla
   // Si RexLab de otra pantalla dejó dicho qué abrir (la molestia, «hoy no», faltar, otro WOD), se abre al llegar.
   // «Continuar sesión» del Dashboard: se mira al montar (sin gastarlo) para que el modo desarrollo, que repite los efectos, no lo pierda.
   const dashboardAct = useRef<string | null>(handoff.peek('plan-act'));
-  // «Mi semana» del Dashboard manda a un día concreto (`dia:yyyy-mm-dd`): la tira de la semana lo abre.
-  const [openDay] = useState(() => (dashboardAct.current?.startsWith('dia:') ? dashboardAct.current.slice(4) : null));
   useEffect(() => {
     const node = handoff.take('support-start');
     const pending = ['cerrar', 'anotar', 'otra-cosa', 'corregir'].includes(dashboardAct.current ?? '') ? dashboardAct.current : null;
@@ -1610,31 +1583,9 @@ export function Planificacion({ onNavigateToObjetivos, onNavigateToPerfil }: Pla
         <ComplexLibrary profile={profile} workLog={workLog} week={complexWeek} onSave={handleSaveComplexes} onClose={() => setShowComplexes(false)} />
       )}
 
-      <Modal open={showSeasonMap} onClose={() => setShowSeasonMap(false)} title="Tu temporada">
-        <SeasonMapFull profile={profile} todayIso={todayIso} embedded />
-      </Modal>
-
-      {/* En escritorio (lg+) la sesión ocupa la columna ancha y la banda de semana + los avisos del
-          coach van a un raíl fijo a la derecha. En móvil todo se apila en el orden de siempre. */}
-      <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-6">
-        <div className="contents lg:col-start-2 lg:row-start-1 lg:block">
-          <div className="flex flex-col gap-3 lg:sticky lg:top-6">
-            <SeasonMapCompact profile={profile} todayIso={todayIso} onOpen={() => setShowSeasonMap(true)} />
-            <div className="flex flex-col gap-1.5">
-              <WeekStrip
-                profile={profile}
-                history={loadHistory}
-                goals={goals}
-                onLoggedDay={handleLoggedPastDay}
-                onLoggingChange={setPastLogging}
-                onRestChange={() => setProfile(athleteRepository.getProfile())}
-                initialDate={openDay}
-              />
-            </div>
-          </div>
-        </div>
-
-        <div className="contents lg:col-start-1 lg:row-start-1 lg:flex lg:flex-col lg:gap-4">
+      {/* Solo la sesión de hoy y lo suyo: la semana vive en el Dashboard y la temporada en Objetivos. */}
+      <div className="flex flex-col gap-4">
+        <div className="contents">
 
       {!session && (
         <div className="card flex flex-col items-center gap-3 p-6 text-center">
@@ -1741,7 +1692,7 @@ export function Planificacion({ onNavigateToObjetivos, onNavigateToPerfil }: Pla
         {/* Rex, en la esquina, cuenta el estado del día en una frase (semáforo, esfuerzo previsto, dureza, competición, molestias, perfil) y
             avisa de lo que el coach tiene para ti; sus botones (He acabado la sesión, Por qué, ¿Cambiar algo?) salen en el globo y en su panel.
             Las casillas con todo el detalle quedan detrás de «Por qué». */}
-        {showRexBar && !reviewMode && !pastLogging && !otherDraft && (
+        {showRexBar && !reviewMode && !otherDraft && (
           <RexCorner
             speak
             screen="planificacion"
@@ -1792,9 +1743,6 @@ export function Planificacion({ onNavigateToObjetivos, onNavigateToPerfil }: Pla
                 : null
             }
           />
-        )}
-        {showPlanDetail && !session.isRestDay && !editMode && !alreadyCompletedToday && session.profileEmphasis && (
-          <ProfileEmphasisLine emphasis={session.profileEmphasis} onOpen={onNavigateToPerfil} />
         )}
       </div>
       {regenNote && <p className="text-xs text-neutral-500">{regenNote}</p>}

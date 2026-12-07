@@ -73,7 +73,7 @@ export function WeekMoveCard({
           <span className="font-semibold text-good">{undone ? 'Deshecho.' : 'Hecho.'}</span>{' '}
           {undone
             ? 'La semana vuelve a como estaba.'
-            : `${proposal.sessionLabel} queda para ${dayLabel(proposal.to, todayIso)}${proposal.swap ? ' y la otra sesión ocupa su sitio' : ''}. Lo ves en Planificación; si cambias de idea, puedes deshacerlo.`}
+            : `${proposal.sessionLabel} queda para ${dayLabel(proposal.to, todayIso)}${proposal.swap ? ' y la otra sesión ocupa su sitio' : ''}. Lo ves en Sesión; si cambias de idea, puedes deshacerlo.`}
         </p>
         <div className="flex gap-2">
           {!undone && (

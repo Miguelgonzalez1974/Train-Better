@@ -244,7 +244,7 @@ export function TrainingDiary({ history, workLog, trainingDatesLog, companionLog
         <EmptyState
           Icon={NotebookPen}
           title="Sin sesiones todavía"
-          description="En cuanto completes tu primer entreno desde Planificación, aparecerá aquí — agrupado por semana, con series, dominio energético y duración."
+          description="En cuanto completes tu primer entreno desde Sesión, aparecerá aquí — agrupado por semana, con series, dominio energético y duración."
         />
       ) : (
         <div className="flex max-h-[60vh] flex-col gap-4 overflow-y-auto pr-1">

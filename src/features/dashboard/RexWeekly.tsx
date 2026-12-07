@@ -164,9 +164,9 @@ export function RexWeekly({
               {
                 label: 'Algo ha pasado',
                 run: () =>
-                  say('Para contármelo, abre Planificación y pulsa el botón de Rex junto a «Empezar sesión»: ahí puedo poner un aviso de molestia, marcar días de descanso o cambiarte la sesión.', () =>
+                  say('Para contármelo, abre Sesión y pulsa el botón de Rex junto a «Empezar sesión»: ahí puedo poner un aviso de molestia, marcar días de descanso o cambiarte la sesión.', () =>
                     ask([
-                      { label: 'Ir a Planificación', run: () => { onDone(); onGoPlanificacion(); } },
+                      { label: 'Ir a Sesión', run: () => { onDone(); onGoPlanificacion(); } },
                       { label: 'Luego', run: () => finish() },
                     ]),
                   ),

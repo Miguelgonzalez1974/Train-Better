@@ -169,7 +169,7 @@ export function summarize(s: SupportState, ctx: SupportCtx): SupportSummary {
         ...(replaced ? [`Sustituye al aviso de ${label.toLowerCase()} que ya tenías.`] : []),
         'Pongo el aviso y la sesión de hoy se rehace sin esos movimientos.',
         `Evito: ${avoid}.`,
-        'Se nota en Planificación y lo puedes quitar cuando quieras.',
+        'Se nota en Sesión y lo puedes quitar cuando quieras.',
         'Mañana te pregunto cómo sigue; si va mejor, vuelves a la carga poco a poco.',
       ],
       done: `Aviso puesto. Hoy te preparo la sesión sin ${avoid}. Mañana te pregunto cómo sigue.`,

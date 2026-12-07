@@ -248,7 +248,7 @@ export function explainPlanned(planned: PlannedStrain | null, target: Pick<Strai
       text: 'Hoy no hay una sesión programada de la que calcular el esfuerzo previsto.',
       rows: [],
       foot: 'El previsto sale de los minutos de la sesión y del RPE que suele costarte ese tipo de entreno.',
-      actions: [{ label: 'Ir a Planificación', action: 'planificacion' }],
+      actions: [{ label: 'Ir a Sesión', action: 'planificacion' }],
     };
   }
   const range = `${target.low}–${target.high}`;

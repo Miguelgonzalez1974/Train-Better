@@ -69,19 +69,19 @@ export function sendMealToNutrition(text: string, onNutrition: boolean): void {
  * Lo comparten el reparto común y Planificación, que abre las tarjetas por su cuenta.
  */
 export function orderRefusal(kind: 'empezar' | 'cerrar' | 'anotar' | 'otra-cosa', todayIso: string): AskAnswer | null {
-  const toPlan: RexAction[] = [{ label: 'Ir a Planificación', target: 'ir-planificacion' }];
+  const toPlan: RexAction[] = [{ label: 'Ir a Sesión', target: 'ir-planificacion' }];
   if (athleteRepository.getHistory().some((h) => h.date === todayIso)) {
     return {
       lead: 'Hoy ya está registrada.',
       tone: 'info',
-      text: `La sesión de hoy ya está ${kind === 'cerrar' ? 'cerrada' : 'hecha'}. Si algo no cuadra, ábrela en Planificación con «Ver y corregir».`,
+      text: `La sesión de hoy ya está ${kind === 'cerrar' ? 'cerrada' : 'hecha'}. Si algo no cuadra, ábrela en Sesión con «Ver y corregir».`,
       actions: toPlan,
     };
   }
   const session = athleteRepository.getCachedSession(todayIso);
   // «Hice otra cosa» vale también en un día de descanso o con una sesión propia: solo hace falta que haya un día en Planificación.
   if (kind === 'otra-cosa') {
-    return session ? null : { lead: 'Hoy no hay día abierto.', tone: 'info', text: 'Abre Planificación y elige qué hacer hoy; después podrás anotar lo que hiciste.', actions: toPlan };
+    return session ? null : { lead: 'Hoy no hay día abierto.', tone: 'info', text: 'Abre Sesión y elige qué hacer hoy; después podrás anotar lo que hiciste.', actions: toPlan };
   }
   // Una sesión propia se anota como cualquier otra, haya o no plan.
   if (isOwnSession(session)) return null;
@@ -91,7 +91,7 @@ export function orderRefusal(kind: 'empezar' | 'cerrar' | 'anotar' | 'otra-cosa'
     return null;
   }
   if (!session || session.isRestDay || session.blocks.length === 0 || session.source === 'custom') {
-    return { lead: 'Hoy no hay sesión.', tone: 'info', text: 'Hoy no tienes una sesión prevista para entrenar. Puedes elegir una en Planificación.', actions: toPlan };
+    return { lead: 'Hoy no hay sesión.', tone: 'info', text: 'Hoy no tienes una sesión prevista para entrenar. Puedes elegir una en Sesión.', actions: toPlan };
   }
   return null;
 }
@@ -368,12 +368,12 @@ function routeSingle(text: string, screen: RexScreen, api: RouterApi): AskAnswer
     case 'adaptar-deshacer':
       // «Deshaz el cambio» sin sesión acortada en esta pantalla: si lo último fue un cambio de la semana, se deshace ese.
       if (peekUndo()) return undoWeekChange(api);
-      return elsewhereAnswer('La sesión de hoy se cambia desde Planificación: allí te enseño qué quitaría y lo aplico si me dices que sí.', 'ir-planificacion');
+      return elsewhereAnswer('La sesión de hoy se cambia desde Sesión: allí te enseño qué quitaría y lo aplico si me dices que sí.', 'ir-planificacion');
     case 'adaptar':
     case 'adaptar-ayuda':
-      return elsewhereAnswer('La sesión de hoy se cambia desde Planificación: allí te enseño qué quitaría y lo aplico si me dices que sí.', 'ir-planificacion');
+      return elsewhereAnswer('La sesión de hoy se cambia desde Sesión: allí te enseño qué quitaría y lo aplico si me dices que sí.', 'ir-planificacion');
     case 'programa':
-      return elsewhereAnswer('El programa de fuerza se ve y se decide debajo de tu sesión, en Planificación.', 'ir-planificacion');
+      return elsewhereAnswer('El programa de fuerza se ve y se decide debajo de tu sesión, en la pestaña Sesión.', 'ir-planificacion');
     case 'crear':
       handoff.put('objetivos-asistente', intent.what);
       appNav.goTo('objetivos');

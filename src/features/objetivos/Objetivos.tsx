@@ -1257,13 +1257,13 @@ export function Objetivos({ initialSection }: { initialSection?: ObjetivosSectio
 
             <p className="text-xs text-neutral-600">
               {programDraft.companion
-                ? 'Convive con tu macro: tu día sigue siendo el del macro y esta sesión se ofrece aparte, en Planificación y con Rex. Una sesión de test no se salta; el resto se puede aplazar o saltar.'
+                ? 'Convive con tu macro: tu día sigue siendo el del macro y esta sesión se ofrece aparte, en Sesión y con Rex. Una sesión de test no se salta; el resto se puede aplazar o saltar.'
                 : programDraft.method === 'haltero' ||
               programDraft.method === 'mayhem-base' ||
               programDraft.method === 'mayhem-tecnica' ||
               programDraft.method === 'mayhem-pico'
-                ? 'Mientras esté activo, tu día se reduce a calentamiento + los levantamientos de olímpico/sentadilla que toquen esa semana + enfriamiento — el ciclo ya trae fijos los movimientos de cada día, no hace falta elegir. Puedes añadir un WOD aparte cualquier día desde Planificación.'
-                : 'Mientras esté activo, tu día se reduce a calentamiento + este levantamiento + enfriamiento. Puedes añadir un WOD aparte cualquier día desde Planificación, incluido el que tocaría según tu macrociclo.'}
+                ? 'Mientras esté activo, tu día se reduce a calentamiento + los levantamientos de olímpico/sentadilla que toquen esa semana + enfriamiento — el ciclo ya trae fijos los movimientos de cada día, no hace falta elegir. Puedes añadir un WOD aparte cualquier día desde Sesión.'
+                : 'Mientras esté activo, tu día se reduce a calentamiento + este levantamiento + enfriamiento. Puedes añadir un WOD aparte cualquier día desde Sesión, incluido el que tocaría según tu macrociclo.'}
             </p>
 
             <div className="flex gap-2">

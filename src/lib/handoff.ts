@@ -5,8 +5,8 @@
  */
 export type HandoffKey = 'support-start' | 'plan-act' | 'objetivos-asistente' | 'analisis-tab' | 'dash-act' | 'nutri-act';
 // El valor de 'nutri-act': 'scan' (Nutrición abre el escáner de códigos de barras) o 'comida' (Nutrición enfoca la caja «He comido…»).
-// El valor de 'plan-act': 'cerrar' o 'anotar' (el mazo de tarjetas para anotar la sesión), 'otra-cosa' (el registro de otra cosa), 'otro-wod' o 'dia:yyyy-mm-dd' (Planificación se abre con ese día de la semana desplegado).
-// El valor de 'dash-act': 'resumen' (el Dashboard abre la pantalla del entreno de hoy), 'semana' (abre la revisión de la semana con Rex), 'historial' / 'constancia' / 'volumen' (abre la ventana Historial en esa pestaña) o 'dia:yyyy-mm-dd' (el Dashboard se abre mirando ese día, el de un día ya hecho de la tira de Planificación).
+// El valor de 'plan-act': 'cerrar' o 'anotar' (el mazo de tarjetas para anotar la sesión), 'otra-cosa' (el registro de otra cosa), 'corregir' u 'otro-wod'. (Otros días ya no se abren en la pestaña Sesión: viven en la tira de la semana del Dashboard.)
+// El valor de 'dash-act': 'resumen' (el Dashboard abre la pantalla del entreno de hoy), 'semana' (abre la revisión de la semana con Rex), 'historial' / 'constancia' / 'volumen' (abre la ventana Historial en esa pestaña) o 'dia:yyyy-mm-dd' (el Dashboard se abre mirando ese día ya hecho).
 // El valor de 'analisis-tab': 'perfil' (Análisis en su pestaña Perfil), 'marcas' (la pantalla Mis marcas) o 'marcas:backSquat' (con ese levantamiento desplegado).
 
 const TTL_MS = 120_000;

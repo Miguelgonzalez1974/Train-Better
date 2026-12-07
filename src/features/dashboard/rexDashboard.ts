@@ -433,9 +433,9 @@ export function buildRexSuggestions(ctx: RexContext): RexSuggestion[] {
     out.push({
       id: 'molestia',
       priority: 60,
-      text: `Sigues con aviso de molestia en ${zones.toLowerCase()}. Si ha cambiado, díselo a Rex en Planificación.`,
+      text: `Sigues con aviso de molestia en ${zones.toLowerCase()}. Si ha cambiado, díselo a Rex en Sesión.`,
       mood: 'idle',
-      actions: [{ label: 'Ir a Planificación', target: 'planificacion' }],
+      actions: [{ label: 'Ir a Sesión', target: 'planificacion' }],
     });
   }
 

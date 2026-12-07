@@ -148,7 +148,7 @@ export function dataAnswer(q: DataQuestion, ctx: DataCtx): AskAnswer {
         lead: `Unos ${minutes} min.`,
         tone: 'info',
         text: `Es lo que calculo para la sesión de hoy${parts.length > 0 ? ` (${parts.join(', ')})` : ''}, con calentamiento y vuelta a la calma. Si vas justo, dime «tengo 40 minutos».`,
-        actions: [{ label: 'Ver Planificación', target: ctx.planTarget }],
+        actions: [{ label: 'Ver la sesión', target: ctx.planTarget }],
       };
     }
     case 'peso-actual': {
@@ -186,7 +186,7 @@ function firstSentence(text: string | undefined, max = 170): string | null {
 /** «¿Por qué…?»: lo que el coach dejó anotado en la sesión de hoy y, para el peso, cuánto es de tu marca. */
 export function whyAnswer(about: WhyAbout, ctx: DataCtx): AskAnswer {
   const s = ctx.session;
-  const plan = [{ label: 'Ver Planificación', target: ctx.planTarget }];
+  const plan = [{ label: 'Ver la sesión', target: ctx.planTarget }];
   if (ctx.history.some((h) => h.date === ctx.todayIso)) return { lead: 'Hoy ya entrenaste.', tone: 'good', text: 'La sesión está hecha; lo que cuenta ahora es cómo recuperas.', actions: [] };
   if (!s || s.isRestDay) {
     return {

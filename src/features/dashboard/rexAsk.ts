@@ -533,7 +533,7 @@ export type DayInfo =
 /** La respuesta a «¿qué toca…?». `label` es «hoy», «mañana», «el viernes»…; el cuerpo lo escribe cada caso. */
 export function dayAnswer(label: string, info: DayInfo): AskAnswer {
   const cap = label.charAt(0).toUpperCase() + label.slice(1);
-  const plan: RexAction[] = [{ label: 'Ver Planificación', target: 'planificacion' }];
+  const plan: RexAction[] = [{ label: 'Ver la sesión', target: 'planificacion' }];
   switch (info.kind) {
     case 'hecho':
       return { lead: 'Ya entrenaste hoy.', tone: 'good', text: info.strain !== null ? `Cerraste con un esfuerzo de ${info.strain}.` : 'Está apuntado.', actions: [{ label: 'Ver el día', target: 'detalle-dia' }] };
@@ -572,6 +572,6 @@ export function missingAnswer(missing: { protein: number; carbs: number }): AskA
 
 /** Una petición que esta pantalla no hace: dice dónde se hace y ofrece ir. */
 export function elsewhereAnswer(what: string, target: 'ir-dashboard' | 'ir-planificacion' | 'ir-nutricion' | 'ir-objetivos'): AskAnswer {
-  const label = target === 'ir-dashboard' ? 'Ir al Dashboard' : target === 'ir-planificacion' ? 'Ir a Planificación' : target === 'ir-nutricion' ? 'Ir a Nutrición' : 'Ir a Objetivos';
+  const label = target === 'ir-dashboard' ? 'Ir al Dashboard' : target === 'ir-planificacion' ? 'Ir a Sesión' : target === 'ir-nutricion' ? 'Ir a Nutrición' : 'Ir a Objetivos';
   return { lead: 'Eso se hace en otra pantalla.', tone: 'info', text: `${what}`, actions: [{ label, target }] };
 }

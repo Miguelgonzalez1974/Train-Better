@@ -155,7 +155,7 @@ export default function App() {
             />
           )}
           {activeTab === 'planificacion' && (
-            <Planificacion key={dataVersion} onNavigateToObjetivos={() => goTo('objetivos')} onNavigateToPerfil={() => goTo('objetivos', 'perfil')} />
+            <Planificacion key={dataVersion} onNavigateToObjetivos={() => goTo('objetivos')} />
           )}
           {activeTab === 'nutricion' && <Nutricion />}
           {activeTab === 'objetivos' && <Objetivos initialSection={objetivosSection} />}

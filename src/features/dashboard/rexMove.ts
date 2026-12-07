@@ -47,7 +47,7 @@ export function moveDoneAnswer(plan: MovePlan, todayIso: string): AskAnswer {
     text: plan.swap ? `${cap(from)} y ${to} han intercambiado su sesión.` : `La sesión de ${from} pasa ${toDay(to)}; ${from} es de descanso.`,
     actions: [
       { label: 'Deshacer', target: 'planificacion', ask: 'deshaz el cambio de la semana' },
-      { label: 'Ver Planificación', target: 'planificacion' },
+      { label: 'Ver la sesión', target: 'planificacion' },
     ],
   };
 }
@@ -102,13 +102,13 @@ export function weekDoneAnswer(rows: WeekRow[]): AskAnswer {
     text: `La semana queda así: ${weekRowsText(rows)}. Si cambias de idea, «deshaz el cambio de la semana».`,
     actions: [
       { label: 'Deshacer', target: 'planificacion', ask: 'deshaz el cambio de la semana' },
-      { label: 'Ver Planificación', target: 'planificacion' },
+      { label: 'Ver la sesión', target: 'planificacion' },
     ],
   };
 }
 
 export function weekUndoneAnswer(label: string): AskAnswer {
-  return { lead: 'Deshecho.', tone: 'good', text: `La semana vuelve a como estaba antes de «${label}».`, actions: [{ label: 'Ver Planificación', target: 'planificacion' }] };
+  return { lead: 'Deshecho.', tone: 'good', text: `La semana vuelve a como estaba antes de «${label}».`, actions: [{ label: 'Ver la sesión', target: 'planificacion' }] };
 }
 
 export function weekUndoNoneAnswer(): AskAnswer {
