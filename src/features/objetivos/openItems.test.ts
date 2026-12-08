@@ -38,11 +38,13 @@ describe('lo que tengo abierto', () => {
   describe('objetivos', () => {
     it('un objetivo con levantamiento a tiempo va al día, con su barra y la raya de lo esperable', () => {
       const [item] = buildOpenItems(makeProfile({ goals: [goal({})] }), [], TODAY).objetivos;
-      expect(item.title).toMatch(/Subir PR/);
-      expect(item.chip).toEqual({ text: 'Va al día', tone: 'good' });
+      // El título es el levantamiento; el tipo de objetivo y la fecha van debajo.
+      expect(item.title).toBe('Back Squat');
+      expect(item.name).toBe('Back Squat');
+      expect(item.chip).toEqual({ text: 'Al día', tone: 'good' });
       expect(item.pct).toBe(33);
       expect(item.tick).toBe(33);
-      expect(item.sub).toMatch(/vence el 13 ene/);
+      expect(item.sub).toMatch(/^Subir PR · 13 ene/);
       expect(item.actions).toEqual(['editar', 'terminar']);
       expect(item.facts[0]).toMatch(/60-75 %/);
     });
@@ -192,22 +194,26 @@ describe('objetivos con meta en kilos', () => {
     const profile = makeProfile({ goals: [kgGoal()], prs: { ...fixtureProfile({}).prs, backSquat: 180 } });
     const [item] = buildOpenItems(profile, [], TODAY).objetivos;
     expect(item.pct).toBe(50);
-    expect(item.sub).toMatch(/190 kg el 13 ene/);
+    expect(item.title).toBe('Back Squat a 190 kg');
+    expect(item.sub).toMatch(/13 ene/);
+    // La cifra grande: de dónde partes a dónde vas, y lo que falta.
+    expect(item.figure).toEqual({ main: '180', rest: '→ 190 kg', note: 'te faltan 10 kg' });
     expect(item.facts[0]).toMatch(/Te faltan 10 kg: necesitas subir/);
     expect(item.facts.join(' ')).toMatch(/A este ritmo llegarías/);
     expect(item.legend).toMatch(/en kilos/);
   });
 
-  it('el chip dice conseguida, va por detras o meta ambiciosa segun los numeros', () => {
+  it('el chip dice conseguida o por detrás (también cuando a tu ritmo no llegas), igual en todas las metas', () => {
     const chip = (kg: number, extra: Partial<Goal> = {}) => buildOpenItems(makeProfile({ goals: [kgGoal(extra)], prs: { ...fixtureProfile({}).prs, backSquat: kg } }), [], TODAY).objetivos[0].chip;
     expect(chip(190)).toEqual({ text: 'Conseguida', tone: 'good' });
-    expect(chip(172, { targetKg: 185 }).text).toBe('Va por detrás');
-    expect(chip(171, { targetKg: 260 }).text).toBe('Meta ambiciosa');
+    expect(chip(172, { targetKg: 185 })).toEqual({ text: 'Por detrás', tone: 'warn' });
+    expect(chip(171, { targetKg: 260 })).toEqual({ text: 'Por detrás', tone: 'warn' });
   });
 
   it('sin meta en kilos nada cambia', () => {
     const [item] = buildOpenItems(makeProfile({ goals: [goal({})] }), [], TODAY).objetivos;
-    expect(item.sub).toMatch(/vence el 13 ene/);
+    expect(item.sub).toMatch(/13 ene/);
+    expect(item.figure).toBeUndefined();
     expect(item.legend).not.toMatch(/kilos/);
   });
 });

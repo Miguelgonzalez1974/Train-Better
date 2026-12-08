@@ -33,7 +33,8 @@ import type {
   SessionHistoryEntry,
   StrengthProgram,
 } from '../../data/athlete/types';
-import { getDayPlan, getWeekdayIndex, toLocalIsoDate, totalMacrocycleWeeks, weeksSinceStart } from '../../engine/periodization';
+import { currentWeekInRange, getActiveMacrocycle, getDayPlan, getWeekdayIndex, toLocalIsoDate, totalMacrocycleWeeks, weeksSinceStart } from '../../engine/periodization';
+import { buildCompetitionRunup } from '../../engine/competitionRunup';
 import { DEFAULT_STRENGTH_PROGRAM_LIFTS, getActiveStrengthProgram, resolveStrengthProgramDay, TEMPORADA_TOTAL_WEEKS } from '../../engine/strengthPrograms';
 import { newCompanion, supportsCompanion } from '../../engine/strengthCompanion';
 import { SeasonSetupCard } from './SeasonSetupCard';
@@ -44,6 +45,8 @@ import { elsewhereAnswer } from '../dashboard/rexAsk';
 import { goalPrKey, normalizeKgTarget, supportsKgTarget } from '../../engine/goalTarget';
 import { refitSeason } from '../../engine/seasonRefit';
 import { SeasonMapFull } from './SeasonMap';
+import { CompetitionHero } from './CompetitionHero';
+import { PlanLinks } from './PlanLinks';
 import { handoff } from '../../lib/handoff';
 import { appNav } from '../../lib/appNav';
 import { rexBus } from '../../lib/rexBus';
@@ -246,6 +249,12 @@ export function Objetivos({ initialSection }: { initialSection?: ObjetivosSectio
   const nextMacroSuggestion = useMemo(() => buildNextMacroSuggestion(profile, history), [profile, history]);
   const goalRows = useMemo(() => buildGoalRows(profile.goals, history, profile.prs), [profile.goals, history, profile.prs]);
   const openGroups = useMemo(() => buildOpenItems(profile, history, todayIso()), [profile, history]);
+  // La competición que viene, en grande arriba; y en la cabecera, el macro de hoy.
+  const runup = useMemo(() => buildCompetitionRunup(profile.goals, profile.macrocycles, profile.trainingDaysPerWeek, todayIso()), [profile.goals, profile.macrocycles, profile.trainingDaysPerWeek]);
+  const headerLine = useMemo(() => {
+    const macro = getActiveMacrocycle(profile.macrocycles, todayIso());
+    return macro ? `${macro.label} · semana ${currentWeekInRange(macro, new Date())} de ${totalMacrocycleWeeks(macro)}` : 'Sin macro activo hoy';
+  }, [profile.macrocycles]);
   const activeProgram = getActiveStrengthProgram(profile.strengthPrograms ?? [], todayIso());
 
   function persist(next: AthleteProfile) {
@@ -520,19 +529,36 @@ export function Objetivos({ initialSection }: { initialSection?: ObjetivosSectio
           ]}
         />
       )}
-      {activeSection === 'home' && <SeasonMapFull profile={profile} todayIso={todayIso()} />}
-      {activeSection === 'home' && <SeasonSetupCard profile={profile} history={history} onApply={persist} />}
       {activeSection === 'home' && (
-        <ObjetivosHome
-          groups={openGroups}
-          suggestion={homeSuggestion}
-          onSuggestionAccept={acceptSuggestion}
-          onSuggestionDismiss={() => setNextMacroDismissed(true)}
-          onAction={runAction}
-          onAdd={addNew}
-        />
+        <div className="flex animate-section-in flex-col gap-3 motion-reduce:animate-none" data-testid="objetivos-home">
+          <header>
+            <h1 className="text-2xl font-bold tracking-tight text-white">Objetivos</h1>
+            <p className="mt-0.5 text-[12.5px] text-neutral-400">{headerLine}</p>
+          </header>
+          {runup && (
+            <CompetitionHero
+              runup={runup}
+              onEdit={() => {
+                const item = openGroups.objetivos.find((o) => o.refId === runup.goalId);
+                if (item) runAction(item, 'editar');
+              }}
+            />
+          )}
+          <SeasonMapFull profile={profile} todayIso={todayIso()} />
+          <SeasonSetupCard profile={profile} history={history} onApply={persist} />
+          <ObjetivosHome
+            groups={openGroups}
+            suggestion={homeSuggestion}
+            onSuggestionAccept={acceptSuggestion}
+            onSuggestionDismiss={() => setNextMacroDismissed(true)}
+            onAction={runAction}
+            onAdd={addNew}
+            hideGoalId={runup?.goalId ?? null}
+          />
+          <PlanLinks groups={openGroups} trainingDaysPerWeek={profile.trainingDaysPerWeek} onOpen={setActiveSection} />
+          <CuentaYDatos />
+        </div>
       )}
-      {activeSection === 'home' && <CuentaYDatos />}
 
       {activeSection === 'asistente' && <RexAssistant profile={profile} onCreate={persist} onClose={goHome} onDirtyChange={setAssistantDirty} startAt={assistantStart} />}
 

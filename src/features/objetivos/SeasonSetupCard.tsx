@@ -157,38 +157,32 @@ export function SeasonSetupCard({ profile, history, onApply }: { profile: Athlet
 
   return (
     <>
-      <section className="flex flex-col gap-2 rounded-xl border border-brand-neon/30 bg-brand-neon/[0.06] p-3.5" aria-label="Nueva temporada">
-        <p className="flex items-center gap-2 text-sm font-semibold text-white">
-          <CalendarRange size={16} aria-hidden="true" className="text-brand-neon" />
-          {competition ? `Nueva temporada hacia tu competición del ${shortDate(competition.start)}` : 'Nueva temporada hasta junio'}
-        </p>
-        {competition ? (
-          <>
-            <p className="text-xs leading-relaxed text-neutral-400">
-              {setup.macrocycles.length === 1 ? 'Un bloque' : `${setup.macrocycles.length} bloques`} de macro desde el {formatIsoDateShort(setup.startDate)} hasta la competición{competition.provisional ? ' (fecha provisional)' : ''} y un
-              programa de fuerza que convive con ellos. Tu competición y los objetivos que no han vencido se quedan.
-            </p>
-            <SeasonBar macros={setup.macrocycles} />
-          </>
-        ) : (
-          <p className="text-xs leading-relaxed text-neutral-400">
-            Un macro continuo en tres bloques y un programa de fuerza que convive con él, desde el {formatIsoDateShort(setup.startDate)} hasta el {formatIsoDateShort(setup.endDate)}.
-            Antes de aplicar te enseño lo que se quita y lo que se crea.
-          </p>
-        )}
-        <div className="flex gap-2">
-          <button onClick={() => setOpen(true)} className="rounded-md bg-brand-neon px-3 py-1.5 text-xs font-semibold text-brand-bg hover:bg-brand-neon-soft">
-            Revisar y aplicar
-          </button>
-          <button onClick={hide} className="rounded-md border border-brand-border px-3 py-1.5 text-xs text-neutral-400 hover:bg-white/5">
-            Ahora no
-          </button>
-        </div>
-      </section>
+      {/* La propuesta, en una línea: el detalle (bloques, lo que se quita y lo que se crea) está en la ventana. */}
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="flex w-full items-center gap-3 rounded-[14px] border border-info/20 bg-info/[0.07] px-3 py-2.5 text-left"
+        aria-label="Nueva temporada: ver la propuesta"
+        data-testid="season-proposal"
+      >
+        <CalendarRange size={16} aria-hidden="true" className="shrink-0 text-info" />
+        <span className="min-w-0 flex-1 text-[13px] leading-snug text-neutral-200">
+          Rex tiene una <b className="font-semibold text-white">propuesta de temporada</b> {competition ? 'hasta tu competición' : 'hasta junio'}.
+        </span>
+        <span className="shrink-0 text-[13px] font-bold text-info">Ver ›</span>
+      </button>
 
       <CompanionWeeks open={weeksOpen} onClose={() => setWeeksOpen(false)} profile={profile} history={history} program={setup.program} todayIso={todayIso} />
       <Modal open={open} onClose={() => setOpen(false)} title="Nueva temporada">
         <div className="flex flex-col gap-4 text-sm text-neutral-300">
+          <div className="flex flex-col gap-2">
+            <p className="text-xs leading-relaxed text-neutral-400">
+              {competition
+                ? `${setup.macrocycles.length === 1 ? 'Un bloque' : `${setup.macrocycles.length} bloques`} de macro desde el ${formatIsoDateShort(setup.startDate)} hasta tu competición del ${shortDate(competition.start)}${competition.provisional ? ' (fecha provisional)' : ''} y un programa de fuerza que convive con ellos. Tu competición y los objetivos que no han vencido se quedan.`
+                : `Un macro continuo en tres bloques y un programa de fuerza que convive con él, desde el ${formatIsoDateShort(setup.startDate)} hasta el ${formatIsoDateShort(setup.endDate)}.`}
+            </p>
+            <SeasonBar macros={setup.macrocycles} />
+          </div>
           <div>
             <p className="mb-1.5 text-xs font-semibold uppercase tracking-[0.08em] text-neutral-500">Se quita</p>
             {removals.macrocycles.length + removals.programs.length + removals.goals === 0 ? (
@@ -257,6 +251,15 @@ export function SeasonSetupCard({ profile, history, onApply }: { profile: Athlet
             </button>
             <button onClick={() => setOpen(false)} className="rounded-lg border border-brand-border px-4 py-2 text-sm text-neutral-300 hover:bg-white/5">
               Cancelar
+            </button>
+            <button
+              onClick={() => {
+                hide();
+                setOpen(false);
+              }}
+              className="ml-auto px-2 py-2 text-xs text-neutral-500 hover:text-neutral-300"
+            >
+              No me interesa
             </button>
           </div>
         </div>

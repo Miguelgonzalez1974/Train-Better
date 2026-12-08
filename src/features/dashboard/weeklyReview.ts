@@ -239,7 +239,7 @@ export function buildWeeklyReview(
     }
     for (const item of buildOpenItems(profile, history, todayIso).objetivos) {
       if (item.refId && kgGoalIds.has(item.refId)) continue;
-      if (item.chip.text === 'Va por detrás') watch.push(`${item.title} va por detrás de lo esperado.`);
+      if (item.chip.text === 'Por detrás') watch.push(`${item.title} va por detrás de lo esperado.`);
       if (item.chip.text === 'Falta un test') watch.push(`${item.title}: falta un test para saber cómo vas.`);
     }
     for (const f of getActivePainFlags(profile.painFlags, todayIso)) watch.push(`${PAIN_AREA_LABEL[f.area]}: aviso de molestia activo.`);

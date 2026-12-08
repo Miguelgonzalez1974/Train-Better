@@ -34,6 +34,9 @@ export interface MapFlag {
   id: string;
   kind: 'competicion' | 'meta';
   label: string;
+  /** Para pintarla en dos líneas: lo que es («Back Squat», «Compite») y la fecha. */
+  name: string;
+  date: string;
   pct: number;
   /** Fila de banderas (0 o 1) para que dos fechas cercanas no se pisen. */
   row: 0 | 1;
@@ -159,6 +162,8 @@ export function buildSeasonMap(profile: AthleteProfile, todayIso: string): Seaso
       id: 'comp',
       kind: 'competicion',
       label: `${dayText(comp.g.targetDate)}${comp.g.provisional ? ' · provisional' : ''}`,
+      name: 'Compites',
+      date: dayText(comp.g.targetDate),
       pct: 0,
       detail: `Competición ${when}.${comp.g.provisional ? ' La fecha es provisional: cámbiala en Objetivos cuando la sepas y los bloques se reajustan.' : ''}`,
     });
@@ -173,6 +178,8 @@ export function buildSeasonMap(profile: AthleteProfile, todayIso: string): Seaso
       id: `meta:${g.id}`,
       kind: 'meta',
       label: `${kgText(g.targetKg)} · ${dayText(g.targetDate)}`,
+      name: `${name} ${kgText(g.targetKg)}`,
+      date: dayText(g.targetDate),
       pct: 0,
       detail: `Meta: ${name} ${kgText(g.targetKg)} el ${dayText(g.targetDate)}. Hoy ${kgText(s.currentKg)}${s.kind === 'conseguida' ? ': conseguida.' : `, te faltan ${kgText(s.remainingKg)} y necesitas subir ${Number.isFinite(s.neededPerWeek) ? kgText(s.neededPerWeek) : '—'} por semana.`}`,
     });
@@ -213,11 +220,11 @@ export function buildSeasonMap(profile: AthleteProfile, todayIso: string): Seaso
     };
   });
 
-  // Banderas: dos fechas a menos de un 12 % una de otra van en filas distintas.
+  // Banderas: van en dos líneas (nombre y fecha), así que dos fechas a menos de un 22 % una de otra van en filas distintas.
   const placed: MapFlag[] = [];
   const lastRowPct: [number, number] = [-100, -100];
   for (const f of flags.map((x) => ({ ...x, pct: pct(flagIso.get(x.id) as string) })).sort((a, b) => a.pct - b.pct)) {
-    const row: 0 | 1 = f.pct - lastRowPct[0] >= 12 ? 0 : 1;
+    const row: 0 | 1 = f.pct - lastRowPct[0] >= 22 ? 0 : 1;
     lastRowPct[row] = f.pct;
     placed.push({ ...f, row });
   }

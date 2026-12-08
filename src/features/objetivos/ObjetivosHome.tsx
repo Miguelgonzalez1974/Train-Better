@@ -17,6 +17,7 @@ const CHIP_CLASS: Record<ChipTone, string> = {
   warn: 'bg-warn/15 text-warn',
   accent: 'bg-brand-gold/15 text-brand-gold',
   muted: 'bg-white/10 text-neutral-300',
+  info: 'bg-info/15 text-info',
 };
 
 const ACTION_META: Record<OpenAction, { label: string; Icon: LucideIcon }> = {
@@ -30,36 +31,44 @@ const ACTION_META: Record<OpenAction, { label: string; Icon: LucideIcon }> = {
 function Bar({ item }: { item: OpenItem }) {
   if (item.pct === null) return null;
   return (
-    <div className="mt-3">
-      <div className="relative h-[5px] rounded-full bg-white/[0.08]" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={item.pct} aria-label={`Avance de ${item.title}`}>
+    <div className="mt-2.5">
+      <div className="relative h-1.5 rounded-full bg-white/[0.08]" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={item.pct} aria-label={`Avance de ${item.title}`}>
         <div className={`h-full rounded-full ${item.dim ? 'bg-neutral-600' : ''}`} style={{ width: `${item.pct}%`, ...(item.dim ? {} : { backgroundColor: item.color }) }} />
         {item.tick !== null && (
           <span aria-hidden="true" className="absolute -top-[3px] h-[11px] w-0.5 rounded-full bg-white/80" style={{ left: `${item.tick}%` }} title="Lo esperable a estas alturas" />
         )}
       </div>
-      {item.legend && <p className="mt-1 text-[11px] text-neutral-500">{item.legend}</p>}
     </div>
   );
 }
 
 function ItemCard({ item, onAction }: { item: OpenItem; onAction: (item: OpenItem, action: OpenAction) => void }) {
   return (
-    <details className={`group overflow-hidden rounded-xl bg-white/[0.04] ${item.dim ? 'opacity-80' : ''}`}>
-      <summary className="cursor-pointer list-none p-3.5 [&::-webkit-details-marker]:hidden">
-        <div className="flex items-start gap-3">
+    <details className={`group overflow-hidden rounded-[18px] border border-white/[0.07] bg-white/[0.03] ${item.dim ? 'opacity-80' : ''}`} data-testid="goal-card">
+      <summary className="cursor-pointer list-none px-3.5 py-3 [&::-webkit-details-marker]:hidden">
+        <div className="flex items-center gap-3">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] bg-white/[0.06]" style={{ color: item.dim ? undefined : item.color }}>
             <item.Icon size={17} strokeWidth={2.25} />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold leading-snug text-white">{item.title}</p>
+            <p className="text-[14.5px] font-bold leading-snug text-white">{item.title}</p>
             <p className="mt-0.5 text-xs text-neutral-400">{item.sub}</p>
           </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ${CHIP_CLASS[item.chip.tone]}`}>{item.chip.text}</span>
-            <ChevronDown size={15} strokeWidth={2.25} className="text-neutral-500 transition-transform duration-200 group-open:rotate-180" aria-hidden="true" />
-          </div>
+          <span className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-bold ${CHIP_CLASS[item.chip.tone]}`} data-testid="goal-chip">
+            {item.chip.text}
+          </span>
         </div>
+        {item.figure && (
+          <div className="mt-2.5 flex items-baseline gap-1.5">
+            <span className="num text-[22px] font-extrabold leading-none tracking-tight text-white">{item.figure.main}</span>
+            <span className="num text-sm text-neutral-400">{item.figure.rest}</span>
+            {item.figure.note && <span className="num ml-auto text-xs text-neutral-500">{item.figure.note}</span>}
+          </div>
+        )}
         <Bar item={item} />
+        <span className="mt-1.5 flex items-center justify-center text-neutral-600" aria-hidden="true">
+          <ChevronDown size={14} strokeWidth={2.25} className="transition-transform duration-200 group-open:rotate-180" />
+        </span>
       </summary>
       <div className="border-t border-white/5 px-3.5 pb-3.5 pt-3">
         {item.facts.length > 0 && (
@@ -109,9 +118,9 @@ export interface HomeSuggestion {
 }
 
 /**
- * Objetivos como "lo que tengo abierto": los objetivos con su avance, el plan de fondo (programa de fuerza, macrociclo, rampa),
- * lo que viene y lo ya terminado. Cada tarjeta se abre para ver qué hace el coach con ella y sus acciones; crear algo nuevo
- * sale del botón Añadir. Los formularios de siempre siguen detrás de Editar.
+ * «Tus metas»: los objetivos con su avance, todos con la misma forma (estado, cifra y barra con la raya de lo esperable), lo que viene y lo ya
+ * terminado. El plan de fondo (macro, programa, rampa) vive en «Tu plan», debajo. Cada tarjeta se abre para ver qué hace el coach con ella y sus
+ * acciones; crear algo nuevo sale de «+ Añadir». Los formularios de siempre siguen detrás de Editar.
  */
 export function ObjetivosHome({
   groups,
@@ -120,6 +129,7 @@ export function ObjetivosHome({
   onSuggestionDismiss,
   onAction,
   onAdd,
+  hideGoalId,
 }: {
   groups: OpenGroups;
   suggestion: HomeSuggestion | null;
@@ -127,25 +137,27 @@ export function ObjetivosHome({
   onSuggestionDismiss: () => void;
   onAction: (item: OpenItem, action: OpenAction) => void;
   onAdd: (kind: AddKind) => void;
+  /** La competición que ya sale arriba en grande: no se repite en la lista. */
+  hideGoalId?: string | null;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const nothingOpen = groups.total === 0;
+  const metas = groups.objetivos.filter((o) => o.refId !== hideGoalId);
+  const withBar = metas.some((o) => o.tick !== null);
 
   return (
-    <div className="flex animate-section-in flex-col gap-4 motion-reduce:animate-none">
-      <header className="flex items-center gap-3">
-        <div className="min-w-0 flex-1">
-          <h1 className="text-xl font-semibold text-white">Objetivos</h1>
-          <p className="text-xs text-neutral-400">{nothingOpen ? 'Nada abierto' : `${groups.total} ${groups.total === 1 ? 'abierto' : 'abiertos'}`}</p>
-        </div>
+    <div className="flex animate-section-in flex-col gap-2.5 motion-reduce:animate-none">
+      <header className="mt-2 flex items-baseline justify-between px-0.5">
+        <h2 className="text-[17px] font-bold text-white">Tus metas</h2>
         <div className="relative">
           <button
             onClick={() => setMenuOpen((v) => !v)}
             aria-haspopup="menu"
             aria-expanded={menuOpen}
-            className="flex items-center gap-1.5 rounded-lg border border-brand-border px-3 py-1.5 text-sm font-semibold text-neutral-200 transition-colors duration-200 hover:bg-white/5"
+            className="flex min-h-9 items-center gap-1 px-1 text-[13px] font-semibold text-neutral-400 transition-colors duration-200 hover:text-white"
+            data-testid="goals-add"
           >
-            <Plus size={15} strokeWidth={2.5} aria-hidden="true" />
+            <Plus size={14} strokeWidth={2.5} aria-hidden="true" />
             Añadir
           </button>
           {menuOpen && (
@@ -178,18 +190,16 @@ export function ObjetivosHome({
       </header>
 
       {suggestion && (
-        <div className="flex items-start gap-3 rounded-xl border border-brand-neon/30 bg-brand-neon/[0.06] p-3.5">
-          <Sparkles size={17} strokeWidth={2.25} className="mt-0.5 shrink-0 text-brand-neon" aria-hidden="true" />
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold text-white">{suggestion.title}</p>
-            <div className="mt-2 flex gap-2">
-              <button onClick={onSuggestionAccept} className="rounded-md bg-brand-neon px-2.5 py-1 text-xs font-semibold text-brand-bg transition-colors duration-200 hover:bg-brand-neon-soft">
-                {suggestion.cta}
-              </button>
-              <button onClick={onSuggestionDismiss} className="rounded-md border border-brand-border px-2.5 py-1 text-xs text-neutral-400 transition-colors duration-200 hover:bg-white/5">
-                Ahora no
-              </button>
-            </div>
+        <div className="flex items-center gap-3 rounded-[14px] border border-info/20 bg-info/[0.07] px-3 py-2.5" data-testid="home-suggestion">
+          <Sparkles size={16} strokeWidth={2.25} className="shrink-0 text-info" aria-hidden="true" />
+          <p className="min-w-0 flex-1 text-[13px] leading-snug text-neutral-200">{suggestion.title}</p>
+          <div className="flex shrink-0 flex-col items-end gap-1">
+            <button onClick={onSuggestionAccept} className="text-[13px] font-bold text-info">
+              {suggestion.cta} ›
+            </button>
+            <button onClick={onSuggestionDismiss} className="text-[11px] text-neutral-500 hover:text-neutral-300">
+              Ahora no
+            </button>
           </div>
         </div>
       )}
@@ -219,8 +229,11 @@ export function ObjetivosHome({
               {groups.pauseNote}
             </p>
           )}
-          <Group label="Objetivos" items={groups.objetivos} onAction={onAction} />
-          <Group label="Plan de fondo" items={groups.fondo} onAction={onAction} />
+          {metas.map((it) => (
+            <ItemCard key={it.id} item={it} onAction={onAction} />
+          ))}
+          {metas.length === 0 && <p className="px-1 text-sm text-neutral-500">Sin metas abiertas. Toca «+ Añadir» o cuéntaselo a Rex.</p>}
+          {withBar && <p className="px-1 text-[11px] leading-snug text-neutral-500">Barra: tu avance · raya: dónde deberías ir hoy. Toca una meta para ver el detalle.</p>}
           <Group label="Lo que viene" items={groups.viene} onAction={onAction} />
         </>
       )}

@@ -114,7 +114,7 @@ describe('revisión semanal: lo mejor y lo que vigilar', () => {
     expect(watch).toMatch(/faltaron 2 sesiones/);
     expect(watch).toMatch(/esfuerzo medio fue alto \(RPE 9\)/);
     expect(watch).toMatch(/Rodilla: aviso de molestia activo/);
-    expect(watch).toMatch(/Subir PR · .* falta un test/);
+    expect(watch).toMatch(/Back Squat: falta un test/);
   });
 
   it('con un objetivo atrasado, la propuesta es la de siempre: subir el énfasis a intensivo', () => {

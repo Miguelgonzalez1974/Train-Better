@@ -18,7 +18,7 @@ import { STRENGTH_METHOD_COLOR, STRENGTH_METHOD_META } from './strengthMethodMet
  * (el avance de un objetivo, la semana del macrociclo, la pausa que impone un programa de fuerza).
  */
 
-export type ChipTone = 'good' | 'warn' | 'accent' | 'muted';
+export type ChipTone = 'good' | 'warn' | 'accent' | 'muted' | 'info';
 export type OpenKind = 'objetivo' | 'macro' | 'programa' | 'rampa';
 export type OpenAction = 'editar' | 'plan' | 'terminar' | 'quitar' | 'eliminar';
 
@@ -30,7 +30,11 @@ export interface OpenItem {
   Icon: LucideIcon;
   color: string;
   title: string;
+  /** El nombre corto para las frases de Rex («Back Squat»). */
+  name?: string;
   sub: string;
+  /** La cifra grande de la tarjeta: «100» y, al lado, «→ 115 kg»; `note` va a la derecha («te faltan 15 kg»). */
+  figure?: { main: string; rest: string; note?: string };
   chip: { text: string; tone: ChipTone };
   /** 0-100, o null si no tiene barra. */
   pct: number | null;
@@ -90,7 +94,8 @@ export function goalFacts(goal: Goal, name: string | undefined, behind: boolean)
   }
 }
 
-const kgText = (n: number) => `${String(Math.round(n * 10) / 10).replace('.', ',')} kg`;
+const kgNum = (n: number) => String(Math.round(n * 10) / 10).replace('.', ',');
+const kgText = (n: number) => `${kgNum(n)} kg`;
 
 /** Las líneas del detalle de un objetivo con meta en kilos: lo que falta, el ritmo necesario, el tuyo y dónde llegarías. */
 function kgFacts(s: GoalTargetStatus): string[] {
@@ -102,12 +107,16 @@ function kgFacts(s: GoalTargetStatus): string[] {
   ];
 }
 
+// Todas las metas hablan igual: Adelantado, Al día o Por detrás (una meta que a tu ritmo no llega también va por detrás).
 const KG_CHIP: Record<GoalTargetStatus['kind'], OpenItem['chip']> = {
   conseguida: { text: 'Conseguida', tone: 'good' },
-  'va-al-dia': { text: 'Va al día', tone: 'good' },
-  'va-por-detras': { text: 'Va por detrás', tone: 'warn' },
-  ambiciosa: { text: 'Meta ambiciosa', tone: 'warn' },
+  'va-al-dia': { text: 'Al día', tone: 'good' },
+  'va-por-detras': { text: 'Por detrás', tone: 'warn' },
+  ambiciosa: { text: 'Por detrás', tone: 'warn' },
 };
+const AHEAD: OpenItem['chip'] = { text: 'Adelantado', tone: 'info' };
+/** Puntos de ventaja sobre lo esperable para decir «Adelantado». */
+const AHEAD_MARGIN = 10;
 
 function goalItem(goal: Goal, history: SessionHistoryEntry[], todayIso: string, today: Date, program: StrengthProgram | undefined, profile: AthleteProfile): { item: OpenItem; overdue: boolean } {
   const meta = GOAL_TYPE_META[goal.type];
@@ -126,8 +135,8 @@ function goalItem(goal: Goal, history: SessionHistoryEntry[], todayIso: string, 
   else if (program) chip = { text: 'En pausa', tone: 'muted' };
   else if (isComp) chip = { text: days === 0 ? 'Es hoy' : `Faltan ${days} d`, tone: 'accent' };
   else if (kg) chip = KG_CHIP[kg.kind];
-  else if (behind) chip = { text: performance === null ? 'Falta un test' : 'Va por detrás', tone: 'warn' };
-  else chip = { text: tracks ? 'Va al día' : 'En marcha', tone: 'good' };
+  else if (behind) chip = { text: performance === null ? 'Falta un test' : 'Por detrás', tone: 'warn' };
+  else chip = { text: tracks ? 'Al día' : 'En marcha', tone: 'good' };
 
   const dateText = isComp && goal.eventEndDate ? `del ${shortDate(goal.targetDate)} al ${shortDate(goal.eventEndDate)}` : kg || goal.targetKg ? `${kgText(goal.targetKg ?? 0)} el ${shortDate(goal.targetDate)}` : `${isComp ? 'el' : 'vence el'} ${shortDate(goal.targetDate)}`;
   const facts: string[] = overdue
@@ -137,6 +146,14 @@ function goalItem(goal: Goal, history: SessionHistoryEntry[], todayIso: string, 
       : [...(kg ? kgFacts(kg) : []), ...goalFacts(goal, movement?.name, behind)];
   if (!overdue && !program && behind && performance === null) facts.push('Con más de la mitad del plazo y sin ningún test registrado, el coach ya lo trata como atrasado: haz un test para ajustarlo.');
 
+  // Con meta en kilos la barra es lo recorrido de la marca de salida a la meta; sin ella, el avance de siempre.
+  const pct = overdue || isComp ? null : Math.round((kg ? (targetKgProgress(goal, prs) ?? getGoalProgress(goal, history, today, prs)) : getGoalProgress(goal, history, today, prs)) * 100);
+  const tick = tracks && !overdue && !isComp ? Math.round(getTimeProgress(goal, today) * 100) : null;
+  if (chip.text === 'Al día' && pct !== null && tick !== null && pct >= tick + AHEAD_MARGIN) chip = AHEAD;
+  // La cifra grande: con meta en kilos, de dónde partes a dónde vas.
+  const figure = kg && goal.targetKg ? { main: kgNum(kg.currentKg), rest: `→ ${kgText(goal.targetKg)}`, note: kg.kind === 'conseguida' ? 'conseguida' : `te faltan ${kgText(kg.remainingKg)}` } : undefined;
+  const when = isComp ? dateText : shortDate(goal.targetDate);
+
   return {
     overdue,
     item: {
@@ -145,12 +162,15 @@ function goalItem(goal: Goal, history: SessionHistoryEntry[], todayIso: string, 
       refId: goal.id,
       Icon: meta.Icon,
       color: GOAL_TYPE_COLOR[goal.type],
-      title: movement ? `${meta.label} · ${movement.name}` : meta.label,
-      sub: overdue ? `venció el ${shortDate(goal.targetDate)}${goal.result ? ` · la viviste ${FEELING_LABEL[goal.result.feeling]}` : ''}` : `${dateText} · ${inDays(days)}${goal.provisional ? ' · fecha provisional' : ''}`,
+      title: movement ? `${movement.name}${goal.targetKg ? ` a ${kgText(goal.targetKg)}` : ''}` : meta.label,
+      ...(movement ? { name: movement.name } : {}),
+      sub: overdue
+        ? `venció el ${shortDate(goal.targetDate)}${goal.result ? ` · la viviste ${FEELING_LABEL[goal.result.feeling]}` : ''}`
+        : `${movement ? `${meta.label} · ` : ''}${when} · ${inDays(days)}${goal.provisional ? ' · fecha provisional' : ''}`,
+      ...(figure ? { figure } : {}),
       chip,
-      // Con meta en kilos la barra es lo recorrido de la marca de salida a la meta; sin ella, el avance de siempre.
-      pct: overdue || isComp ? null : Math.round((kg ? (targetKgProgress(goal, prs) ?? getGoalProgress(goal, history, today, prs)) : getGoalProgress(goal, history, today, prs)) * 100),
-      tick: tracks && !overdue && !isComp ? Math.round(getTimeProgress(goal, today) * 100) : null,
+      pct,
+      tick,
       dim: Boolean(program) || overdue,
       legend: tracks && !overdue && !isComp ? (kg ? 'Barra: tu avance en kilos · raya: lo esperable a estas alturas' : 'Barra: tu avance · raya: lo esperable a estas alturas') : undefined,
       facts,
@@ -337,7 +357,7 @@ export function buildOpenItems(profile: AthleteProfile, history: SessionHistoryE
 export function objetivosRexLine(groups: OpenGroups, profile: AthleteProfile, todayIso: string): string {
   const behind = groups.objetivos.find((o) => o.chip.tone === 'warn');
   if (behind) {
-    const name = behind.title.split(' · ')[1] ?? behind.title;
+    const name = behind.name ?? behind.title;
     return behind.chip.text === 'Falta un test' ? `A tu objetivo de ${name} le falta un test para saber cómo vas.` : `Tu objetivo de ${name} va por detrás.`;
   }
 
