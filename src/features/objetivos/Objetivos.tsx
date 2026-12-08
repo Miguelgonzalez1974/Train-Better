@@ -47,6 +47,9 @@ import { refitSeason } from '../../engine/seasonRefit';
 import { SeasonMapFull } from './SeasonMap';
 import { CompetitionHero } from './CompetitionHero';
 import { PlanLinks } from './PlanLinks';
+import { buildMacroPhaseBar, buildProgramWeeks, buildRampView } from '../../engine/macroPhaseBar';
+import { BlocksStrip, Countdown, IconTile, MACRO_COLOR, MacroPhaseBarView, ProgramWeeksView, RAMP_COLOR, RampStepsView } from './PlanVisuals';
+import { STRENGTH_METHOD_COLOR } from './strengthMethodMeta';
 import { handoff } from '../../lib/handoff';
 import { appNav } from '../../lib/appNav';
 import { rexBus } from '../../lib/rexBus';
@@ -106,14 +109,6 @@ function CardActions({ label, onPlan, onEdit, onDelete }: { label: string; onPla
       </button>
     </div>
   );
-}
-
-/** Semana en curso y total de un rango de fechas (1 = la primera). */
-function rangeWeeks(range: { startDate: string; endDate: string }, today: string): { now: number; total: number } {
-  const day = (iso: string) => Math.round(new Date(`${iso}T00:00:00`).getTime() / 86400000);
-  const total = Math.max(1, Math.ceil((day(range.endDate) - day(range.startDate) + 1) / 7));
-  const now = Math.min(total, Math.max(1, Math.floor((day(today) - day(range.startDate)) / 7) + 1));
-  return { now, total };
 }
 
 function todayIso(): string {
@@ -722,6 +717,8 @@ export function Objetivos({ initialSection }: { initialSection?: ObjetivosSectio
           </div>
         )}
 
+        {!macroDraft && <BlocksStrip macros={sortedMacros} todayIso={today} monthText={(iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('es', { month: 'short' }).replace('.', '')} />}
+
         <div className="flex flex-col gap-2">
           {sortedMacros.map((m) => {
             const status = macroStatus(m, today);
@@ -729,13 +726,11 @@ export function Objetivos({ initialSection }: { initialSection?: ObjetivosSectio
             if (status === 'activo') {
               const totalWeeks = totalMacrocycleWeeks(m);
               const weekNow = currentMacroWeek(m, today);
-              const pct = Math.round((weekNow / totalWeeks) * 100);
+              const bar = buildMacroPhaseBar(m, today);
               return (
                 <div key={m.id} data-testid="macro-card" className="rounded-2xl bg-white/[0.04] p-4">
                   <div className="flex items-start gap-3">
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/[0.06]">
-                      <CalendarRange size={18} strokeWidth={2.25} className="text-neutral-300" />
-                    </span>
+                    <IconTile Icon={CalendarRange} color={MACRO_COLOR} />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
                         <p className="min-w-0 text-base font-semibold leading-tight text-white">{m.label}</p>
@@ -749,23 +744,14 @@ export function Objetivos({ initialSection }: { initialSection?: ObjetivosSectio
                         )}
                       </div>
                       <p className="mt-0.5 text-xs text-neutral-400">
-                        del {formatShortDate(m.startDate)} al {formatShortDate(m.endDate)} · {totalWeeks} semanas
+                        del {formatShortDate(m.startDate)} al {formatShortDate(m.endDate)} · semana {weekNow} de {totalWeeks}
                       </p>
                     </div>
                   </div>
-                  <div className="mt-3">
-                    <div className="flex items-baseline justify-between text-xs">
-                      <span className="font-semibold text-white">Semana {weekNow} de {totalWeeks}</span>
-                      <span className="num text-neutral-500">{pct}%</span>
-                    </div>
-                    <div className="mt-1.5 h-[6px] overflow-hidden rounded-full bg-white/[0.08]">
-                      <div className={`h-full rounded-full ${activeProgram ? 'bg-neutral-600' : 'bg-white/70'}`} style={{ width: `${pct}%` }} />
-                    </div>
-                    {m.phaseWeeks && (
-                      <p className="mt-1.5 text-[11px] text-neutral-500">
-                        {m.phaseWeeks[0]} sem acumulación · {m.phaseWeeks[1]} intensificación · {m.phaseWeeks[2]} pico · {m.phaseWeeks[3]} descarga
-                      </p>
-                    )}
+                  <div className={activeProgram ? 'opacity-60' : ''}>
+                    <MacroPhaseBarView bar={bar} />
+                  </div>
+                  <div>
                     {activeProgram && (
                       <p className="mt-2 text-[11px] text-neutral-500">Hasta el {formatShortDate(activeProgram.endDate)} las sesiones salen de tu programa de fuerza; después vuelve este bloque.</p>
                     )}
@@ -780,18 +766,15 @@ export function Objetivos({ initialSection }: { initialSection?: ObjetivosSectio
               return (
                 <div key={m.id} data-testid="macro-card" className="rounded-2xl border border-dashed border-white/15 p-4">
                   <div className="flex items-start gap-3">
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/[0.04] text-neutral-500">
-                      <CalendarPlus size={18} strokeWidth={2.25} />
-                    </span>
+                    <IconTile Icon={CalendarPlus} color="#38bdf8" dim />
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-start justify-between gap-2">
-                        <p className="min-w-0 text-base font-semibold leading-tight text-neutral-200">{m.label}</p>
-                        <span className="shrink-0 rounded-full bg-info/15 px-2 py-0.5 text-[11px] font-semibold text-info">Próximo</span>
-                      </div>
+                      <p className="min-w-0 text-base font-semibold leading-tight text-neutral-200">{m.label}</p>
                       <p className="mt-0.5 text-xs text-neutral-400">
-                        del {formatShortDate(m.startDate)} al {formatShortDate(m.endDate)} · empieza {days === 1 ? 'mañana' : `en ${days} días`}
+                        del {formatShortDate(m.startDate)} al {formatShortDate(m.endDate)} · {totalMacrocycleWeeks(m)} semanas
                       </p>
+                      <span className="mt-1.5 inline-block rounded-full bg-info/15 px-2 py-0.5 text-[11px] font-semibold text-info">Próximo</span>
                     </div>
+                    <Countdown days={days} color="#38bdf8" />
                   </div>
                   <CardActions label={m.label} onPlan={() => setPlanMacro(m)} onEdit={() => setMacroDraft(m)} onDelete={() => deleteMacro(m.id)} />
                 </div>
@@ -1017,40 +1000,29 @@ export function Objetivos({ initialSection }: { initialSection?: ObjetivosSectio
 
             if (status === 'activo') {
               const todayFormat = todayProgramFormat(p, profile);
-              const weeks = rangeWeeks(p, today);
-              const pct = Math.round((weeks.now / weeks.total) * 100);
+              const weeks = buildProgramWeeks(p, today);
+              const color = STRENGTH_METHOD_COLOR[p.method];
               return (
                 <div key={p.id} data-testid="program-card" className="rounded-2xl bg-white/[0.04] p-4">
                   <div className="flex items-start gap-3">
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/[0.06]">
-                      <meta.Icon size={18} strokeWidth={2.25} className="text-neutral-300" />
-                    </span>
+                    <IconTile Icon={meta.Icon} color={color} />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
                         <p className="min-w-0 text-base font-semibold leading-tight text-white">{meta.label}</p>
                         <span className="shrink-0 whitespace-nowrap rounded-full bg-good/15 px-2 py-0.5 text-[11px] font-semibold text-good">Activo ahora</span>
                       </div>
                       <p className="mt-0.5 text-xs text-neutral-400">
-                        del {formatShortDate(p.startDate)} al {formatShortDate(p.endDate)} · {weeks.total} semanas
+                        {liftsLabel} · del {formatShortDate(p.startDate)} al {formatShortDate(p.endDate)}
                       </p>
                     </div>
                   </div>
-                  <div className="mt-3">
-                    <div className="flex items-baseline justify-between text-xs">
-                      <span className="font-semibold text-white">Semana {weeks.now} de {weeks.total}</span>
-                      <span className="num text-neutral-500">{pct}%</span>
-                    </div>
-                    <div className="mt-1.5 h-[6px] overflow-hidden rounded-full bg-white/[0.08]">
-                      <div className="h-full rounded-full bg-white/70" style={{ width: `${pct}%` }} />
-                    </div>
-                    <p className="mt-1.5 text-[11px] text-neutral-500">{liftsLabel}</p>
-                    {todayFormat && (
-                      <div className="mt-2 flex items-center gap-1.5">
-                        <span className="text-[11px] text-neutral-500">Hoy:</span>
-                        <span className="rounded-md bg-white/10 px-2 py-0.5 text-[11px] font-semibold text-neutral-200">{todayFormat}</span>
-                      </div>
-                    )}
-                  </div>
+                  <ProgramWeeksView weeks={weeks} color={color} />
+                  {todayFormat && (
+                    <p className="mt-3 inline-flex items-center gap-1.5 rounded-[9px] px-2.5 py-1.5 text-xs font-semibold text-white" style={{ backgroundColor: `${color}26` }}>
+                      <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />
+                      Hoy · {todayFormat}
+                    </p>
+                  )}
                   <CardActions label={meta.label} onEdit={() => setProgramDraft(p)} onDelete={() => deleteStrengthProgram(p.id)} />
                 </div>
               );
@@ -1061,19 +1033,19 @@ export function Objetivos({ initialSection }: { initialSection?: ObjetivosSectio
               return (
                 <div key={p.id} data-testid="program-card" className="rounded-2xl border border-dashed border-white/15 p-4">
                   <div className="flex items-start gap-3">
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/[0.04] text-neutral-500">
-                      <meta.Icon size={18} strokeWidth={2.25} />
-                    </span>
+                    <IconTile Icon={meta.Icon} color={STRENGTH_METHOD_COLOR[p.method]} dim />
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-start justify-between gap-2">
-                        <p className="min-w-0 text-base font-semibold leading-tight text-neutral-200">{meta.label}</p>
-                        <span className="shrink-0 rounded-full bg-info/15 px-2 py-0.5 text-[11px] font-semibold text-info">Próximo</span>
-                      </div>
-                      <p className="mt-0.5 text-xs text-neutral-400">
-                        del {formatShortDate(p.startDate)} al {formatShortDate(p.endDate)} · empieza {days === 1 ? 'mañana' : `en ${days} días`}
+                      <p className="min-w-0 text-base font-semibold leading-tight text-neutral-200">{meta.label}</p>
+                      <p className="mt-0.5 text-xs text-neutral-400">{liftsLabel}</p>
+                      <p className="text-xs text-neutral-400">
+                        del {formatShortDate(p.startDate)} al {formatShortDate(p.endDate)}
                       </p>
-                      <p className="mt-1 text-[11px] text-neutral-500">{liftsLabel}</p>
+                      <span className="mt-1.5 inline-block rounded-full bg-info/15 px-2 py-0.5 text-[11px] font-semibold text-info">Próximo</span>
                     </div>
+                    <Countdown days={days} color={STRENGTH_METHOD_COLOR[p.method]} />
+                  </div>
+                  <div className="opacity-50">
+                    <ProgramWeeksView weeks={buildProgramWeeks(p, today)} color={STRENGTH_METHOD_COLOR[p.method]} />
                   </div>
                   <CardActions label={meta.label} onEdit={() => setProgramDraft(p)} onDelete={() => deleteStrengthProgram(p.id)} />
                 </div>
@@ -1335,12 +1307,11 @@ export function Objetivos({ initialSection }: { initialSection?: ObjetivosSectio
         {profile.intensityRamp && !rampDraft && (() => {
           const ramp = profile.intensityRamp;
           const status = describeRampStatus(ramp, new Date());
+          const view = buildRampView(ramp, today);
           return (
             <div data-testid="ramp-card" className="rounded-2xl bg-white/[0.04] p-4">
               <div className="flex items-start gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/[0.06]">
-                  <Gauge size={18} strokeWidth={2.25} className="text-neutral-300" />
-                </span>
+                <IconTile Icon={Gauge} color={RAMP_COLOR} />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-start justify-between gap-2">
                     <p className="min-w-0 text-base font-semibold leading-tight text-white">Rampa de vuelta</p>
@@ -1350,10 +1321,17 @@ export function Objetivos({ initialSection }: { initialSection?: ObjetivosSectio
                       <span className="shrink-0 whitespace-nowrap rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-semibold text-neutral-300">Completada</span>
                     )}
                   </div>
-                  <p className="mt-0.5 text-xs text-neutral-400">Empezó el {formatShortDate(ramp.startDate)}</p>
+                  <p className="mt-0.5 text-xs text-neutral-400">
+                    Empezó el {formatShortDate(ramp.startDate)} · {status ? 'acaba' : 'acabó'} el {formatShortDate(view.endDate)}
+                  </p>
                 </div>
               </div>
-              {status && <p className="mt-3 text-sm text-neutral-200">{status.replace(/^Rampa de vuelta:\s*/, '').replace(/^./, (c) => c.toUpperCase())}</p>}
+              <RampStepsView view={view} />
+              {view.line && (
+                <p className="mt-3 text-[13px] leading-snug text-neutral-200">
+                  {view.line} El escalón más alto es tu carga completa.
+                </p>
+              )}
               <CardActions label="la rampa" onEdit={() => setRampDraft(ramp)} onDelete={deleteRamp} />
             </div>
           );
