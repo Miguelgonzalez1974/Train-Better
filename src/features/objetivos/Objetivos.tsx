@@ -86,6 +86,26 @@ const EMPHASIS_HELP: Record<GoalEmphasis, string> = {
 
 type MacroStatus = 'activo' | 'proximo' | 'finalizado';
 
+/** Las acciones de una tarjeta de macrociclo, con su nombre: ver el plan, editar y borrar. */
+function CardActions({ label, onPlan, onEdit, onDelete }: { label: string; onPlan: () => void; onEdit: () => void; onDelete: () => void }) {
+  const base = 'flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition-colors duration-200';
+  return (
+    <div className="mt-3 flex gap-2 border-t border-white/[0.06] pt-3">
+      <button type="button" onClick={onPlan} className={`${base} flex-1 bg-brand-gold/10 text-brand-gold hover:bg-brand-gold/20`}>
+        <Map size={14} strokeWidth={2.25} aria-hidden="true" />
+        Ver plan
+      </button>
+      <button type="button" onClick={onEdit} className={`${base} flex-1 bg-white/[0.06] text-neutral-200 hover:bg-white/10`}>
+        <Pencil size={13} strokeWidth={2.25} aria-hidden="true" />
+        Editar
+      </button>
+      <button type="button" onClick={onDelete} aria-label={`Borrar ${label}`} className={`${base} w-11 bg-white/[0.06] text-neutral-400 hover:bg-white/10 hover:text-white`}>
+        <Trash2 size={14} strokeWidth={2.25} aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
+
 function todayIso(): string {
   return toLocalIsoDate(new Date());
 }
@@ -564,6 +584,7 @@ export function Objetivos({ initialSection }: { initialSection?: ObjetivosSectio
 
       {activeSection !== 'home' && (
         <button
+          data-testid="objetivos-back"
           onClick={async () => {
             if (activeSection === 'asistente' && assistantDirty && !(await confirmSheet({ title: 'Tienes un plan sin crear', body: '¿Salir y descartarlo?', confirmLabel: 'Salir y descartar', danger: true }))) return;
             goHome();
@@ -572,7 +593,7 @@ export function Objetivos({ initialSection }: { initialSection?: ObjetivosSectio
         >
           <ChevronLeft size={17} strokeWidth={2.5} aria-hidden="true" />
           Objetivos
-          <span className="font-normal text-neutral-500">/ {SECTION_TITLE[activeSection]}</span>
+          {activeSection === 'asistente' && <span className="font-normal text-neutral-500">/ {SECTION_TITLE[activeSection]}</span>}
         </button>
       )}
       {activeSection === 'perfil' && <PerfilAtleta profile={profile} history={history} onChange={(patch) => persist({ ...profile, ...patch })} onOpenOther={openProfileWheel} />}
@@ -588,7 +609,7 @@ export function Objetivos({ initialSection }: { initialSection?: ObjetivosSectio
           {!macroDraft && (
             <button
               onClick={() => setMacroDraft(newMacroDraft())}
-              className="flex items-center gap-1.5 rounded-lg bg-brand-orange px-3 py-1.5 text-sm font-semibold text-black shadow-md shadow-brand-orange/20 transition-all duration-200 hover:bg-brand-orange-dark"
+              className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.06] px-3 py-1.5 text-sm font-semibold text-white transition-colors duration-200 hover:bg-white/10"
             >
               <Plus size={15} strokeWidth={2.25} />
               Nuevo
@@ -616,7 +637,7 @@ export function Objetivos({ initialSection }: { initialSection?: ObjetivosSectio
                         {GOAL_TYPE_META[nextMacroSuggestion.drivingGoal.type].label}
                         {nextMacroSuggestion.drivingGoal.movementName ? ` — ${nextMacroSuggestion.drivingGoal.movementName}` : ''}
                       </span>{' '}
-                      ({nextMacroSuggestion.drivingGoal.targetDate}) — la fecha de fin se propone en función de eso.
+                      (el {formatShortDate(nextMacroSuggestion.drivingGoal.targetDate)}) — la fecha de fin se propone en función de eso.
                     </li>
                   )}
                   {!nextMacroSuggestion.drivingGoal && (
@@ -700,107 +721,69 @@ export function Objetivos({ initialSection }: { initialSection?: ObjetivosSectio
               const weekNow = currentMacroWeek(m, today);
               const pct = Math.round((weekNow / totalWeeks) * 100);
               return (
-                <div
-                  key={m.id}
-                  className="relative overflow-hidden rounded-xl bg-white/[0.04] p-3.5"
-                >
-                  <div className="absolute inset-y-0 left-0 w-[3px] bg-white/25" />
-                  <div className="ml-1.5 flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] bg-brand-surface">
-                        
-                        <CalendarRange size={17} strokeWidth={2.25} className="relative text-neutral-300" />
-                      </span>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <p className="text-sm font-semibold text-white">{m.label}</p>
-                          {activeProgram ? (
-                            <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-semibold text-neutral-300">
-                              <PauseCircle size={10} strokeWidth={2.5} />
-                              En pausa
-                            </span>
-                          ) : (
-                            <span className="shrink-0 whitespace-nowrap rounded-full bg-good/15 px-2 py-0.5 text-[11px] font-semibold text-good">Activo ahora</span>
-                          )}
-                        </div>
-                        <p className="text-xs text-neutral-400">
-                          {m.startDate} → {m.endDate}
-                        </p>
+                <div key={m.id} data-testid="macro-card" className="rounded-2xl bg-white/[0.04] p-4">
+                  <div className="flex items-start gap-3">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/[0.06]">
+                      <CalendarRange size={18} strokeWidth={2.25} className="text-neutral-300" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="min-w-0 text-base font-semibold leading-tight text-white">{m.label}</p>
+                        {activeProgram ? (
+                          <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-semibold text-neutral-300">
+                            <PauseCircle size={10} strokeWidth={2.5} />
+                            En pausa
+                          </span>
+                        ) : (
+                          <span className="shrink-0 whitespace-nowrap rounded-full bg-good/15 px-2 py-0.5 text-[11px] font-semibold text-good">Activo ahora</span>
+                        )}
                       </div>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        onClick={() => setPlanMacro(m)}
-                        className="flex h-7 w-7 items-center justify-center rounded-lg border border-brand-gold/40 text-brand-gold transition-colors duration-200 hover:bg-brand-gold/10"
-                      >
-                        <Map size={13} />
-                      </button>
-                      <button
-                        onClick={() => setMacroDraft(m)}
-                        className="flex h-7 w-7 items-center justify-center rounded-lg border border-brand-border text-neutral-300 transition-colors duration-200 hover:bg-white/5"
-                      >
-                        <Pencil size={13} />
-                      </button>
-                      <button
-                        onClick={() => deleteMacro(m.id)}
-                        className="flex h-7 w-7 items-center justify-center rounded-lg border border-brand-border text-neutral-300 transition-colors duration-200 hover:bg-white/5"
-                      >
-                        <Trash2 size={13} />
-                      </button>
+                      <p className="mt-0.5 text-xs text-neutral-400">
+                        del {formatShortDate(m.startDate)} al {formatShortDate(m.endDate)} · {totalWeeks} semanas
+                      </p>
                     </div>
                   </div>
-                  <div className="ml-1.5 mt-2.5">
-                    {m.phaseWeeks && (
-                      <p className="mb-1.5 text-[11px] text-neutral-500">
-                        {m.phaseWeeks[0]}s acum. · {m.phaseWeeks[1]}s intens. · {m.phaseWeeks[2]}s pico · {m.phaseWeeks[3]}s descarga
-                      </p>
-                    )}
-                    <div className="flex items-center justify-between text-[11px] text-neutral-500">
-                      <span>
-                        Semana {weekNow} de {totalWeeks}
-                      </span>
-                      <span>{pct}%</span>
+                  <div className="mt-3">
+                    <div className="flex items-baseline justify-between text-xs">
+                      <span className="font-semibold text-white">Semana {weekNow} de {totalWeeks}</span>
+                      <span className="num text-neutral-500">{pct}%</span>
                     </div>
-                    <div className="mt-1 h-[5px] overflow-hidden rounded-full bg-white/[0.08]">
+                    <div className="mt-1.5 h-[6px] overflow-hidden rounded-full bg-white/[0.08]">
                       <div className={`h-full rounded-full ${activeProgram ? 'bg-neutral-600' : 'bg-white/70'}`} style={{ width: `${pct}%` }} />
                     </div>
+                    {m.phaseWeeks && (
+                      <p className="mt-1.5 text-[11px] text-neutral-500">
+                        {m.phaseWeeks[0]} sem acumulación · {m.phaseWeeks[1]} intensificación · {m.phaseWeeks[2]} pico · {m.phaseWeeks[3]} descarga
+                      </p>
+                    )}
                     {activeProgram && (
                       <p className="mt-2 text-[11px] text-neutral-500">Hasta el {formatShortDate(activeProgram.endDate)} las sesiones salen de tu programa de fuerza; después vuelve este bloque.</p>
                     )}
                   </div>
+                  <CardActions label={m.label} onPlan={() => setPlanMacro(m)} onEdit={() => setMacroDraft(m)} onDelete={() => deleteMacro(m.id)} />
                 </div>
               );
             }
 
             if (status === 'proximo') {
+              const days = daysRemaining(m.startDate);
               return (
-                <div key={m.id} className="flex items-center gap-3 rounded-xl border border-dashed border-white/15 p-3">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/[0.04] text-neutral-500">
-                    <CalendarPlus size={16} strokeWidth={2.25} />
-                  </span>
-                  <div className="flex-1">
-                    <p className="text-sm font-medium text-neutral-200">{m.label}</p>
-                    <p className="text-xs text-neutral-500">Empieza en {daysRemaining(m.startDate)} días</p>
+                <div key={m.id} data-testid="macro-card" className="rounded-2xl border border-dashed border-white/15 p-4">
+                  <div className="flex items-start gap-3">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/[0.04] text-neutral-500">
+                      <CalendarPlus size={18} strokeWidth={2.25} />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="min-w-0 text-base font-semibold leading-tight text-neutral-200">{m.label}</p>
+                        <span className="shrink-0 rounded-full bg-info/15 px-2 py-0.5 text-[11px] font-semibold text-info">Próximo</span>
+                      </div>
+                      <p className="mt-0.5 text-xs text-neutral-400">
+                        del {formatShortDate(m.startDate)} al {formatShortDate(m.endDate)} · empieza {days === 1 ? 'mañana' : `en ${days} días`}
+                      </p>
+                    </div>
                   </div>
-                  <span className="rounded-full bg-info/15 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-info">Próximo</span>
-                  <button
-                    onClick={() => setPlanMacro(m)}
-                    className="flex h-7 w-7 items-center justify-center rounded-lg border border-brand-gold/40 text-brand-gold transition-colors duration-200 hover:bg-brand-gold/10"
-                  >
-                    <Map size={13} />
-                  </button>
-                  <button
-                    onClick={() => setMacroDraft(m)}
-                    className="flex h-7 w-7 items-center justify-center rounded-lg border border-brand-border text-neutral-400 transition-colors duration-200 hover:bg-white/5"
-                  >
-                    <Pencil size={13} />
-                  </button>
-                  <button
-                    onClick={() => deleteMacro(m.id)}
-                    className="flex h-7 w-7 items-center justify-center rounded-lg border border-brand-border text-neutral-400 transition-colors duration-200 hover:bg-white/5"
-                  >
-                    <Trash2 size={13} />
-                  </button>
+                  <CardActions label={m.label} onPlan={() => setPlanMacro(m)} onEdit={() => setMacroDraft(m)} onDelete={() => deleteMacro(m.id)} />
                 </div>
               );
             }
@@ -983,7 +966,7 @@ export function Objetivos({ initialSection }: { initialSection?: ObjetivosSectio
           {!programDraft && (
             <button
               onClick={() => setProgramDraft(newStrengthProgramDraft())}
-              className="flex items-center gap-1.5 rounded-lg bg-brand-orange px-3 py-1.5 text-sm font-semibold text-black shadow-md shadow-brand-orange/20 transition-all duration-200 hover:bg-brand-orange-dark"
+              className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.06] px-3 py-1.5 text-sm font-semibold text-white transition-colors duration-200 hover:bg-white/10"
             >
               <Plus size={15} strokeWidth={2.25} />
               Nuevo
@@ -1329,7 +1312,7 @@ export function Objetivos({ initialSection }: { initialSection?: ObjetivosSectio
           {!rampDraft && (
             <button
               onClick={() => setRampDraft(newRampDraft(profile.intensityRamp))}
-              className="flex items-center gap-1.5 rounded-lg bg-brand-orange px-3 py-1.5 text-sm font-semibold text-black shadow-md shadow-brand-orange/20 transition-all duration-200 hover:bg-brand-orange-dark"
+              className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.06] px-3 py-1.5 text-sm font-semibold text-white transition-colors duration-200 hover:bg-white/10"
             >
               {profile.intensityRamp ? <Pencil size={13} strokeWidth={2.25} /> : <Plus size={15} strokeWidth={2.25} />}
               {profile.intensityRamp ? 'Editar' : 'Nueva'}
@@ -1366,7 +1349,7 @@ export function Objetivos({ initialSection }: { initialSection?: ObjetivosSectio
                   <p className="text-sm font-semibold text-white">
                     {describeRampStatus(profile.intensityRamp, new Date()) ?? 'Rampa completada'}
                   </p>
-                  <p className="text-xs text-neutral-400">Empezó el {profile.intensityRamp.startDate}</p>
+                  <p className="text-xs text-neutral-400">Empezó el {formatShortDate(profile.intensityRamp.startDate)}</p>
                 </div>
               </div>
               <div className="flex items-center gap-1.5">
@@ -1458,7 +1441,7 @@ export function Objetivos({ initialSection }: { initialSection?: ObjetivosSectio
           {!goalDraft && (
             <button
               onClick={() => setGoalDraft(newGoalDraft())}
-              className="flex items-center gap-1.5 rounded-lg bg-brand-orange px-3 py-1.5 text-sm font-semibold text-black shadow-md shadow-brand-orange/20 transition-all duration-200 hover:bg-brand-orange-dark"
+              className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.06] px-3 py-1.5 text-sm font-semibold text-white transition-colors duration-200 hover:bg-white/10"
             >
               <Plus size={15} strokeWidth={2.25} />
               Nuevo
@@ -1543,8 +1526,8 @@ export function Objetivos({ initialSection }: { initialSection?: ObjetivosSectio
                       </div>
                       <p className="text-xs text-neutral-400">
                         {movement ? `${movement.name} · ` : ''}
-                        {g.targetDate}
-                        {g.eventEndDate && g.eventEndDate > g.targetDate ? ` → ${g.eventEndDate}` : ''}
+                        {formatShortDate(g.targetDate)}
+                        {g.eventEndDate && g.eventEndDate > g.targetDate ? ` → ${formatShortDate(g.eventEndDate)}` : ''}
                       </p>
                     </div>
                   </div>

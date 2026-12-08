@@ -1,3 +1,4 @@
+import { ChevronDown } from 'lucide-react';
 import type { AthleteProfile } from '../../data/athlete/types';
 import { toLocalIsoDate } from '../../engine/periodization';
 import { skillLabel, skillLadder, skillPosition, skillWeekSplit, SKILL_WAVE_WEEKS, type MuKind, type SkillFocusKey } from '../../engine/skillFocus';
@@ -33,6 +34,22 @@ function Chip({ on, onClick, role, children }: { on: boolean; onClick: () => voi
     >
       {children}
     </button>
+  );
+}
+
+/** Un apartado plegado: título y, debajo, lo que está puesto ahora, para saberlo sin abrirlo. */
+function Fold({ title, value, testId, children }: { title: string; value: string; testId: string; children: React.ReactNode }) {
+  return (
+    <details data-testid={testId} className="group rounded-2xl bg-white/[0.04]">
+      <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3.5 [&::-webkit-details-marker]:hidden">
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-semibold text-white">{title}</span>
+          <span className="block text-xs text-neutral-400">{value}</span>
+        </span>
+        <ChevronDown size={18} strokeWidth={2.25} className="shrink-0 text-neutral-500 transition-transform duration-200 group-open:rotate-180" aria-hidden="true" />
+      </summary>
+      <div className="flex flex-col gap-4 border-t border-white/[0.06] px-4 pb-4 pt-3">{children}</div>
+    </details>
   );
 }
 
@@ -90,7 +107,6 @@ function SkillFocusSettings({ profile, onChange }: { profile: AthleteProfile; on
 
   return (
     <fieldset className="flex flex-col gap-2" aria-label="Foco de skill">
-      <legend className="mb-1 text-xs text-neutral-400">Skill: handstand walk y muscle-up</legend>
       <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Muscle-up en barra o en anillas">
         <span className="text-xs text-neutral-500">Muscle-up en</span>
         <Chip role="radio" on={muKind === 'bar'} onClick={() => setKind('bar')}>
@@ -127,57 +143,71 @@ export function ProgrammingSettings({ profile, onChange }: { profile: AthletePro
 
   const effort = profile.wodEffortMode ?? 'shadow';
 
+  const muKind = profile.skillFocus?.muKind ?? 'bar';
+  const today = toLocalIsoDate(new Date());
+  const mu = skillPosition(profile.skillFocus, 'mu', today);
+  const hsw = skillPosition(profile.skillFocus, 'hsw', today);
+  const split = (profile.strengthSplit ?? 'weekly') === 'weekly' ? 'semanal por días' : 'adaptativo';
+  const sourcesText = selectedWodSources.length === WOD_SOURCE_OPTIONS.length ? 'todas las programaciones' : `${selectedWodSources.length} de ${WOD_SOURCE_OPTIONS.length} programaciones`;
+  const effortText = EFFORT_MODE_OPTIONS.find((o) => o.key === effort)?.label.toLowerCase() ?? '';
+
   return (
-    <section aria-label="Ajustes de programación" className="flex flex-col gap-4 rounded-2xl bg-white/[0.03] p-4">
-      <p className="text-sm font-semibold text-white">Ajustes de programación</p>
+    <section aria-label="Ajustes de programación" className="flex flex-col gap-2">
+      <p className="mb-1 mt-2 text-xs font-semibold uppercase tracking-[0.12em] text-neutral-500">Ajustes</p>
 
-      <label className="flex flex-col gap-1 text-xs text-neutral-400">
-        Días de entrenamiento / semana
-        <select value={profile.trainingDaysPerWeek} onChange={(e) => onChange({ trainingDaysPerWeek: Number(e.target.value) as AthleteProfile['trainingDaysPerWeek'] })} className={`w-40 ${selectClass}`}>
-          {[3, 4, 5, 6].map((n) => (
-            <option key={n} value={n}>
-              {n} días
-            </option>
-          ))}
-        </select>
-      </label>
+      <Fold title="Días y reparto de la fuerza" value={`${profile.trainingDaysPerWeek} días por semana · ${split}`} testId="fold-dias">
+        <label className="flex flex-col gap-1 text-xs text-neutral-400">
+          Días de entrenamiento / semana
+          <select value={profile.trainingDaysPerWeek} onChange={(e) => onChange({ trainingDaysPerWeek: Number(e.target.value) as AthleteProfile['trainingDaysPerWeek'] })} className={`w-40 ${selectClass}`}>
+            {[3, 4, 5, 6].map((n) => (
+              <option key={n} value={n}>
+                {n} días
+              </option>
+            ))}
+          </select>
+        </label>
 
-      <label className="flex flex-col gap-1 text-xs text-neutral-400">
-        Reparto de la fuerza
-        <select value={profile.strengthSplit ?? 'weekly'} onChange={(e) => onChange({ strengthSplit: e.target.value as NonNullable<AthleteProfile['strengthSplit']> })} className={`w-full sm:w-72 ${selectClass}`}>
-          <option value="weekly">Semanal por días</option>
-          <option value="adaptive">Adaptativo</option>
-        </select>
-        <span className="text-[11px] text-neutral-600">
-          Semanal: cada día tiene su patrón fijo (piernas, pecho, hombro, peso muerto) con un complemento (p. ej. banca + remo); el sábado va al que más lo necesita. Adaptativo: el reparto se recalcula según la fase y tus objetivos.
-        </span>
-      </label>
+        <label className="flex flex-col gap-1 text-xs text-neutral-400">
+          Reparto de la fuerza
+          <select value={profile.strengthSplit ?? 'weekly'} onChange={(e) => onChange({ strengthSplit: e.target.value as NonNullable<AthleteProfile['strengthSplit']> })} className={`w-full sm:w-72 ${selectClass}`}>
+            <option value="weekly">Semanal por días</option>
+            <option value="adaptive">Adaptativo</option>
+          </select>
+          <span className="text-[11px] text-neutral-500">
+            Semanal: cada día tiene su patrón fijo (piernas, pecho, hombro, peso muerto) con un complemento (p. ej. banca + remo); el sábado va al que más lo necesita. Adaptativo: el reparto se recalcula según la fase y tus objetivos.
+          </span>
+        </label>
+      </Fold>
 
-      <fieldset className="flex flex-col gap-2">
-        <legend className="mb-1 text-xs text-neutral-400">Programaciones de las que sale tu WOD</legend>
-        <div className="flex flex-wrap gap-2">
-          {WOD_SOURCE_OPTIONS.map((opt) => (
-            <Chip key={opt.key} on={selectedWodSources.includes(opt.key)} onClick={() => toggleWodSource(opt.key)}>
-              {opt.label}
-            </Chip>
-          ))}
-        </div>
-        <span className="text-[11px] text-neutral-600">El coach elige el WOD de cada día entre las programaciones marcadas. Si dejas pocas, algún día puede recurrir a un WOD generado.</span>
-      </fieldset>
+      <Fold title="De dónde sale tu WOD" value={`${sourcesText[0].toUpperCase()}${sourcesText.slice(1)} · por esfuerzo: ${effortText}`} testId="fold-wod">
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-1 text-xs text-neutral-400">Programaciones de las que sale tu WOD</legend>
+          <div className="flex flex-wrap gap-2">
+            {WOD_SOURCE_OPTIONS.map((opt) => (
+              <Chip key={opt.key} on={selectedWodSources.includes(opt.key)} onClick={() => toggleWodSource(opt.key)}>
+                {opt.label}
+              </Chip>
+            ))}
+          </div>
+          <span className="text-[11px] text-neutral-500">El coach elige el WOD de cada día entre las programaciones marcadas. Si dejas pocas, algún día puede recurrir a un WOD generado.</span>
+        </fieldset>
 
-      <fieldset className="flex flex-col gap-2">
-        <legend className="mb-1 text-xs text-neutral-400">Elegir el WOD por tu esfuerzo de hoy</legend>
-        <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Elegir el WOD por tu esfuerzo de hoy">
-          {EFFORT_MODE_OPTIONS.map((opt) => (
-            <Chip key={opt.key} role="radio" on={effort === opt.key} onClick={() => onChange({ wodEffortMode: opt.key === 'shadow' ? undefined : opt.key })}>
-              {opt.label}
-            </Chip>
-          ))}
-        </div>
-        <span className="text-[11px] text-neutral-600">{EFFORT_MODE_OPTIONS.find((o) => o.key === effort)?.hint} Nunca toca el simulacro, la activación ni la víspera de la competición.</span>
-      </fieldset>
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-1 text-xs text-neutral-400">Elegir el WOD por tu esfuerzo de hoy</legend>
+          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Elegir el WOD por tu esfuerzo de hoy">
+            {EFFORT_MODE_OPTIONS.map((opt) => (
+              <Chip key={opt.key} role="radio" on={effort === opt.key} onClick={() => onChange({ wodEffortMode: opt.key === 'shadow' ? undefined : opt.key })}>
+                {opt.label}
+              </Chip>
+            ))}
+          </div>
+          <span className="text-[11px] text-neutral-500">{EFFORT_MODE_OPTIONS.find((o) => o.key === effort)?.hint} Nunca toca el simulacro, la activación ni la víspera de la competición.</span>
+        </fieldset>
+      </Fold>
 
-      <SkillFocusSettings profile={profile} onChange={onChange} />
+      <Fold title="Skill: muscle-up y handstand walk" value={`MU ${muKind === 'ring' ? 'anillas' : 'barra'}: paso ${mu.stepIndex + 1}/${mu.stepCount} · HSW: paso ${hsw.stepIndex + 1}/${hsw.stepCount}`} testId="fold-skill">
+        <SkillFocusSettings profile={profile} onChange={onChange} />
+      </Fold>
     </section>
   );
 }

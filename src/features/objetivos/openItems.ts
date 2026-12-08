@@ -7,6 +7,7 @@ import { describeRampStatus } from '../../engine/intensityRamp';
 import { MESOCYCLE_PHASE } from '../../engine/oneRepMaxTables';
 import { currentWeekInRange, getActiveMacrocycle, resolveMacrocyclePhase, totalMacrocycleWeeks, weeksSinceStart } from '../../engine/periodization';
 import { getActiveStrengthProgram } from '../../engine/strengthPrograms';
+import { skillLadder, skillPosition, type SkillFocusKey } from '../../engine/skillFocus';
 import { companionStatus, companionTotalSessions, isCompanionProgram } from '../../engine/strengthCompanion';
 import { FEELING_LABEL } from '../../engine/postCompetition';
 import { GOAL_TYPE_COLOR, GOAL_TYPE_META } from './goalMeta';
@@ -118,6 +119,22 @@ const AHEAD: OpenItem['chip'] = { text: 'Adelantado', tone: 'info' };
 /** Puntos de ventaja sobre lo esperable para decir «Adelantado». */
 const AHEAD_MARGIN = 10;
 
+/**
+ * En una meta de gimnásticos que el foco de skill está trabajando (muscle-up en barra o anillas, handstand walk), la cifra grande es el
+ * paso de la escalera en que estás hoy: «Paso 2 de 4 · Transición aislada».
+ */
+function skillStepFigure(goal: Goal, profile: AthleteProfile, todayIso: string): OpenItem['figure'] {
+  if (goal.type !== 'mejorar-gimnasticos' || !goal.movementId) return undefined;
+  const muKind = profile.skillFocus?.muKind ?? 'bar';
+  for (const skill of ['mu', 'hsw'] as SkillFocusKey[]) {
+    const ladder = skillLadder(skill, muKind);
+    if (ladder[ladder.length - 1]?.movementId !== goal.movementId) continue;
+    const pos = skillPosition(profile.skillFocus, skill, todayIso);
+    return { main: `Paso ${pos.stepIndex + 1}`, rest: `de ${pos.stepCount} · ${ladder[pos.stepIndex].label}` };
+  }
+  return undefined;
+}
+
 function goalItem(goal: Goal, history: SessionHistoryEntry[], todayIso: string, today: Date, program: StrengthProgram | undefined, profile: AthleteProfile): { item: OpenItem; overdue: boolean } {
   const meta = GOAL_TYPE_META[goal.type];
   const movement = goal.movementId ? getMovementById(goal.movementId) : undefined;
@@ -153,6 +170,7 @@ function goalItem(goal: Goal, history: SessionHistoryEntry[], todayIso: string, 
   // La cifra grande: con meta en kilos, de dónde partes a dónde vas.
   const figure = kg && goal.targetKg ? { main: kgNum(kg.currentKg), rest: `→ ${kgText(goal.targetKg)}`, note: kg.kind === 'conseguida' ? 'conseguida' : `te faltan ${kgText(kg.remainingKg)}` } : undefined;
   const when = isComp ? dateText : shortDate(goal.targetDate);
+  const step = overdue || program ? null : skillStepFigure(goal, profile, todayIso);
 
   return {
     overdue,
@@ -167,7 +185,7 @@ function goalItem(goal: Goal, history: SessionHistoryEntry[], todayIso: string, 
       sub: overdue
         ? `venció el ${shortDate(goal.targetDate)}${goal.result ? ` · la viviste ${FEELING_LABEL[goal.result.feeling]}` : ''}`
         : `${movement ? `${meta.label} · ` : ''}${when} · ${inDays(days)}${goal.provisional ? ' · fecha provisional' : ''}`,
-      ...(figure ? { figure } : {}),
+      ...(figure ? { figure } : step ? { figure: step } : {}),
       chip,
       pct,
       tick,

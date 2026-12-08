@@ -217,3 +217,22 @@ describe('objetivos con meta en kilos', () => {
     expect(item.legend).not.toMatch(/kilos/);
   });
 });
+
+describe('metas de gimnásticos con foco de skill', () => {
+  const gym = (movementId: string): Goal => goal({ type: 'mejorar-gimnasticos', movementId });
+
+  it('el muscle-up en barra enseña el paso de la escalera en que estás', () => {
+    const profile = makeProfile({ goals: [gym('bar-muscle-up')], skillFocus: { mu: { step: 1, since: TODAY } } });
+    const [item] = buildOpenItems(profile, [], TODAY).objetivos;
+    expect(item.figure?.main).toBe('Paso 2');
+    expect(item.figure?.rest).toMatch(/^de 4 · /);
+  });
+
+  it('el handstand walk también; otra habilidad o el muscle-up de anillas con foco en barra, no', () => {
+    const hsw = buildOpenItems(makeProfile({ goals: [gym('handstand-walk')] }), [], TODAY).objetivos[0];
+    expect(hsw.figure?.main).toMatch(/^Paso [0-9]$/);
+    expect(hsw.figure?.rest).toMatch(/^de 5 · /);
+    expect(buildOpenItems(makeProfile({ goals: [gym('ring-muscle-up')] }), [], TODAY).objetivos[0].figure).toBeUndefined();
+    expect(buildOpenItems(makeProfile({ goals: [gym('pull-up')] }), [], TODAY).objetivos[0].figure).toBeUndefined();
+  });
+});

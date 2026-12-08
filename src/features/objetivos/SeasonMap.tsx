@@ -1,3 +1,4 @@
+import { Trophy } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { AthleteProfile } from '../../data/athlete/types';
 import { buildSeasonMap, type MapBar, type MapKind } from '../../engine/seasonMap';
@@ -25,9 +26,10 @@ function barClass(b: MapBar): string {
   return b.kind === 'macro' && b.peak ? PEAK_CLASS : BAR_CLASS[b.kind];
 }
 
-/** El texto que cabe en una barra: el modo competición, si es estrecho, se queda en «Compite». */
+/** El texto que cabe en una barra: el modo competición, si es estrecho, se queda en «Compite»; si ni eso cabe, solo la copa. */
 function barText(b: MapBar): string {
   if (b.widthPct <= 7) return '';
+  if (b.kind === 'modo' && b.widthPct < 22) return '';
   if (b.kind === 'modo' && b.widthPct < 34) return 'Compite';
   return b.label;
 }
@@ -70,7 +72,7 @@ export function SeasonMapFull({ profile, todayIso }: { profile: AthleteProfile; 
             } ${b.current ? '' : 'opacity-80'}`}
             style={{ left: `${b.startPct}%`, width: `${b.widthPct}%`, top: barsTop + b.lane * (LANE_H + LANE_GAP), height: LANE_H }}
           >
-            {barText(b)}
+            {b.kind === 'modo' && !barText(b) && b.widthPct > 7 ? <Trophy size={13} strokeWidth={2.5} className="mx-auto shrink-0" aria-hidden="true" /> : barText(b)}
           </button>
         ))}
 
