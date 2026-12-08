@@ -80,6 +80,14 @@ function blockMinutes(session: DailySession): Record<SessionBlockKind, number> {
   return out;
 }
 
+/** Minutos orientativos de cada bloque presente hoy (redondeados, mínimo 1), para la tira de la sesión y la tarjeta de cada bloque. */
+export function estimateBlockMinutes(session: DailySession): Partial<Record<SessionBlockKind, number>> {
+  const raw = blockMinutes(session);
+  const out: Partial<Record<SessionBlockKind, number>> = {};
+  for (const b of session.blocks) out[b.block] = Math.max(1, Math.round(raw[b.block]));
+  return out;
+}
+
 export function estimateSessionMinutes(session: DailySession): number {
   if (session.isRestDay || session.source === 'custom') return 0;
   const total = Object.values(blockMinutes(session)).reduce((s, v) => s + v, 0) + (session.doubleWod ? 7 : 0); // descanso entre las dos partes (5-10 min)

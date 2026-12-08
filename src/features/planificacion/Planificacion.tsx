@@ -67,7 +67,8 @@ import { applyMacroReview, buildWeeklyMacroReview, withMacroWeekReviewed } from 
 import { buildNextMacroSuggestion } from '../../engine/nextMacroSuggestion';
 import { qualifiesForE1RMEstimate } from '../../engine/e1rm';
 import { findTopWorkSet } from '../../engine/setFeedback';
-import { DaySessionBlocks } from './DaySessionBlocks';
+import { blockDoneMap, DaySessionBlocks } from './DaySessionBlocks';
+import { SessionSummaryCard } from './SessionSummaryCard';
 import { wodDoneInfos } from '../../engine/wodDone';
 import { workDoneLines } from './workDoneLines';
 import { buildSessionSummaryData } from '../../engine/sessionSummary';
@@ -136,7 +137,7 @@ import { testNotice } from '../../engine/levelTestPlan';
 import { TestDayCard, TestNotice, TestPostponed, TestResultCard } from './LevelTestCards';
 import { postponeTest } from './testActions';
 import { clockFormFor, isFormUntouched, pickClockStop, readClockRuns } from './workoutClockResult';
-import { estimateSessionMinutes } from '../../lib/sessionDuration';
+import { estimateBlockMinutes, estimateSessionMinutes } from '../../lib/sessionDuration';
 import { timeLimitFor, weekdayPlural } from '../../engine/rexNotes';
 import { Modal } from '../shell/Modal';
 
@@ -245,8 +246,10 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
   const goals = profile.goals;
   const todayIso = toLocalIsoDate(new Date());
   const todayWeekdayLabel = (() => {
-    const s = new Date().toLocaleDateString('es-ES', { weekday: 'long' });
-    return s.charAt(0).toUpperCase() + s.slice(1);
+    const now = new Date();
+    const s = now.toLocaleDateString('es-ES', { weekday: 'long' });
+    const month = now.toLocaleDateString('es-ES', { month: 'short' }).replace('.', '');
+    return `${s.charAt(0).toUpperCase() + s.slice(1)} ${now.getDate()} ${month}`;
   })();
   const [session, setSession] = useState<DailySession | null>(() => loadTodaySession(profile, history, goals, todayIso));
 
@@ -1687,6 +1690,14 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
                 </span>
               </>
             )}
+            {!session.isRestDay && !session.competition?.eventDay && session.source !== 'custom' && session.blocks.length > 0 && (
+              <>
+                <span aria-hidden>·</span>
+                <span data-testid="session-size">
+                  {new Set(session.blocks.map((b) => b.block)).size} bloques · ~{Math.max(5, Math.round(estimateSessionMinutes(session) / 5) * 5)} min
+                </span>
+              </>
+            )}
           </div>
         </div>
         {/* Rex, en la esquina, cuenta el estado del día en una frase (semáforo, esfuerzo previsto, dureza, competición, molestias, perfil) y
@@ -1762,6 +1773,17 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
 
       {/* El resumen de la sesión hecha vive en el Dashboard («Sesión completada» → Lo que hiciste); aquí solo queda la sesión y lo hecho bajo cada bloque. */}
 
+      {/* «Tu sesión»: la tira de bloques con sus minutos y el esfuerzo previsto frente al objetivo de hoy. */}
+      {!editMode && !session.isRestDay && !session.competition?.eventDay && session.source !== 'custom' && (
+        <SessionSummaryCard
+          session={session}
+          minutes={estimateBlockMinutes(session)}
+          done={blockDoneMap(session, { completed: alreadyCompletedToday, workDone, wodDone })}
+          planned={plannedStrain?.strain ?? null}
+          target={strainTarget ? { low: strainTarget.low, high: strainTarget.high } : null}
+        />
+      )}
+
       {/* El aviso de que se acerca un test de nivel. */}
       {!editMode && upcomingNotice && <TestNotice profile={profile} history={history} test={upcomingNotice} postponed={noticePostponed} onPostpone={handlePostponeTest} />}
 
@@ -1801,6 +1823,7 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
         <DaySessionBlocks
           session={session}
           autoOpenMain={!alreadyCompletedToday}
+          completed={alreadyCompletedToday}
           wodDone={wodDone}
           workDone={workDone}
           logged={(() => {

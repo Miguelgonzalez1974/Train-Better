@@ -1,5 +1,5 @@
 import { Fragment, useState, type ReactNode } from 'react';
-import { Brain, ArrowLeftRight, Link2, History, Hourglass, Info, ChevronDown, ChevronRight, Plus, Trash2, Search, Timer, Trophy } from 'lucide-react';
+import { Brain, ArrowLeftRight, Link2, History, Hourglass, Info, ChevronDown, ChevronRight, Plus, Trash2, Search, Timer, Trophy, Check } from 'lucide-react';
 import { prescribedRestSeconds, restLabel } from '../../engine/restPrescription';
 import type { Block } from '../../data/movements/types';
 import {
@@ -1338,7 +1338,7 @@ interface SessionBlockCardProps {
    * Modo plegable: el bloque se enseña como una fila (etiqueta + `preview` con lo esencial) y su detalle completo solo
    * al abrirlo. Lo controla quien pinta la lista (`DaySessionBlocks`). No aplica en edición.
    */
-  indexMode?: { preview: ReactNode; open: boolean; onToggle: () => void };
+  indexMode?: { preview: ReactNode; open: boolean; onToggle: () => void; minutes?: number; done?: boolean };
   /** Qué reloj abre el botón «Crono» del WOD: el de hoy (por defecto) o el de la vista previa de otro día. */
   clockScope?: ClockScope;
 }
@@ -1360,7 +1360,7 @@ export function SessionBlockCard({
 }: SessionBlockCardProps) {
   if (results.length === 0) return null;
   const asIndex = Boolean(indexMode) && !editable;
-  const { label, Icon, accent } = BLOCK_META[block];
+  const { label, Icon, accent, color } = BLOCK_META[block];
   const accentClasses = ACCENT_CLASSES[accent];
   const isBenchmarkWod = block === 'wod' && results[0].movementId.startsWith('benchmark:');
   // Un dia de doble WOD trae dos partes en el mismo bloque: se pintan como dos tarjetas con el descanso en medio.
@@ -1390,16 +1390,28 @@ export function SessionBlockCard({
   return (
     // Los bloques de la sesión son una sola superficie plana: cada uno una fila separada de la anterior por una línea fina, igual
     // plegado que abierto y sea cual sea el bloque (fuerza, WOD, calentamiento…).
-    <div className={asIndex ? 'border-t border-white/10 first:border-t-0' : `relative pl-4 ${isLast ? 'pb-0' : 'pb-6'}`}>
+    // En la lista del día cada bloque es una tarjeta: su color en la tesela y la etiqueta, los minutos y un círculo de estado (✓ si ya está hecho);
+    // el abierto lleva un borde de su color. En edición sigue la lista de siempre.
+    <div
+      data-testid={asIndex ? `block-card-${block}` : undefined}
+      className={
+        asIndex
+          ? `mb-2.5 rounded-2xl border bg-white/[0.045] px-4 transition-opacity duration-200 ${indexMode?.done && !indexMode.open ? 'opacity-60' : ''}`
+          : `relative pl-4 ${isLast ? 'pb-0' : 'pb-6'}`
+      }
+      style={asIndex ? { borderColor: indexMode?.open ? `${color}59` : 'transparent' } : undefined}
+    >
       {!asIndex && <span className={`absolute bottom-1 left-0 top-0.5 w-[3px] ${accentClasses.bar}`} />}
 
       <div>
         {asIndex && indexMode ? (
           <div className={`flex w-full items-center gap-2 pt-3.5 ${indexMode.open ? 'pb-2.5' : 'pb-3.5'}`}>
             <button onClick={indexMode.onToggle} aria-expanded={indexMode.open} className="flex min-w-0 flex-1 items-center gap-3 text-left transition-opacity duration-200 hover:opacity-90">
-              <BlockTile block={block} size={34} active={indexMode.open} />
+              <BlockTile block={block} size={38} active={indexMode.open} />
               <span className="min-w-0 flex-1">
-                <span className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500">{label}</span>
+                <span className="block text-[11px] font-extrabold uppercase tracking-[0.14em]" style={{ color: `color-mix(in srgb, ${color} 72%, rgb(var(--c-white)))` }}>
+                  {label}
+                </span>
                 {!indexMode.open && indexMode.preview}
               </span>
             </button>
@@ -1411,14 +1423,30 @@ export function SessionBlockCard({
                 title="Crono del WOD"
                 className="group flex shrink-0 flex-col items-center gap-1 transition-all duration-200 active:scale-95"
               >
-                <span className="flex h-11 w-11 items-center justify-center rounded-full bg-brand-orange text-black shadow-md shadow-brand-orange/25 transition-colors duration-200 group-hover:bg-brand-orange-dark">
-                  <Timer size={22} strokeWidth={2.5} aria-hidden />
+                <span className="flex h-9 w-9 items-center justify-center rounded-full transition-colors duration-200" style={{ backgroundColor: `${color}24`, color }}>
+                  <Timer size={18} strokeWidth={2.5} aria-hidden />
                 </span>
-                <span className="text-[10px] font-bold uppercase leading-none tracking-[0.12em] text-brand-orange">Crono</span>
+                <span className="text-[9.5px] font-bold uppercase leading-none tracking-[0.12em]" style={{ color: `color-mix(in srgb, ${color} 72%, rgb(var(--c-white)))` }}>
+                  Crono
+                </span>
               </button>
             )}
-            <button onClick={indexMode.onToggle} aria-label={indexMode.open ? 'Cerrar el bloque' : 'Abrir el bloque'} aria-expanded={indexMode.open} className="shrink-0 p-1">
-              <ChevronDown size={14} strokeWidth={2.25} className={`text-neutral-600 transition-transform duration-200 ${indexMode.open ? 'rotate-180' : ''}`} aria-hidden />
+            <button
+              onClick={indexMode.onToggle}
+              aria-label={indexMode.open ? 'Cerrar el bloque' : 'Abrir el bloque'}
+              aria-expanded={indexMode.open}
+              className="flex shrink-0 items-center gap-2 py-1 pl-1"
+            >
+              {indexMode.minutes ? <span className="num text-[11px] text-neutral-500">{indexMode.minutes}'</span> : null}
+              {indexMode.done ? (
+                <span data-testid="block-done" className="flex h-[22px] w-[22px] items-center justify-center rounded-full bg-good text-brand-bg">
+                  <Check size={13} strokeWidth={3} aria-hidden />
+                </span>
+              ) : indexMode.open ? (
+                <ChevronDown size={18} strokeWidth={2.25} className="rotate-180 text-neutral-500" aria-hidden />
+              ) : (
+                <span className="h-[22px] w-[22px] rounded-full border-2 border-white/15" aria-hidden />
+              )}
             </button>
           </div>
         ) : collapsible ? (

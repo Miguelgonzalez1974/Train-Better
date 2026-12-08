@@ -1,3 +1,4 @@
+import { Timer } from 'lucide-react';
 import type { AthleteProfile, LevelTestKey, LevelTestPostpone, SessionHistoryEntry } from '../../data/athlete/types';
 import { nextTestOfSameKind, POSTPONE_TEXT, testBriefing, testName, testRetryDate } from '../../engine/levelTestPlan';
 import { computeReferenceLevel, testDateText, testResults, timeText, ZONES, type RefKey } from '../../engine/levelReference';
@@ -19,16 +20,21 @@ export function TestNotice({ profile, history, test, postponed, onPostpone }: { 
   if (postponed) return <TestPostponed profile={profile} testKey={test.key} reason={postponed} date={test.date} />;
   const { previous } = testBriefing(profile, history, test.key, test.date);
   return (
-    <section className={CARD} aria-label="Próximo test" data-testid="test-notice">
-      <p className="flex items-center justify-between gap-2">
-        <span className={TITLE}>
-          El {testDayText(test.date)} toca test: {testName(test.key)}
+    // Aviso compacto, en una línea con su acción: el test todavía no es hoy, así que no merece una tarjeta grande.
+    <section className="flex items-center gap-3 rounded-2xl border border-info/25 bg-info/[0.08] px-3.5 py-2.5" aria-label="Próximo test" data-testid="test-notice">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-info/15 text-info">
+        <Timer size={16} strokeWidth={2.5} aria-hidden="true" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[13px] font-semibold leading-tight text-white">
+          Test de {testName(test.key)} el {testDayText(test.date)} <span className="font-normal text-neutral-400">· {test.inDays === 1 ? 'mañana' : `en ${test.inDays} días`}</span>
         </span>
-        <Tag text={test.inDays === 1 ? 'mañana' : `en ${test.inDays} días`} />
-      </p>
-      <p className={TEXT}>{previous ? `Llega fresco. Tu marca: ${timeText(previous.seconds)} (${testDateText(previous.date)}).` : 'Llega fresco. Aún no tienes marca, así que será tu punto de partida.'}</p>
-      <button type="button" onClick={() => onPostpone(test.date)} className={BUTTON}>
-        Pasarlo a la semana siguiente
+        <span className="mt-0.5 block text-xs leading-snug text-neutral-400">
+          {previous ? `Llega fresco. Tu marca: ${timeText(previous.seconds)} (${testDateText(previous.date)}).` : 'Llega fresco: será tu punto de partida.'}
+        </span>
+      </span>
+      <button type="button" onClick={() => onPostpone(test.date)} className="shrink-0 text-xs font-bold text-info" aria-label="Pasarlo a la semana siguiente">
+        Mover ›
       </button>
     </section>
   );

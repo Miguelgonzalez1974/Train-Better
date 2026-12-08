@@ -15,11 +15,31 @@ import type { WodDoneInfo } from '../../engine/wodDone';
 import type { ClockScope } from '../../lib/clockState';
 import { liftSummary, noteForLifts } from '../../engine/addedLifts';
 import { resolveMovementDisplayName } from '../../data/movements';
+import { estimateBlockMinutes } from '../../lib/sessionDuration';
 
 export const BLOCK_ORDER: Block[] = ['warmup', 'strength', 'wod', 'oly', 'accessory', 'skill', 'cooldown'];
 /** En un día de test de nivel el WOD (el test) va antes de la fuerza. */
 const TEST_BLOCK_ORDER: Block[] = ['warmup', 'wod', 'strength', 'oly', 'accessory', 'skill', 'cooldown'];
 export const blockOrderOf = (session: Pick<DailySession, 'levelTest'>) => (session.levelTest ? TEST_BLOCK_ORDER : BLOCK_ORDER);
+
+/**
+ * Qué bloques están hechos: con la sesión cerrada, todos; en marcha, la fuerza y el oly con series anotadas y el WOD con su resultado.
+ * El calentamiento y la vuelta a la calma no se anotan sueltos, así que solo cuentan como hechos al cerrar.
+ */
+export function blockDoneMap(
+  session: DailySession,
+  { completed, workDone, wodDone }: { completed?: boolean; workDone?: Partial<Record<'strength' | 'oly', WorkDoneLine[]>>; wodDone?: Partial<Record<1 | 2, WodDoneInfo>> },
+): Partial<Record<Block, boolean>> {
+  const out: Partial<Record<Block, boolean>> = {};
+  for (const { block } of session.blocks) {
+    out[block] = Boolean(
+      completed ||
+        ((block === 'strength' || block === 'oly') && (workDone?.[block]?.length ?? 0) > 0) ||
+        (block === 'wod' && wodDone && Object.keys(wodDone).length > 0),
+    );
+  }
+  return out;
+}
 
 interface DaySessionBlocksProps {
   session: DailySession;
@@ -43,6 +63,8 @@ interface DaySessionBlocksProps {
   workDone?: Partial<Record<'strength' | 'oly', WorkDoneLine[]>>;
   /** Lo anotado de un día propio («Clase de CrossFit», «Running»…): esfuerzo y minutos, para que se vea que quedaron guardados. */
   logged?: { rpe: number; durationMin: number; wod?: WodResult } | null;
+  /** La sesión ya está cerrada: todos sus bloques cuentan como hechos. */
+  completed?: boolean;
 }
 
 /** Agrupa session.blocks por BLOCK_ORDER y renderiza una SessionBlockCard por bloque presente ese dia. */
@@ -60,6 +82,7 @@ export function DaySessionBlocks({
   wodDone,
   workDone,
   logged,
+  completed,
 }: DaySessionBlocksProps) {
   // "Sesión" (los bloques de siempre) vs "Task" (el porqué de cada parte del entreno, todo junto y en
   // orden) — se reinicia a "Sesión" al cambiar de día para no quedarse en Task de un día anterior.
@@ -115,6 +138,8 @@ export function DaySessionBlocks({
   // Task no tiene sentido en edición (ahí se necesitan los bloques para poder tocarlos) ni si hoy no
   // hay ninguna nota de las que se sacaron de la tarjeta — en ese caso ni se muestra el interruptor.
   const taskSections = editable ? [] : buildTaskSections(session);
+  const minutes = estimateBlockMinutes(session);
+  const done = blockDoneMap(session, { completed, workDone, wodDone });
   const showingTask = tab === 'task' && taskSections.length > 0;
 
   return (
@@ -165,6 +190,8 @@ export function DaySessionBlocks({
               indexMode={{
                 preview: <BlockPreview block={block} results={results} progress={progress} />,
                 open: openBlocks.has(block),
+                minutes: minutes[block],
+                done: done[block],
                 onToggle: () =>
                   setOpenBlocks((prev) => {
                     if (prev.has(block)) {

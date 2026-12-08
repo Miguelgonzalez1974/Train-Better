@@ -16,28 +16,24 @@ export const ACCENT_CLASSES: Record<Accent, { icon: string; bar: string }> = {
   neutral: { icon: 'text-neutral-500', bar: 'bg-white/10' },
 };
 
-export const BLOCK_META: Record<Block, { label: string; Icon: LucideIcon; accent: Accent }> = {
-  warmup: { label: 'Calentamiento', Icon: Flame, accent: 'gold' },
-  strength: { label: 'Fuerza', Icon: Dumbbell, accent: 'orange' },
-  wod: { label: 'WOD', Icon: Zap, accent: 'gold' },
-  oly: { label: 'Oly', Icon: Trophy, accent: 'orange' },
-  accessory: { label: 'Accesorio', Icon: Layers, accent: 'gold' },
-  skill: { label: 'Skill', Icon: Star, accent: 'orange' },
-  cooldown: { label: 'Vuelta a la calma', Icon: Wind, accent: 'neutral' },
+/** `color`: el de cada bloque en toda la app (tesela, etiqueta y tira de la sesión). Ninguno es el naranja de la acción principal. */
+export const BLOCK_META: Record<Block, { label: string; Icon: LucideIcon; accent: Accent; color: string }> = {
+  warmup: { label: 'Calentamiento', Icon: Flame, accent: 'gold', color: '#fbbf24' },
+  strength: { label: 'Fuerza', Icon: Dumbbell, accent: 'orange', color: '#60a5fa' },
+  wod: { label: 'WOD', Icon: Zap, accent: 'gold', color: '#f472b6' },
+  oly: { label: 'Oly', Icon: Trophy, accent: 'orange', color: '#a78bfa' },
+  accessory: { label: 'Accesorio', Icon: Layers, accent: 'gold', color: '#94a3b8' },
+  skill: { label: 'Skill', Icon: Star, accent: 'orange', color: '#22d3ee' },
+  cooldown: { label: 'Vuelta a la calma', Icon: Wind, accent: 'neutral', color: '#4ade80' },
 };
 
-/**
- * El icono de un bloque dentro de un cuadradito redondeado. Todos neutros (el color queda para el estado y la marca): el
- * bloque que está ABIERTO se tiñe con el naranja de marca, que es lo único que destaca.
- */
+/** El icono de un bloque dentro de un cuadradito teñido del color del bloque; el que está abierto, algo más intenso. */
 export function BlockTile({ block, size = 36, active = false }: { block: Block; size?: number; active?: boolean }) {
   const { Icon } = BLOCK_META[block];
   return (
     <span
-      className={`flex shrink-0 items-center justify-center rounded-xl transition-colors duration-200 ${
-        active ? 'bg-brand-orange/15 text-brand-orange' : 'bg-white/[0.07] text-neutral-300'
-      }`}
-      style={{ width: size, height: size }}
+      className="flex shrink-0 items-center justify-center rounded-xl transition-colors duration-200"
+      style={{ width: size, height: size, backgroundColor: `${BLOCK_META[block].color}${active ? '33' : '24'}`, color: BLOCK_META[block].color }}
       aria-hidden="true"
     >
       <Icon size={Math.round(size * 0.5)} strokeWidth={2.25} />
