@@ -66,3 +66,20 @@ describe('biblioteca de alimentos (productos escaneados)', () => {
     expect(withEditedCustomFood(prefs, 'otro', { name: 'X' })).toEqual(prefs);
   });
 });
+
+describe('momentos del día y cobertura', () => {
+  it('agrupa por la hora del apunte', async () => {
+    const { mealMomentOf, hourText } = await import('./nutritionData');
+    expect([8.5, 11, 14, 18, 21.5].map(mealMomentOf)).toEqual(['desayuno', 'media-manana', 'comida', 'merienda', 'cena']);
+    expect(hourText(8.5)).toBe('08:30');
+    expect(hourText(13.999)).toBe('14:00');
+  });
+
+  it('la cobertura es la media con tope y cubierto pide el 90 % de los dos', async () => {
+    const { dayCoverage } = await import('./nutritionData');
+    expect(dayCoverage({ protein: 0, carbs: 0 }, { protein: 160, carbs: 280 })).toEqual({ ratio: 0, covered: false });
+    expect(dayCoverage({ protein: 80, carbs: 280 }, { protein: 160, carbs: 280 }).ratio).toBeCloseTo(0.75);
+    expect(dayCoverage({ protein: 200, carbs: 260 }, { protein: 160, carbs: 280 }).covered).toBe(true);
+    expect(dayCoverage({ protein: 200, carbs: 200 }, { protein: 160, carbs: 280 }).covered).toBe(false);
+  });
+});

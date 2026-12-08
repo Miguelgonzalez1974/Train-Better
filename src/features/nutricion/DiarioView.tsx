@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Plus, Scale, ScanBarcode, Star, ToggleRight, X } from 'lucide-react';
+import { Apple, ChevronRight, Coffee, Moon, Plus, Scale, ScanBarcode, Star, Sunrise, ToggleRight, UtensilsCrossed, X, type LucideIcon } from 'lucide-react';
 import { makeFoodResolver } from '../../engine/customFoods';
 import { totalsOf } from '../../engine/mealBuilder';
 import { fixedPortion } from '../../engine/mealBuilder';
 import { NUTRITION_DAY_LABEL, type NutritionDayType } from '../../engine/nutritionPlan';
 import type { ExtraFoodEntry } from '../../data/athlete/types';
 import { Modal } from '../shell/Modal';
-import { SectionLabel } from '../shell/SectionLabel';
 import { DAY_TYPE_STYLE } from '../planificacion/NutritionGlance';
 import { BarcodeScanner } from './BarcodeScanner';
 import { ExtraFoodPanel } from './ExtraFoodPanel';
@@ -19,7 +18,23 @@ import { REX_HINTS } from '../dashboard/rexHints';
 import { rexBus } from '../../lib/rexBus';
 import { handoff } from '../../lib/handoff';
 import { QuantityStepper } from './QuantityStepper';
-import { addDays, dayLabel, dayTarget, withExtra, withExtraItemGrams, withoutExtra } from './nutritionData';
+import {
+  addDays,
+  dayCoverage,
+  dayLabel,
+  dayTarget,
+  eatenFor,
+  hourText,
+  MACRO_COLOR,
+  MEAL_MOMENT_LABEL,
+  mealMomentOf,
+  parseIso,
+  withExtra,
+  withExtraItemGrams,
+  withoutExtra,
+  type MealMoment,
+} from './nutritionData';
+import { NutritionWeek } from './NutritionWeek';
 import type { NutritionShared } from './shared';
 
 const DAY_TYPES: NutritionDayType[] = ['descanso', 'ligero', 'normal', 'alto'];
@@ -27,6 +42,49 @@ const DAY_TYPE_SHORT: Record<NutritionDayType, string> = { descanso: 'Descanso',
 /** Cuántos alimentos "recientes" se ofrecen para añadir de un toque, y cuántos días atrás se mira. */
 const RECENT_COUNT = 6;
 const RECENT_DAYS = 21;
+
+/** Icono y color de cada momento del día en «Lo que has comido». */
+const MOMENT_STYLE: Record<MealMoment, { Icon: LucideIcon; color: string }> = {
+  desayuno: { Icon: Sunrise, color: '#fbbf24' },
+  'media-manana': { Icon: Coffee, color: '#38bdf8' },
+  comida: { Icon: UtensilsCrossed, color: '#4ade80' },
+  merienda: { Icon: Apple, color: '#a78bfa' },
+  cena: { Icon: Moon, color: '#818cf8' },
+};
+
+/** «Martes 8 dic». */
+function longDate(iso: string): string {
+  const d = parseIso(iso);
+  const wd = d.toLocaleDateString('es-ES', { weekday: 'long' });
+  return `${wd.charAt(0).toUpperCase() + wd.slice(1)} ${d.getDate()} ${d.toLocaleDateString('es-ES', { month: 'short' }).replace('.', '')}`;
+}
+
+/** Cambio de peso en las últimas ~2 semanas (kg, con signo) y los últimos pesajes para la línea de tendencia. */
+function weightTrend(log: { date: string; kg: number }[], todayIso: string): { delta: number | null; points: number[] } {
+  const sorted = [...log].sort((a, b) => a.date.localeCompare(b.date));
+  if (sorted.length < 2) return { delta: null, points: sorted.map((e) => e.kg) };
+  const last = sorted[sorted.length - 1];
+  const since = addDays(todayIso, -14);
+  const base = sorted.find((e) => e.date >= since && e.date < last.date) ?? sorted[sorted.length - 2];
+  return { delta: Math.round((last.kg - base.kg) * 10) / 10, points: sorted.slice(-6).map((e) => e.kg) };
+}
+
+function Sparkline({ points, color }: { points: number[]; color: string }) {
+  if (points.length < 2) return null;
+  const w = 58;
+  const h = 22;
+  const min = Math.min(...points);
+  const max = Math.max(...points);
+  const span = max - min || 1;
+  const xy = points.map((p, i) => [2 + (i / (points.length - 1)) * (w - 4), 3 + (1 - (p - min) / span) * (h - 6)] as const);
+  const [lx, ly] = xy[xy.length - 1];
+  return (
+    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden="true" className="shrink-0">
+      <polyline points={xy.map(([x, y]) => `${x},${y}`).join(' ')} fill="none" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx={lx} cy={ly} r={2.8} fill={color} />
+    </svg>
+  );
+}
 
 interface DiarioViewProps {
   shared: NutritionShared;
@@ -39,7 +97,7 @@ interface DiarioViewProps {
  * elegir. El objetivo es el del día según el entreno y tu peso. Lo apuntado se guarda como `extraFoods` del día.
  */
 export function DiarioView({ shared, iso, onChangeIso }: DiarioViewProps) {
-  const { prefs, weightKg, todayIso, updatePrefs, getWeek } = shared;
+  const { prefs, weightKg, todayIso, updatePrefs, getWeek, bodyweightLog, openWeight } = shared;
   const day = getWeek(iso).find((d) => d.iso === iso);
   const [typeOverride, setTypeOverride] = useState<NutritionDayType | null>(null);
   const [changingType, setChangingType] = useState(false);
@@ -89,6 +147,24 @@ export function DiarioView({ shared, iso, onChangeIso }: DiarioViewProps) {
   const done = rows.reduce((acc, r) => ({ protein: acc.protein + r.protein, carbs: acc.carbs + r.carbs }), { protein: 0, carbs: 0 });
   const missing = { protein: Math.max(0, objective.protein - done.protein), carbs: Math.max(0, objective.carbs - done.carbs) };
   const covered = missing.protein === 0 && missing.carbs === 0;
+  // Las tomas por momento del día (por la hora de cada apunte), en orden.
+  const groups = (() => {
+    const order: MealMoment[] = ['desayuno', 'media-manana', 'comida', 'merienda', 'cena'];
+    const sorted = [...rows].sort((x, y) => x.entry.hour - y.entry.hour);
+    return order
+      .map((moment) => {
+        const list = sorted.filter((r) => mealMomentOf(r.entry.hour) === moment);
+        return {
+          moment,
+          rows: list,
+          hour: list[0]?.entry.hour ?? 0,
+          protein: list.reduce((a, r) => a + r.protein, 0),
+          carbs: list.reduce((a, r) => a + r.carbs, 0),
+        };
+      })
+      .filter((g) => g.rows.length > 0);
+  })();
+  const trend = weightTrend(bodyweightLog, todayIso);
 
   // Lo que más has apuntado estas semanas: un toque y se añade con su ración habitual.
   const recents = useMemo(() => {
@@ -163,29 +239,40 @@ export function DiarioView({ shared, iso, onChangeIso }: DiarioViewProps) {
           },
         ]}
       />
-      {/* Fecha */}
-      <div className="flex items-center justify-between gap-2">
-        <button onClick={() => onChangeIso(addDays(iso, -1))} aria-label="Día anterior" className="flex h-9 w-9 items-center justify-center rounded-lg text-neutral-400 hover:bg-white/5 hover:text-white">
-          <ChevronLeft size={18} />
+      {/* La línea del día, como en las otras pestañas: fecha, tipo de día y peso (tocar el peso lo registra). */}
+      <p className="-mt-3 flex flex-wrap items-center gap-x-1.5 text-sm text-neutral-400" data-testid="nutrition-dayline">
+        <span>{longDate(iso)}</span>
+        <span aria-hidden>·</span>
+        <span>{NUTRITION_DAY_LABEL[dayType].toLowerCase()}</span>
+        <span aria-hidden>·</span>
+        <button onClick={openWeight} className="num underline decoration-dotted underline-offset-2 hover:text-white" aria-label={`Peso corporal, ${String(weightKg).replace('.', ',')} kilos. Registrar peso`}>
+          {String(weightKg).replace('.', ',')} kg
         </button>
-        <div className="text-center">
-          <p className="text-base font-semibold capitalize text-white">{dayLabel(iso, todayIso)}</p>
-          {iso !== todayIso && (
-            <button onClick={() => onChangeIso(todayIso)} className="text-[11px] font-semibold text-brand-gold underline decoration-dotted">
-              Volver a hoy
-            </button>
-          )}
-        </div>
-        <button onClick={() => onChangeIso(addDays(iso, 1))} aria-label="Día siguiente" className="flex h-9 w-9 items-center justify-center rounded-lg text-neutral-400 hover:bg-white/5 hover:text-white">
-          <ChevronRight size={18} />
-        </button>
-      </div>
+        {iso !== todayIso && (
+          <button onClick={() => onChangeIso(todayIso)} className="ml-1 text-xs font-semibold text-brand-gold underline decoration-dotted">
+            Volver a hoy
+          </button>
+        )}
+      </p>
+
+      <NutritionWeek
+        week={getWeek(iso)}
+        selectedIso={iso}
+        todayIso={todayIso}
+        coverage={(d) => {
+          const eaten = eatenFor(prefs, d.iso);
+          if (eaten.count === 0) return { ratio: 0, covered: false };
+          return dayCoverage(eaten, d.iso === iso ? objective : dayTarget(d.type, weightKg));
+        }}
+        onPick={onChangeIso}
+        onShiftWeek={(delta) => onChangeIso(addDays(iso, delta * 7))}
+      />
 
       {/* Los dos anillos del día */}
-      <section className="rounded-2xl bg-white/[0.03] px-4 pb-4 pt-5" aria-label="Proteína e hidratos del día">
+      <section className="rounded-2xl bg-white/[0.045] px-4 pb-4 pt-5" aria-label="Proteína e hidratos del día">
         <div className="flex items-start justify-around">
-          <MacroRing label="Proteína" value={done.protein} target={objective.protein} size={132} strokeWidth={10} />
-          <MacroRing label="Hidratos" value={done.carbs} target={objective.carbs} size={132} strokeWidth={10} />
+          <MacroRing label="Proteína" value={done.protein} target={objective.protein} size={132} strokeWidth={10} color={MACRO_COLOR.protein} />
+          <MacroRing label="Hidratos" value={done.carbs} target={objective.carbs} size={132} strokeWidth={10} color={MACRO_COLOR.carbs} />
         </div>
         <p className="mt-3 text-center text-sm font-semibold text-neutral-200">
           {entries.length === 0
@@ -241,7 +328,10 @@ export function DiarioView({ shared, iso, onChangeIso }: DiarioViewProps) {
 
       {recents.length > 0 && (
         <div>
-          <SectionLabel className="mb-2">Lo de siempre</SectionLabel>
+          <div className="mb-2 flex items-baseline justify-between px-0.5">
+            <h2 className="text-[17px] font-semibold text-white">Lo de siempre</h2>
+            <span className="text-[11px] text-neutral-500">un toque y se apunta</span>
+          </div>
           <div className="flex flex-wrap gap-1.5">
             {recents.map((f) => (
               <button
@@ -249,7 +339,7 @@ export function DiarioView({ shared, iso, onChangeIso }: DiarioViewProps) {
                 onClick={() => quickAdd(f.id)}
                 className="flex min-h-[34px] items-center gap-1 rounded-full border border-brand-border px-3 py-1.5 text-xs text-neutral-200 transition-colors hover:border-brand-gold hover:text-white"
               >
-                <Plus size={12} className="shrink-0 text-brand-gold" aria-hidden="true" />
+                <Plus size={12} className="shrink-0 text-neutral-400" aria-hidden="true" />
                 {f.name}
               </button>
             ))}
@@ -257,35 +347,60 @@ export function DiarioView({ shared, iso, onChangeIso }: DiarioViewProps) {
         </div>
       )}
 
+      {/* Lo comido, agrupado por momentos según la hora del apunte: cada toma con su icono, su hora y lo que aporta. */}
       {rows.length > 0 && (
-        <div>
-          <SectionLabel className="mb-2">Lo que has comido</SectionLabel>
-          <ul className="divide-y divide-white/5 rounded-2xl bg-white/[0.03] px-4">
-            {rows.map(({ entry, items, protein, carbs }) => (
-              <li key={entry.id} className="flex items-start gap-2 py-3">
-                <div className="min-w-0 flex-1">
-                  <ul className="flex flex-col gap-1.5">
-                    {items.map((it) => (
-                      <li key={`${entry.id}-${it.index}`} className="flex items-center justify-between gap-2">
-                        <span className="min-w-0 flex-1 text-sm leading-snug text-neutral-100">{it.food.name}</span>
-                        <QuantityStepper size="sm" food={it.food} grams={it.grams} onChange={(g) => setGrams(entry.id, it.index, g)} />
+        <div data-testid="eaten-list">
+          <div className="mb-2 flex items-baseline justify-between px-0.5">
+            <h2 className="text-[17px] font-semibold text-white">Lo que has comido</h2>
+            <span className="text-[11px] text-neutral-500">
+              {rows.length} {rows.length === 1 ? 'toma' : 'tomas'}
+            </span>
+          </div>
+          <div className="flex flex-col gap-2.5">
+            {groups.map((g) => {
+              const { Icon, color } = MOMENT_STYLE[g.moment];
+              return (
+                <section key={g.moment} className="rounded-2xl bg-white/[0.045] px-4 py-3" data-testid={`moment-${g.moment}`}>
+                  <div className="flex items-center gap-3">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px]" style={{ backgroundColor: `${color}24`, color }}>
+                      <Icon size={17} strokeWidth={2.25} aria-hidden="true" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[15px] font-semibold leading-tight text-white">{MEAL_MOMENT_LABEL[g.moment]}</span>
+                      <span className="num block text-xs text-neutral-400">{hourText(g.hour)}</span>
+                    </span>
+                    <span className="num rounded-md px-1.5 py-0.5 text-[11px] font-extrabold" style={{ backgroundColor: `${MACRO_COLOR.protein}26`, color: `color-mix(in srgb, ${MACRO_COLOR.protein} 75%, rgb(var(--c-white)))` }}>
+                      {Math.round(g.protein)} P
+                    </span>
+                    <span className="num rounded-md px-1.5 py-0.5 text-[11px] font-extrabold" style={{ backgroundColor: `${MACRO_COLOR.carbs}26`, color: `color-mix(in srgb, ${MACRO_COLOR.carbs} 70%, rgb(var(--c-white)))` }}>
+                      {Math.round(g.carbs)} H
+                    </span>
+                  </div>
+                  <ul className="mt-1.5 divide-y divide-white/5 border-t border-white/5">
+                    {g.rows.map(({ entry, items }) => (
+                      <li key={entry.id} className="flex items-start gap-2 py-2">
+                        <ul className="flex min-w-0 flex-1 flex-col gap-1.5">
+                          {items.map((it) => (
+                            <li key={`${entry.id}-${it.index}`} className="flex items-center justify-between gap-2">
+                              <span className="min-w-0 flex-1 text-sm leading-snug text-neutral-100">{it.food.name}</span>
+                              <QuantityStepper size="sm" food={it.food} grams={it.grams} onChange={(gr) => setGrams(entry.id, it.index, gr)} />
+                            </li>
+                          ))}
+                        </ul>
+                        <button
+                          onClick={() => updatePrefs((p) => withoutExtra(p, iso, entry.id))}
+                          aria-label="Quitar"
+                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-bad/10 hover:text-bad"
+                        >
+                          <X size={15} />
+                        </button>
                       </li>
                     ))}
                   </ul>
-                  <p className="num mt-1.5 text-[11px] text-neutral-500">
-                    {protein} g prot · {carbs} g hid.
-                  </p>
-                </div>
-                <button
-                  onClick={() => updatePrefs((p) => withoutExtra(p, iso, entry.id))}
-                  aria-label="Quitar"
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-bad/10 hover:text-bad"
-                >
-                  <X size={15} />
-                </button>
-              </li>
-            ))}
-          </ul>
+                </section>
+              );
+            })}
+          </div>
         </div>
       )}
 
@@ -323,19 +438,44 @@ export function DiarioView({ shared, iso, onChangeIso }: DiarioViewProps) {
         </Modal>
       )}
 
-      <button
-        onClick={() => {
-          setMyFoodsName('');
-          setMyFoods(true);
-        }}
-        className="flex items-center justify-between rounded-xl border border-brand-border px-3.5 py-3 text-left text-sm font-semibold text-neutral-200 transition-colors hover:border-brand-gold hover:text-white"
-      >
-        <span>
-          Mis alimentos
-          {(prefs.customFoods?.length ?? 0) > 0 && <span className="ml-1.5 text-xs font-normal text-neutral-500">· {prefs.customFoods?.length} creados</span>}
-        </span>
-        <ChevronRight size={16} className="text-neutral-500" aria-hidden="true" />
-      </button>
+      {/* «Tu nutrición»: el peso con su tendencia y tus alimentos, como «Tu plan» en Objetivos. */}
+      <div>
+        <h2 className="mb-2 px-0.5 text-[17px] font-semibold text-white">Tu nutrición</h2>
+        <div className="divide-y divide-white/[0.06] rounded-2xl bg-white/[0.045]" data-testid="nutrition-links">
+          <button onClick={openWeight} className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-white/[0.03]">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] bg-good/15 text-good">
+              <Scale size={17} strokeWidth={2.25} aria-hidden="true" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold text-white">Mi peso</span>
+              <span className="num block text-xs text-neutral-400">
+                {String(weightKg).replace('.', ',')} kg
+                {trend.delta !== null && ` · ${trend.delta > 0 ? '+' : trend.delta < 0 ? '−' : '±'}${String(Math.abs(trend.delta)).replace('.', ',')} en 2 sem.`}
+              </span>
+            </span>
+            <Sparkline points={trend.points} color="#4ade80" />
+            <ChevronRight size={16} className="shrink-0 text-neutral-500" aria-hidden="true" />
+          </button>
+          <button
+            onClick={() => {
+              setMyFoodsName('');
+              setMyFoods(true);
+            }}
+            className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-white/[0.03]"
+          >
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] bg-brand-gold/15 text-brand-gold">
+              <Star size={17} strokeWidth={2.25} aria-hidden="true" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold text-white">Mis alimentos</span>
+              <span className="block text-xs text-neutral-400">
+                {(prefs.customFoods?.length ?? 0) > 0 ? `${prefs.customFoods?.length} creados · ` : ''}escanear un producto
+              </span>
+            </span>
+            <ChevronRight size={16} className="shrink-0 text-neutral-500" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
 
       <p className="text-[11px] leading-relaxed text-neutral-600">
         Orientativo, no una dieta ni un consejo médico. Las cantidades son aproximadas (carne, pescado, arroz, pasta y patata, en crudo) y no cuentan calorías.

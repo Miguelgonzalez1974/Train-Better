@@ -139,3 +139,41 @@ export function dayLabel(iso: string, todayIso: string): string {
   const d = parseIso(iso);
   return `${WEEKDAY_LONG[getWeekdayIndex(d)]} ${d.getDate()}`;
 }
+
+/** El color de cada macro en toda la app (anillos, etiquetas y la aportación de cada toma). */
+export const MACRO_COLOR = { protein: '#fb7185', carbs: '#fbbf24' } as const;
+
+export type MealMoment = 'desayuno' | 'media-manana' | 'comida' | 'merienda' | 'cena';
+export const MEAL_MOMENT_LABEL: Record<MealMoment, string> = {
+  desayuno: 'Desayuno',
+  'media-manana': 'Media mañana',
+  comida: 'Comida',
+  merienda: 'Merienda',
+  cena: 'Cena',
+};
+
+/** El momento del día de un apunte, por su hora (horas decimales): solo para agruparlo, no cambia nada de lo que toca. */
+export function mealMomentOf(hour: number): MealMoment {
+  if (hour < 10.5) return 'desayuno';
+  if (hour < 12.75) return 'media-manana';
+  if (hour < 16.5) return 'comida';
+  if (hour < 19.75) return 'merienda';
+  return 'cena';
+}
+
+/** «08:30» a partir de horas decimales. */
+export function hourText(hour: number): string {
+  const h = Math.floor(hour);
+  const m = Math.round((hour - h) * 60);
+  return `${String(m === 60 ? h + 1 : h).padStart(2, '0')}:${String(m === 60 ? 0 : m).padStart(2, '0')}`;
+}
+
+/**
+ * Cuánto cubriste de un día (0-1): la media de proteína e hidratos frente a lo que tocaba, cada uno con tope en 1. `covered` cuando los
+ * dos llegan al 90 %. Sin nada apuntado, 0.
+ */
+export function dayCoverage(eaten: { protein: number; carbs: number }, target: { protein: number; carbs: number }): { ratio: number; covered: boolean } {
+  const p = target.protein > 0 ? Math.min(1, eaten.protein / target.protein) : 0;
+  const c = target.carbs > 0 ? Math.min(1, eaten.carbs / target.carbs) : 0;
+  return { ratio: (p + c) / 2, covered: p >= 0.9 && c >= 0.9 };
+}

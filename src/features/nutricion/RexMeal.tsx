@@ -162,7 +162,7 @@ export function RexMeal({
           type="submit"
           disabled={text.trim() === ''}
           aria-label="Enviar a Rex"
-          className="flex h-10 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-orange text-black transition-colors hover:bg-brand-orange-dark disabled:cursor-not-allowed disabled:opacity-40"
+          className="flex h-10 w-11 shrink-0 items-center justify-center rounded-xl bg-white/[0.08] text-white transition-colors hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-40"
         >
           <Send size={16} strokeWidth={2.25} />
         </button>
