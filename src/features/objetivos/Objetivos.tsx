@@ -86,15 +86,17 @@ const EMPHASIS_HELP: Record<GoalEmphasis, string> = {
 
 type MacroStatus = 'activo' | 'proximo' | 'finalizado';
 
-/** Las acciones de una tarjeta de macrociclo, con su nombre: ver el plan, editar y borrar. */
-function CardActions({ label, onPlan, onEdit, onDelete }: { label: string; onPlan: () => void; onEdit: () => void; onDelete: () => void }) {
+/** Las acciones de una tarjeta (macrociclo, programa, rampa), con su nombre: ver el plan si lo hay, editar y borrar. */
+function CardActions({ label, onPlan, onEdit, onDelete }: { label: string; onPlan?: () => void; onEdit: () => void; onDelete: () => void }) {
   const base = 'flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition-colors duration-200';
   return (
     <div className="mt-3 flex gap-2 border-t border-white/[0.06] pt-3">
-      <button type="button" onClick={onPlan} className={`${base} flex-1 bg-brand-gold/10 text-brand-gold hover:bg-brand-gold/20`}>
-        <Map size={14} strokeWidth={2.25} aria-hidden="true" />
-        Ver plan
-      </button>
+      {onPlan && (
+        <button type="button" onClick={onPlan} className={`${base} flex-1 bg-brand-gold/10 text-brand-gold hover:bg-brand-gold/20`}>
+          <Map size={14} strokeWidth={2.25} aria-hidden="true" />
+          Ver plan
+        </button>
+      )}
       <button type="button" onClick={onEdit} className={`${base} flex-1 bg-white/[0.06] text-neutral-200 hover:bg-white/10`}>
         <Pencil size={13} strokeWidth={2.25} aria-hidden="true" />
         Editar
@@ -104,6 +106,14 @@ function CardActions({ label, onPlan, onEdit, onDelete }: { label: string; onPla
       </button>
     </div>
   );
+}
+
+/** Semana en curso y total de un rango de fechas (1 = la primera). */
+function rangeWeeks(range: { startDate: string; endDate: string }, today: string): { now: number; total: number } {
+  const day = (iso: string) => Math.round(new Date(`${iso}T00:00:00`).getTime() / 86400000);
+  const total = Math.max(1, Math.ceil((day(range.endDate) - day(range.startDate) + 1) / 7));
+  const now = Math.min(total, Math.max(1, Math.floor((day(today) - day(range.startDate)) / 7) + 1));
+  return { now, total };
 }
 
 function todayIso(): string {
@@ -1007,79 +1017,65 @@ export function Objetivos({ initialSection }: { initialSection?: ObjetivosSectio
 
             if (status === 'activo') {
               const todayFormat = todayProgramFormat(p, profile);
+              const weeks = rangeWeeks(p, today);
+              const pct = Math.round((weeks.now / weeks.total) * 100);
               return (
-                <div
-                  key={p.id}
-                  className="relative overflow-hidden rounded-xl bg-white/[0.04] p-3.5">
-                  <div className="absolute inset-y-0 left-0 w-[3px] bg-white/25" />
-                  <div className="ml-1.5 flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] bg-brand-surface">
-                        
-                        <meta.Icon size={17} strokeWidth={2.25} className="relative text-neutral-300" />
-                      </span>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <p className="text-sm font-semibold text-white">{meta.label}</p>
-                          <span className="rounded-full bg-good/15 px-2 py-0.5 text-[11px] font-semibold text-good">
-                            Activo ahora
-                          </span>
-                        </div>
-                        <p className="text-xs text-neutral-400">{liftsLabel}</p>
+                <div key={p.id} data-testid="program-card" className="rounded-2xl bg-white/[0.04] p-4">
+                  <div className="flex items-start gap-3">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/[0.06]">
+                      <meta.Icon size={18} strokeWidth={2.25} className="text-neutral-300" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="min-w-0 text-base font-semibold leading-tight text-white">{meta.label}</p>
+                        <span className="shrink-0 whitespace-nowrap rounded-full bg-good/15 px-2 py-0.5 text-[11px] font-semibold text-good">Activo ahora</span>
                       </div>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        onClick={() => setProgramDraft(p)}
-                        className="flex h-7 w-7 items-center justify-center rounded-lg border border-brand-border text-neutral-300 transition-colors duration-200 hover:bg-white/5"
-                      >
-                        <Pencil size={13} />
-                      </button>
-                      <button
-                        onClick={() => deleteStrengthProgram(p.id)}
-                        className="flex h-7 w-7 items-center justify-center rounded-lg border border-brand-border text-neutral-300 transition-colors duration-200 hover:bg-white/5"
-                      >
-                        <Trash2 size={13} />
-                      </button>
+                      <p className="mt-0.5 text-xs text-neutral-400">
+                        del {formatShortDate(p.startDate)} al {formatShortDate(p.endDate)} · {weeks.total} semanas
+                      </p>
                     </div>
                   </div>
-                  {todayFormat && (
-                    <div className="ml-1.5 mt-2.5 flex items-center gap-1.5">
-                      <span className="text-[11px] text-neutral-500">Hoy:</span>
-                      <span className="rounded-md bg-white/10 px-2 py-0.5 text-[11px] font-semibold text-neutral-200">
-                        {todayFormat}
-                      </span>
+                  <div className="mt-3">
+                    <div className="flex items-baseline justify-between text-xs">
+                      <span className="font-semibold text-white">Semana {weeks.now} de {weeks.total}</span>
+                      <span className="num text-neutral-500">{pct}%</span>
                     </div>
-                  )}
+                    <div className="mt-1.5 h-[6px] overflow-hidden rounded-full bg-white/[0.08]">
+                      <div className="h-full rounded-full bg-white/70" style={{ width: `${pct}%` }} />
+                    </div>
+                    <p className="mt-1.5 text-[11px] text-neutral-500">{liftsLabel}</p>
+                    {todayFormat && (
+                      <div className="mt-2 flex items-center gap-1.5">
+                        <span className="text-[11px] text-neutral-500">Hoy:</span>
+                        <span className="rounded-md bg-white/10 px-2 py-0.5 text-[11px] font-semibold text-neutral-200">{todayFormat}</span>
+                      </div>
+                    )}
+                  </div>
+                  <CardActions label={meta.label} onEdit={() => setProgramDraft(p)} onDelete={() => deleteStrengthProgram(p.id)} />
                 </div>
               );
             }
 
             if (status === 'proximo') {
+              const days = daysRemaining(p.startDate);
               return (
-                <div key={p.id} className="flex items-center gap-3 rounded-xl border border-dashed border-white/15 p-3">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/[0.04] text-neutral-500">
-                    <meta.Icon size={16} strokeWidth={2.25} />
-                  </span>
-                  <div className="flex-1">
-                    <p className="text-sm font-medium text-neutral-200">{meta.label}</p>
-                    <p className="text-xs text-neutral-500">
-                      {liftsLabel} · empieza en {daysRemaining(p.startDate)} días
-                    </p>
+                <div key={p.id} data-testid="program-card" className="rounded-2xl border border-dashed border-white/15 p-4">
+                  <div className="flex items-start gap-3">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/[0.04] text-neutral-500">
+                      <meta.Icon size={18} strokeWidth={2.25} />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="min-w-0 text-base font-semibold leading-tight text-neutral-200">{meta.label}</p>
+                        <span className="shrink-0 rounded-full bg-info/15 px-2 py-0.5 text-[11px] font-semibold text-info">Próximo</span>
+                      </div>
+                      <p className="mt-0.5 text-xs text-neutral-400">
+                        del {formatShortDate(p.startDate)} al {formatShortDate(p.endDate)} · empieza {days === 1 ? 'mañana' : `en ${days} días`}
+                      </p>
+                      <p className="mt-1 text-[11px] text-neutral-500">{liftsLabel}</p>
+                    </div>
                   </div>
-                  <span className="rounded-full bg-info/15 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-info">Próximo</span>
-                  <button
-                    onClick={() => setProgramDraft(p)}
-                    className="flex h-7 w-7 items-center justify-center rounded-lg border border-brand-border text-neutral-400 transition-colors duration-200 hover:bg-white/5"
-                  >
-                    <Pencil size={13} />
-                  </button>
-                  <button
-                    onClick={() => deleteStrengthProgram(p.id)}
-                    className="flex h-7 w-7 items-center justify-center rounded-lg border border-brand-border text-neutral-400 transition-colors duration-200 hover:bg-white/5"
-                  >
-                    <Trash2 size={13} />
-                  </button>
+                  <CardActions label={meta.label} onEdit={() => setProgramDraft(p)} onDelete={() => deleteStrengthProgram(p.id)} />
                 </div>
               );
             }
@@ -1309,7 +1305,7 @@ export function Objetivos({ initialSection }: { initialSection?: ObjetivosSectio
             <p className="text-sm text-neutral-400">Vuelta gradual sin macro ni programa</p>
             <p className="text-lg font-semibold text-white">Rampa de vuelta</p>
           </div>
-          {!rampDraft && (
+          {!rampDraft && !profile.intensityRamp && (
             <button
               onClick={() => setRampDraft(newRampDraft(profile.intensityRamp))}
               className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.06] px-3 py-1.5 text-sm font-semibold text-white transition-colors duration-200 hover:bg-white/10"
@@ -1336,39 +1332,32 @@ export function Objetivos({ initialSection }: { initialSection?: ObjetivosSectio
           </div>
         )}
 
-        {profile.intensityRamp && !rampDraft && (
-          <div className="relative overflow-hidden rounded-xl bg-white/[0.04] p-3.5">
-            <div className="absolute inset-y-0 left-0 w-[3px] bg-white/25" />
-            <div className="ml-1.5 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] bg-brand-surface">
-                  
-                  <Gauge size={17} strokeWidth={2.25} className="relative text-neutral-300" />
+        {profile.intensityRamp && !rampDraft && (() => {
+          const ramp = profile.intensityRamp;
+          const status = describeRampStatus(ramp, new Date());
+          return (
+            <div data-testid="ramp-card" className="rounded-2xl bg-white/[0.04] p-4">
+              <div className="flex items-start gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/[0.06]">
+                  <Gauge size={18} strokeWidth={2.25} className="text-neutral-300" />
                 </span>
-                <div>
-                  <p className="text-sm font-semibold text-white">
-                    {describeRampStatus(profile.intensityRamp, new Date()) ?? 'Rampa completada'}
-                  </p>
-                  <p className="text-xs text-neutral-400">Empezó el {formatShortDate(profile.intensityRamp.startDate)}</p>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="min-w-0 text-base font-semibold leading-tight text-white">Rampa de vuelta</p>
+                    {status ? (
+                      <span className="shrink-0 whitespace-nowrap rounded-full bg-good/15 px-2 py-0.5 text-[11px] font-semibold text-good">En marcha</span>
+                    ) : (
+                      <span className="shrink-0 whitespace-nowrap rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-semibold text-neutral-300">Completada</span>
+                    )}
+                  </div>
+                  <p className="mt-0.5 text-xs text-neutral-400">Empezó el {formatShortDate(ramp.startDate)}</p>
                 </div>
               </div>
-              <div className="flex items-center gap-1.5">
-                <button
-                  onClick={() => setRampDraft(profile.intensityRamp!)}
-                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-brand-border text-neutral-300 transition-colors duration-200 hover:bg-white/5"
-                >
-                  <Pencil size={13} />
-                </button>
-                <button
-                  onClick={deleteRamp}
-                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-brand-border text-neutral-300 transition-colors duration-200 hover:bg-white/5"
-                >
-                  <Trash2 size={13} />
-                </button>
-              </div>
+              {status && <p className="mt-3 text-sm text-neutral-200">{status.replace(/^Rampa de vuelta:\s*/, '').replace(/^./, (c) => c.toUpperCase())}</p>}
+              <CardActions label="la rampa" onEdit={() => setRampDraft(ramp)} onDelete={deleteRamp} />
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {rampDraft && (
           <form onSubmit={saveRamp} className="card flex flex-col gap-3 p-4">
