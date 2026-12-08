@@ -1423,8 +1423,8 @@ export function SessionBlockCard({
                 title="Crono del WOD"
                 className="group flex shrink-0 flex-col items-center gap-1 transition-all duration-200 active:scale-95"
               >
-                <span className="flex h-9 w-9 items-center justify-center rounded-full transition-colors duration-200" style={{ backgroundColor: `${color}24`, color }}>
-                  <Timer size={18} strokeWidth={2.5} aria-hidden />
+                <span className="flex h-10 w-10 items-center justify-center rounded-full shadow-md transition-colors duration-200" style={{ backgroundColor: color, color: '#1a0b14' }}>
+                  <Timer size={20} strokeWidth={2.6} aria-hidden />
                 </span>
                 <span className="text-[9.5px] font-bold uppercase leading-none tracking-[0.12em]" style={{ color: `color-mix(in srgb, ${color} 72%, rgb(var(--c-white)))` }}>
                   Crono
