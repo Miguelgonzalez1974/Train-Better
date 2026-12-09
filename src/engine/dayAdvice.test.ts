@@ -181,7 +181,7 @@ describe('con la sesión de hoy ya hecha', () => {
   it('no dice que no hay sesión: cierra el día con el esfuerzo', () => {
     const dentro = advise({ session: null, done: { real: 52, status: 'dentro' } });
     expect(dentro).toMatchObject({ lead: 'Sesión hecha.', tone: 'good', icon: 'check' });
-    expect(dentro.reason).toContain('Cerraste con 52 de esfuerzo, dentro de tu objetivo (4–6)');
+    expect(dentro.reason).toContain('Has cerrado con 52 de esfuerzo, dentro de tu objetivo (4–6)');
   });
 
   it('por debajo habla de margen y por encima avisa con cuidado', () => {

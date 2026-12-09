@@ -3620,7 +3620,76 @@ interface WodRampInfo {
   movementIds: string[];
   /** true si algun movimiento del WOD lleva carga: cambia el texto de la ultima ronda ("al peso" vs "al ritmo"). */
   weighted: boolean;
+  /** Carga (kg) de cada movimiento del WOD que lleva peso, si se conoce (la del bloque o la que propone el coach en un WOD de tarjeta). */
+  loads?: Record<string, number>;
 }
+
+/** Los movimientos del WOD (de un WOD real de tarjeta, de un benchmark o sueltos) y los kilos de los que llevan peso, para calentar con ellos. */
+function wodRampOf(wodBlocks: SessionBlockResult[]): WodRampInfo {
+  const movementIds: string[] = [];
+  const loads: Record<string, number> = {};
+  for (const b of wodBlocks) {
+    const card = b.movementId.startsWith('benchmark:');
+    let ids: string[];
+    if (b.wodCatalogId) ids = realWodMovementIds(b.wodCatalogId) ?? [];
+    else if (card) ids = benchmarkWorkouts.find((w) => w.id === b.movementId.slice('benchmark:'.length))?.movements ?? [];
+    else ids = [b.movementId];
+    for (const id of ids) {
+      if (!movementIds.includes(id)) movementIds.push(id);
+      const kg = b.benchmarkLoads?.[id] ?? (card ? undefined : b.loadKg);
+      if (kg !== undefined && kg > 0) loads[id] = kg;
+    }
+  }
+  return { movementIds, weighted: Object.keys(loads).length > 0 || wodBlocks.some((b) => (b.loadKg ?? 0) > 0), loads };
+}
+
+/** Lo que calienta por sí solo (el pulso del calentamiento ya lo cubre) o no se carga: no entra en la rampa del WOD. */
+const RAMP_SKIP = new Set(['run', 'shuttle-run', 'row', 'air-bike', 'ski-erg']);
+
+/**
+ * Movimientos parecidos a cada movimiento del WOD (mismo estímulo, más ligeros o más simples) para la primera ronda del calentamiento:
+ * así el calentamiento no repite lo del WOD y va variando. Si un movimiento no tiene lista propia, se usa la de su patrón.
+ */
+const WARMUP_ANALOGS: Record<string, string[]> = {
+  thruster: ['kettlebell-goblet-squat', 'dumbbell-thruster'],
+  'dumbbell-thruster': ['kettlebell-goblet-squat', 'dumbbell-push-jerk'],
+  'wall-ball': ['kettlebell-goblet-squat', 'air-squat'],
+  'shoulder-to-overhead': ['dumbbell-push-jerk', 'dumbbell-z-press'],
+  'push-press': ['dumbbell-push-jerk', 'dumbbell-z-press'],
+  'push-jerk': ['dumbbell-push-jerk', 'dumbbell-z-press'],
+  'strict-press': ['dumbbell-z-press', 'pike-push-up'],
+  'handstand-push-up': ['pike-push-up', 'box-pike-push-up'],
+  'kipping-hspu': ['pike-push-up', 'box-pike-push-up'],
+  'ring-dip': ['push-up', 'ring-support-hold'],
+  'kettlebell-swing-russian': ['good-morning', 'band-pull-through'],
+  'kettlebell-swing-american': ['good-morning', 'band-pull-through'],
+  deadlift: ['dumbbell-deadlift', 'good-morning'],
+  'sumo-deadlift-high-pull': ['dumbbell-deadlift', 'good-morning'],
+  'toes-to-bar': ['hollow-rock', 'kipping-swing-drill'],
+  'knees-to-elbow': ['hollow-rock', 'kipping-swing-drill'],
+  'strict-pull-up': ['scapular-pull-up', 'jumping-pull-up'],
+  'kipping-pull-up': ['kipping-swing-drill', 'scapular-pull-up'],
+  'chest-to-bar-pull-up': ['kipping-swing-drill', 'scapular-pull-up'],
+  'butterfly-pull-up': ['kipping-swing-drill', 'scapular-pull-up'],
+  'bar-muscle-up': ['kipping-swing-drill', 'scapular-pull-up'],
+  'ring-muscle-up': ['kipping-swing-drill', 'scapular-pull-up'],
+  burpee: ['lateral-burpee', 'broad-jump'],
+  'box-jump': ['broad-jump', 'jumping-lunge'],
+  'box-jump-over': ['broad-jump', 'jumping-lunge'],
+  'double-under': ['single-under'],
+};
+const WARMUP_ANALOGS_BY_PATTERN: Partial<Record<MovementPattern, string[]>> = {
+  squat: ['air-squat', 'kettlebell-goblet-squat'],
+  hinge: ['good-morning', 'dumbbell-deadlift'],
+  horizontalPush: ['push-up'],
+  verticalPush: ['dumbbell-z-press', 'pike-push-up'],
+  horizontalPull: ['ring-row', 'band-pull-apart'],
+  verticalPull: ['scapular-pull-up', 'jumping-pull-up'],
+  olyLift: ['dumbbell-hang-clean', 'dumbbell-power-snatch'],
+  lunge: ['reverse-lunge', 'step-up'],
+  core: ['dead-bug', 'hollow-rock'],
+  jump: ['broad-jump', 'jumping-lunge'],
+};
 
 /**
  * Etiqueta del calentamiento especifico segun el patron de fuerza de hoy. Las etiquetas del catalogo
@@ -3680,8 +3749,11 @@ function buildWarmupBlock(
     prehabEntries.push({ block: 'warmup', movementId: pick.id, subgroup: `Prehab · ${PREHAB_GROUP_LABEL[need.group]}`, notes: prehabNote(need) });
   }
 
+  // Los movimientos del WOD con los que se hace la rampa: los que llevan peso primero (así la última ronda lleva el peso del WOD), sin lo que ya cubre el pulso.
+  const loads = wodRamp?.loads ?? {};
   const rampIds = (wodRamp?.movementIds ?? [])
-    .filter((id, i, arr) => arr.indexOf(id) === i && Boolean(getMovementById(id)))
+    .filter((id, i, arr) => arr.indexOf(id) === i && Boolean(getMovementById(id)) && !RAMP_SKIP.has(id) && getMovementById(id)?.pattern !== 'monostructural')
+    .sort((a, b) => Number(loads[b] !== undefined) - Number(loads[a] !== undefined))
     .slice(0, 3);
 
   let paraWod: SessionBlockResult[];
@@ -3693,12 +3765,40 @@ function buildWarmupBlock(
       ),
       new Set([...recentIds, ...rampIds]),
     );
-    const lastRound = wodRamp?.weighted ? 'una ronda al peso y ritmo del WOD' : 'una ronda al ritmo del WOD';
-    paraWod = toEntries(
-      [pulse, ...rampIds.map((id) => getMovementById(id))],
-      'Específico del WOD',
-      `Sube el pulso 2 min y haz 3 rondas ascendentes con estos movimientos: técnica ligera → ritmo de trabajo → ${lastRound}.`,
-    );
+    // Primera ronda: movimientos parecidos a los del WOD (mismo estímulo, más ligeros), distintos cada vez. Hasta 2, de los 2 primeros movimientos.
+    const analogUsed = new Set<string>([...recentIds, ...rampIds]);
+    const analogs: Movement[] = [];
+    for (const id of rampIds.slice(0, 2)) {
+      const m = getMovementById(id);
+      const names = WARMUP_ANALOGS[id] ?? (m ? WARMUP_ANALOGS_BY_PATTERN[m.pattern] : undefined) ?? [];
+      const pool = filterAvoidingPain(
+        names.map((n) => getMovementById(n)).filter((x): x is Movement => Boolean(x) && !rampIds.includes((x as Movement).id) && !analogs.some((a) => a.id === (x as Movement).id)),
+        avoidedPatterns,
+      );
+      const pick = pickVaried(pool, analogUsed);
+      if (pick) {
+        analogs.push(pick);
+        analogUsed.add(pick.id);
+      }
+    }
+    const weighted = rampIds.some((id) => loads[id] !== undefined);
+    const steps = [
+      ...(analogs.length > 0 ? ['los movimientos parecidos al WOD, ligeros'] : []),
+      weighted ? 'los del WOD a ritmo de trabajo con peso medio' : 'los del WOD a ritmo de trabajo',
+      weighted ? 'los del WOD con el peso del WOD, pocas repeticiones para llegar fresco' : 'los del WOD al ritmo del WOD, pocas repeticiones para llegar fresco',
+    ];
+    const notes = `Sube el pulso 2 min y haz ${steps.length} rondas seguidas: ${steps.map((s, i) => `${i + 1}ª, ${s}`).join('; ')}.`;
+    const doseOf = (id: string): string => {
+      const kg = loads[id];
+      if (kg === undefined) return analogs.length > 0 ? '6 · 4' : '6 · 5 · 3';
+      const mid = Math.max(roundToNearestPlate(kg * 0.6), 2.5);
+      return analogs.length > 0 ? `5 a ${mid} kg · 3 a ${kg} kg` : `5 a ${Math.max(roundToNearestPlate(kg * 0.4), 2.5)} kg · 5 a ${mid} kg · 3 a ${kg} kg`;
+    };
+    paraWod = [
+      ...(pulse ? [{ block: 'warmup' as const, movementId: pulse.id, subgroup: 'Específico del WOD', notes, reps: '2 min' }] : []),
+      ...analogs.map((m) => ({ block: 'warmup' as const, movementId: m.id, subgroup: 'Específico del WOD', notes, reps: '8 ligeras' })),
+      ...rampIds.map((id) => ({ block: 'warmup' as const, movementId: id, subgroup: 'Específico del WOD', notes, reps: doseOf(id) })),
+    ];
   } else {
     const specificTag = WARMUP_TAG_BY_PATTERN[strengthPattern] ?? `especifico-${strengthPattern}`;
     const specificPool = filterAvoidingPain(
@@ -4299,6 +4399,7 @@ function buildDoubleWodDay(ctx: {
   const wodBlocks = [...partA, ...partB];
   // Un WOD servido como tarjeta (`benchmark:…`) aporta sus movimientos reales al calentamiento y al core del dia.
   const wodIds = wodBlocks.flatMap((b) => (b.wodCatalogId ? realWodMovementIds(b.wodCatalogId) ?? [] : [b.movementId]));
+  const doubleRamp = wodRampOf(wodBlocks);
   const leadPattern =
     getMovementById(partA[0]?.wodCatalogId ? realWodMovementIds(partA[0].wodCatalogId)?.[0] ?? '' : partA[0]?.movementId ?? '')?.pattern ??
     ctx.dayPlan.strengthPattern;
@@ -4306,7 +4407,7 @@ function buildDoubleWodDay(ctx: {
   const warmupBlock = buildWarmupBlock(
     leadPattern,
     recentIds,
-    { movementIds: wodIds, weighted: hasLoad },
+    { ...doubleRamp, movementIds: doubleRamp.movementIds.length > 0 ? doubleRamp.movementIds : wodIds, weighted: hasLoad || doubleRamp.weighted },
     avoidedPatterns,
     prehabNeeds(getActivePainFlags(profile.painFlags, ctx.dateIso).map((f) => f.area), ctx.readinessCheck?.soreZones),
   );
@@ -4888,10 +4989,7 @@ function generateDailySessionCore(
   // El especifico del WOD se calienta con los movimientos reales de hoy (rampa progresiva), no con
   // estiramientos genericos — ver `buildWarmupBlock`. En dia de benchmark el WOD es una pieza unica
   // conocida, asi que no hay rampa y cae al calentamiento clasico.
-  const wodRamp: WodRampInfo = {
-    movementIds: wodBlock.filter((b) => !b.movementId.startsWith('benchmark:')).map((b) => b.movementId),
-    weighted: wodBlock.some((b) => (b.loadKg ?? 0) > 0),
-  };
+  const wodRamp = wodRampOf(wodBlock);
   const warmupBlock = buildWarmupBlock(trainedStrengthPattern, recentIds, wodRamp, avoidedPatterns, prehab);
   const cooldownBlock = buildCooldownBlock(trainedStrengthPattern, recentIds, avoidedPatterns);
 

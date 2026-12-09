@@ -616,6 +616,12 @@ function WarmupRoutineCard({ entries }: { entries: SessionBlockResult[] }) {
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className={NAME_STEP}>{movement.name}</p>
+                  {/* La dosis del calentamiento específico del WOD («5 a 36 kg · 3 a 60 kg», «2 min»): lo que hay que hacer en cada ronda. */}
+                  {entry.reps && (
+                    <p className="num mt-0.5 text-xs font-semibold text-neutral-300" data-testid="warmup-dose">
+                      {entry.reps}
+                    </p>
+                  )}
                   <StandardHint standard={movement.standard} />
                 </div>
                 {/* Como en la vuelta a la calma: el muñeco al final de la fila, para que los nombres queden alineados. */}
