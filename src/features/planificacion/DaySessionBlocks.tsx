@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState } from 'react';
 import { NotebookPen, Brain } from 'lucide-react';
 import type { Block } from '../../data/movements/types';
-import type { DailySession, SessionBlockResult, WodResult } from '../../data/athlete/types';
+import type { DailySession, SessionBlockResult, SkippedPart, WodResult } from '../../data/athlete/types';
 import { freeWodText } from './freeWod';
 import { SessionBlockCard, type RpeFeedback } from './SessionBlockCard';
 import { BlockPreview } from './BlockPreview';
@@ -28,16 +28,31 @@ export const blockOrderOf = (session: Pick<DailySession, 'levelTest'>) => (sessi
  */
 export function blockDoneMap(
   session: DailySession,
-  { completed, workDone, wodDone }: { completed?: boolean; workDone?: Partial<Record<'strength' | 'oly', WorkDoneLine[]>>; wodDone?: Partial<Record<1 | 2, WodDoneInfo>> },
+  { completed, workDone, wodDone, skipped }: { completed?: boolean; workDone?: Partial<Record<'strength' | 'oly', WorkDoneLine[]>>; wodDone?: Partial<Record<1 | 2, WodDoneInfo>>; skipped?: SkippedPart[] },
 ): Partial<Record<Block, boolean>> {
   const out: Partial<Record<Block, boolean>> = {};
+  const skippedSet = skippedBlocks(session, skipped);
   for (const { block } of session.blocks) {
     out[block] = Boolean(
-      completed ||
+      !skippedSet.has(block) &&
+      (completed ||
         ((block === 'strength' || block === 'oly') && (workDone?.[block]?.length ?? 0) > 0) ||
-        (block === 'wod' && wodDone && Object.keys(wodDone).length > 0),
+        (block === 'wod' && wodDone && Object.keys(wodDone).length > 0)),
     );
   }
+  return out;
+}
+
+/**
+ * Los bloques que, al cerrar la sesión, se marcaron como «No» (y por eso no cuentan como hechos aunque la sesión esté cerrada). Un WOD solo
+ * cuenta como no hecho si se saltaron todas sus partes (en un doble WOD, una sola parte saltada deja el bloque como hecho a medias).
+ */
+export function skippedBlocks(session: DailySession, skipped: SkippedPart[] | undefined): Set<Block> {
+  const out = new Set<Block>();
+  if (!skipped || skipped.length === 0) return out;
+  for (const p of skipped) if (p.block !== 'wod') out.add(p.block);
+  const parts = new Set(session.blocks.filter((b) => b.block === 'wod').map((b) => b.wodPart ?? 1));
+  if (parts.size > 0 && [...parts].every((part) => skipped.some((p) => p.block === 'wod' && (p.part ?? 1) === part))) out.add('wod');
   return out;
 }
 
@@ -63,8 +78,10 @@ interface DaySessionBlocksProps {
   workDone?: Partial<Record<'strength' | 'oly', WorkDoneLine[]>>;
   /** Lo anotado de un día propio («Clase de CrossFit», «Running»…): esfuerzo y minutos, para que se vea que quedaron guardados. */
   logged?: { rpe: number; durationMin: number; wod?: WodResult } | null;
-  /** La sesión ya está cerrada: todos sus bloques cuentan como hechos. */
+  /** La sesión ya está cerrada: todos sus bloques cuentan como hechos, salvo los que se marcaron como «No» al cerrarla. */
   completed?: boolean;
+  /** Las partes que no se hicieron (`SessionHistoryEntry.skipped`): salen como «Sin hacer» en vez de hechas. */
+  skipped?: SkippedPart[];
 }
 
 /** Agrupa session.blocks por BLOCK_ORDER y renderiza una SessionBlockCard por bloque presente ese dia. */
@@ -83,6 +100,7 @@ export function DaySessionBlocks({
   workDone,
   logged,
   completed,
+  skipped,
 }: DaySessionBlocksProps) {
   // "Sesión" (los bloques de siempre) vs "Task" (el porqué de cada parte del entreno, todo junto y en
   // orden) — se reinicia a "Sesión" al cambiar de día para no quedarse en Task de un día anterior.
@@ -139,7 +157,8 @@ export function DaySessionBlocks({
   // hay ninguna nota de las que se sacaron de la tarjeta — en ese caso ni se muestra el interruptor.
   const taskSections = editable ? [] : buildTaskSections(session);
   const minutes = estimateBlockMinutes(session);
-  const done = blockDoneMap(session, { completed, workDone, wodDone });
+  const done = blockDoneMap(session, { completed, workDone, wodDone, skipped });
+  const skippedSet = skippedBlocks(session, skipped);
   const showingTask = tab === 'task' && taskSections.length > 0;
 
   return (
@@ -192,6 +211,7 @@ export function DaySessionBlocks({
                 open: openBlocks.has(block),
                 minutes: minutes[block],
                 done: done[block],
+                skipped: skippedSet.has(block),
                 onToggle: () =>
                   setOpenBlocks((prev) => {
                     if (prev.has(block)) {

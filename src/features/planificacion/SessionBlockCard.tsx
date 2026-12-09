@@ -1,5 +1,5 @@
 import { Fragment, useState, type ReactNode } from 'react';
-import { Brain, ArrowLeftRight, Link2, History, Hourglass, Info, ChevronDown, ChevronRight, Plus, Trash2, Search, Timer, Trophy, Check } from 'lucide-react';
+import { Brain, ArrowLeftRight, Link2, History, Hourglass, Info, ChevronDown, ChevronRight, Plus, Trash2, Search, Timer, Trophy, Check, X } from 'lucide-react';
 import { prescribedRestSeconds, restLabel } from '../../engine/restPrescription';
 import type { Block } from '../../data/movements/types';
 import {
@@ -1344,7 +1344,7 @@ interface SessionBlockCardProps {
    * Modo plegable: el bloque se enseña como una fila (etiqueta + `preview` con lo esencial) y su detalle completo solo
    * al abrirlo. Lo controla quien pinta la lista (`DaySessionBlocks`). No aplica en edición.
    */
-  indexMode?: { preview: ReactNode; open: boolean; onToggle: () => void; minutes?: number; done?: boolean };
+  indexMode?: { preview: ReactNode; open: boolean; onToggle: () => void; minutes?: number; done?: boolean; skipped?: boolean };
   /** Qué reloj abre el botón «Crono» del WOD: el de hoy (por defecto) o el de la vista previa de otro día. */
   clockScope?: ClockScope;
 }
@@ -1444,7 +1444,11 @@ export function SessionBlockCard({
               className="flex shrink-0 items-center gap-2 py-1 pl-1"
             >
               {indexMode.minutes ? <span className="num text-[11px] text-neutral-500">{indexMode.minutes}'</span> : null}
-              {indexMode.done ? (
+              {indexMode.skipped ? (
+                <span data-testid="block-skipped" aria-label="Sin hacer" className="flex h-[22px] w-[22px] items-center justify-center rounded-full border-2 border-white/15 text-neutral-500">
+                  <X size={12} strokeWidth={3} aria-hidden />
+                </span>
+              ) : indexMode.done ? (
                 <span data-testid="block-done" className="flex h-[22px] w-[22px] items-center justify-center rounded-full bg-good text-brand-bg">
                   <Check size={13} strokeWidth={3} aria-hidden />
                 </span>

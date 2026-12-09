@@ -370,6 +370,8 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
   // Reconstruido desde el historial persistido (no desde estado efimero de la sesion) para que el
   // resumen post-sesion sobreviva a un refresco de pagina, igual que `alreadyCompletedToday`.
   const todayHistoryEntry = useMemo(() => history.find((h) => h.date === todayIso), [history, todayIso]);
+  // Lo que se marcó como «No» al cerrar la sesión que se está viendo: no cuenta como hecho.
+  const skippedParts = useMemo(() => (session ? history.find((h) => h.date === session.date)?.skipped : undefined), [history, session]);
   // Lo del resumen de la sesión hecha (progresión, PR, sugerencias de 1RM, racha), desde lo guardado: Rex lo cuenta en una frase.
   const summaryData = useMemo(
     () => (session && alreadyCompletedToday && todayHistoryEntry ? buildSessionSummaryData({ session, entry: todayHistoryEntry, profile, history, now: new Date() }) : null),
@@ -1778,7 +1780,7 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
         <SessionSummaryCard
           session={session}
           minutes={estimateBlockMinutes(session)}
-          done={blockDoneMap(session, { completed: alreadyCompletedToday, workDone, wodDone })}
+          done={blockDoneMap(session, { completed: alreadyCompletedToday, workDone, wodDone, skipped: skippedParts })}
           planned={plannedStrain?.strain ?? null}
           target={strainTarget ? { low: strainTarget.low, high: strainTarget.high } : null}
         />
@@ -1824,6 +1826,7 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
           session={session}
           autoOpenMain={!alreadyCompletedToday}
           completed={alreadyCompletedToday}
+          skipped={skippedParts}
           wodDone={wodDone}
           workDone={workDone}
           logged={(() => {
