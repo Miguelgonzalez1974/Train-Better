@@ -38,7 +38,7 @@ function Card() {
         <p className="flex items-center gap-1.5 text-[13px] font-semibold text-neutral-100">
           <Heart size={14} strokeWidth={2.5} className="text-brand-orange" aria-hidden="true" />
           <span>{record.label ?? 'Tu pulso en el WOD'}</span>
-          {heartClock(record.startedAt) && <span className="num font-normal text-neutral-400">· {heartClock(record.startedAt)}</span>}
+          {heartClock(record.startedAt) && <span className="num font-normal text-neutral-400">· a las {heartClock(record.startedAt)}</span>}
         </p>
         <span className="flex items-center gap-1 text-[11px] font-semibold text-good">
           <Check size={12} strokeWidth={3} aria-hidden="true" />

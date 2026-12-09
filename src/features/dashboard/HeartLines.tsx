@@ -43,7 +43,7 @@ function HeartLine({ record, labels, onChanged }: { record: WodHeartRecord; labe
             <span className="truncate" data-testid="heart-title">
               {label ?? 'Pulso del WOD'}
             </span>
-            {clock && <span className="num shrink-0 font-normal text-neutral-400">· {clock}</span>}
+            {clock && <span className="num shrink-0 font-normal text-neutral-400">· a las {clock}</span>}
           </span>
           <ChevronDown size={15} strokeWidth={2.25} className={`shrink-0 text-neutral-500 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
         </span>
