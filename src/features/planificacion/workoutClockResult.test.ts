@@ -1,6 +1,6 @@
-import { describe, it, expect } from 'vitest';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { EMPTY_WOD_FORM } from '../../engine/wodScoring';
-import { capStep, capView, clockFormFor, clockStopToRecord, isFormUntouched, pickClockStop, type ClockStop } from './workoutClockResult';
+import { capStep, capView, clockFormFor, clockStopToRecord, isFormUntouched, pickClockStop, type ClockStop, clockSeenHint, readClockRuns, recordClockSeen, recordClockStop } from './workoutClockResult';
 
 const run = (seconds: number, rounds = 0): ClockStop => ({ seconds, rounds });
 
@@ -139,5 +139,39 @@ describe('el reloj con time cap', () => {
       expect(hit).toMatchObject({ left: 0, progress: 1, lastMinute: false, over: 0 });
       expect(capView(960, cap, true)).toMatchObject({ progress: 1, over: 60, lastMinute: false });
     });
+  });
+});
+
+describe('el cronómetro siguió más allá de su última parada', () => {
+  // Sin navegador no hay localStorage: uno en memoria basta para probar lo que se guarda.
+  beforeEach(() => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k), clear: () => store.clear() });
+  });
+
+  it('avisa si marcó bastante más que su última parada, o si no se paró', () => {
+    expect(clockSeenHint({ seconds: 645, rounds: 0, seen: 1145 }, 'time')).toEqual({ seen: 1145, stoppedAt: 645 });
+    expect(clockSeenHint({ seconds: 0, rounds: 0, seen: 1145 }, 'time')).toEqual({ seen: 1145, stoppedAt: 0 });
+  });
+
+  it('no avisa con una diferencia pequeña, sin dato, en un cap o si el WOD no es por tiempo', () => {
+    expect(clockSeenHint({ seconds: 645, rounds: 0, seen: 660 }, 'time')).toBeNull();
+    expect(clockSeenHint({ seconds: 645, rounds: 0 }, 'time')).toBeNull();
+    expect(clockSeenHint({ seconds: 720, rounds: 3, capped: true, seen: 900 }, 'time')).toBeNull();
+    expect(clockSeenHint({ seconds: 645, rounds: 0, seen: 1145 }, 'rounds+reps')).toBeNull();
+    expect(clockSeenHint(undefined, 'time')).toBeNull();
+  });
+
+  it('anotar hasta dónde marca no pisa la última parada, y una parada nueva borra el aviso', () => {
+    recordClockStop(0, { seconds: 645, rounds: 0 });
+    recordClockSeen(0, 1145);
+    expect(readClockRuns()[0]).toEqual({ seconds: 645, rounds: 0, seen: 1145 });
+    recordClockStop(0, { seconds: 1145, rounds: 0 });
+    expect(readClockRuns()[0]).toEqual({ seconds: 1145, rounds: 0 });
+  });
+
+  it('una tanda que nunca se paró queda con 0 s y lo que llegó a marcar', () => {
+    recordClockSeen(0, 400);
+    expect(readClockRuns()[0]).toEqual({ seconds: 0, rounds: 0, seen: 400 });
   });
 });

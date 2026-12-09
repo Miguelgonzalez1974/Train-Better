@@ -22,6 +22,11 @@ export interface ClockStop {
   paceSeconds?: number;
   /** El registro de pulso de esta tanda (ver `WodSplitsRecord.heart`). */
   heart?: { startedAt: number; offsetSec: number };
+  /**
+   * Hasta dónde llegó a marcar el cronómetro la última vez que se vio en marcha (se anota cada pocos segundos). Si es bastante más que `seconds`, el reloj
+   * siguió después de la última parada (o no se paró): el cierre lo avisa para que el tiempo del WOD no se quede en una parada anterior.
+   */
+  seen?: number;
 }
 
 interface Stored {
@@ -65,6 +70,32 @@ export function recordClockStop(runIndex: number, stop: ClockStop): void {
   } catch {
     /* sin persistencia, el reloj sigue funcionando — solo no habrá prellenado */
   }
+}
+
+/** Anota hasta dónde marca el cronómetro de la tanda `runIndex` mientras corre, sin tocar lo que ya había guardado de su última parada. */
+export function recordClockSeen(runIndex: number, seconds: number): void {
+  const date = todayIso();
+  const stored = read();
+  const runs = stored && stored.date === date ? [...stored.runs] : [];
+  for (let i = 0; i < runIndex; i++) runs[i] = runs[i] ?? { seconds: 0, rounds: 0 };
+  runs[runIndex] = { ...(runs[runIndex] ?? { seconds: 0, rounds: 0 }), seen: Math.max(0, Math.round(seconds)) };
+  try {
+    localStorage.setItem(KEY, JSON.stringify({ date, runs } satisfies Stored));
+  } catch {
+    /* sin persistencia, solo no habrá aviso */
+  }
+}
+
+/** Con cuánta diferencia (segundos) entre lo que marcó el reloj y su última parada se avisa en el cierre. */
+export const SEEN_GAP_SECONDS = 30;
+
+/**
+ * Si el cronómetro siguió bastante más allá de su última parada (o no se paró), el tiempo para ofrecer en el cierre: los segundos que llegó a marcar.
+ * Solo en un WOD por tiempo que no se quedó en el cap.
+ */
+export function clockSeenHint(stop: ClockStop | undefined, scoreType: WodScoreType | null | undefined): { seen: number; stoppedAt: number } | null {
+  if (!stop || scoreType !== 'time' || stop.capped || stop.seen === undefined) return null;
+  return stop.seen - stop.seconds >= SEEN_GAP_SECONDS ? { seen: stop.seen, stoppedAt: Math.round(stop.seconds) } : null;
 }
 
 /**

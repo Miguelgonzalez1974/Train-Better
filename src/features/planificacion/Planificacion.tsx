@@ -136,7 +136,7 @@ import { resetUpcomingSessions } from '../../lib/sessionCacheReset';
 import { testNotice } from '../../engine/levelTestPlan';
 import { TestDayCard, TestNotice, TestPostponed, TestResultCard } from './LevelTestCards';
 import { postponeTest } from './testActions';
-import { clockFormFor, isFormUntouched, pickClockStop, readClockRuns } from './workoutClockResult';
+import { clockFormFor, clockSeenHint, isFormUntouched, pickClockStop, readClockRuns } from './workoutClockResult';
 import { estimateBlockMinutes, estimateSessionMinutes } from '../../lib/sessionDuration';
 import { timeLimitFor, weekdayPlural } from '../../engine/rexNotes';
 import { Modal } from '../shell/Modal';
@@ -311,6 +311,8 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
   }, [showCompletePanel]);
   // Partes del WOD cuyo resultado salió prellenado desde el reloj de entreno (ver workoutClockResult).
   const [clockParts, setClockParts] = useState<(1 | 2)[]>([]);
+  /** Partes del WOD cuyo cronómetro siguió más allá de su última parada (o no se paró): el cierre ofrece ese tiempo (ver `clockSeenHint`). */
+  const [clockSeen, setClockSeen] = useState<Partial<Record<1 | 2, { seen: number; stoppedAt: number }>>>({});
   const [testedLoadKg, setTestedLoadKg] = useState(0);
   const [showCustomEditor, setShowCustomEditor] = useState(false);
   const [customEditorMode, setCustomEditorMode] = useState<'replace' | 'append'>('replace');
@@ -550,15 +552,19 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
     const runs = readClockRuns(session.date);
     const filled: (1 | 2)[] = [];
     const nextForms = { ...wodForms };
+    const seenHints: Partial<Record<1 | 2, { seen: number; stoppedAt: number }>> = {};
     for (const part of wodParts) {
       const scoreType = wodScoreTypes[part];
       const stop = pickClockStop(runs, part, wodParts.length);
+      const hint = clockSeenHint(stop, scoreType);
+      if (hint) seenHints[part] = hint;
       const patch = scoreType && stop ? clockFormFor(stop, scoreType) : null;
       if (patch && isFormUntouched(wodForms[part])) {
         nextForms[part] = { ...wodForms[part], ...patch };
         filled.push(part);
       }
     }
+    setClockSeen(seenHints);
     if (filled.length > 0) {
       setClockParts((prev) => [...new Set([...prev, ...filled])]);
       setWodForms(nextForms);
@@ -1558,6 +1564,7 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
           forms={wodForms}
           onFormChange={(part, patch) => setWodForms((prev) => ({ ...prev, [part]: { ...prev[part], ...patch } }))}
           clockParts={clockParts}
+          clockSeen={clockSeen}
           capSeconds={{ 1: wodCaps[1]?.kind === 'cap' ? wodCaps[1].seconds : undefined, 2: wodCaps[2]?.kind === 'cap' ? wodCaps[2].seconds : undefined }}
           targets={Object.fromEntries(wodParts.map((part) => [part, session.blocks.find((b) => b.block === 'wod' && (b.wodPart ?? 1) === part && b.wodTarget)?.wodTarget?.display]))}
           wod={cardsWod}

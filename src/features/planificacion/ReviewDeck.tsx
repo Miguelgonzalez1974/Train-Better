@@ -154,6 +154,8 @@ export interface ReviewDeckProps {
   forms: Record<1 | 2, WodResultForm>;
   onFormChange: (part: 1 | 2, patch: Partial<WodResultForm>) => void;
   clockParts: (1 | 2)[];
+  /** Si el cronómetro siguió más allá de su última parada (o no se paró): hasta dónde llegó y dónde se paró, por parte del WOD. */
+  clockSeen?: Partial<Record<1 | 2, { seen: number; stoppedAt: number }>>;
   capSeconds: Partial<Record<1 | 2, number>>;
   targets: Partial<Record<1 | 2, string>>;
   wod?: WodScaleState;
@@ -256,6 +258,16 @@ export function ReviewDeck(p: ReviewDeckProps) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [edits]);
+
+  // Un accesorio con todas las series desmarcadas cuenta como no hecho (como en fuerza y oly), y vuelve a contar si se marca alguna.
+  useEffect(() => {
+    if (written || Object.keys(acc).length === 0) return;
+    const accessories = session.blocks.map((b, index) => ({ b, index })).filter((x) => x.b.block === 'accessory');
+    if (accessories.length === 0) return;
+    const none = accessories.every(({ b, index }) => accOf(b, index).sets === 0);
+    if (none !== Boolean(skips.accessory)) onSkip('accessory', none);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [acc]);
 
   commitRef.current = () => {
     session.blocks.forEach((entry, index) => {
@@ -823,7 +835,15 @@ export function ReviewDeck(p: ReviewDeckProps) {
           <Primary onClick={() => goTo(i + 1)} testId="review-next">
             Siguiente <ArrowRight size={20} strokeWidth={2.75} />
           </Primary>
-          <button onClick={() => onSkip(key, !skipped)} className="self-center text-xs font-semibold underline decoration-dotted" style={{ color: soft }}>
+          <button
+            onClick={() => {
+              // «Sí lo hice» vuelve a dejar todas las series como hechas (si no, seguirían desmarcadas y volverían a contar como no hecho).
+              if (skipped) setAccState({});
+              onSkip(key, !skipped);
+            }}
+            className="self-center text-xs font-semibold underline decoration-dotted"
+            style={{ color: soft }}
+          >
             {skipped ? 'Sí lo hice' : 'No he hecho ninguno'}
           </button>
         </div>
@@ -871,6 +891,27 @@ export function ReviewDeck(p: ReviewDeckProps) {
                     )}
                   </p>
                   <WodResultBig scoreType={score} form={p.forms[c.part]} onChange={(patch) => p.onFormChange(c.part, patch)} capSeconds={p.capSeconds[c.part]} accent={th.accent} />
+                  {/* El cronómetro siguió después de su última parada (o no se paró): se ofrece el tiempo que llegó a marcar, por si ese fue el del WOD. */}
+                  {(() => {
+                    const hint = p.clockSeen?.[c.part];
+                    const form = p.forms[c.part];
+                    if (!hint || score !== 'time' || form.minutes * 60 + form.seconds === hint.seen) return null;
+                    const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+                    return (
+                      <div className="mt-3 flex items-center justify-between gap-3 rounded-xl px-3 py-2" style={{ background: 'rgba(255,255,255,0.1)' }} data-testid="review-clock-seen">
+                        <p className="text-xs leading-snug" style={{ color: white }}>
+                          {hint.stoppedAt > 0 ? `Tu crono siguió hasta ${mmss(hint.seen)} (lo paraste en ${mmss(hint.stoppedAt)}).` : `Tu crono marcó ${mmss(hint.seen)} y no lo paraste.`} ¿Fue tu tiempo?
+                        </p>
+                        <button
+                          onClick={() => p.onFormChange(c.part, { minutes: Math.floor(hint.seen / 60), seconds: hint.seen % 60 })}
+                          className="shrink-0 rounded-full px-3 py-1.5 text-xs font-extrabold"
+                          style={{ background: th.accent, color: '#000' }}
+                        >
+                          Usar {mmss(hint.seen)}
+                        </button>
+                      </div>
+                    );
+                  })()}
                 </div>
               )}
               {p.ghostSummaries[c.part] && (

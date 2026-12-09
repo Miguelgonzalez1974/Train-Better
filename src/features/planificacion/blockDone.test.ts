@@ -31,3 +31,16 @@ describe('bloques hechos en una sesión cerrada', () => {
     expect(skippedBlocks(s, []).size).toBe(0);
   });
 });
+
+describe('un accesorio con todas las series desmarcadas', () => {
+  it('no cuenta como hecho aunque no se pulsara «No he hecho ninguno»', () => {
+    const s = session([b('strength'), b('accessory', { loggedSets: 0 }), b('accessory', { loggedSets: 0 })]);
+    expect(skippedBlocks(s, undefined).has('accessory')).toBe(true);
+    expect(blockDoneMap(s, { completed: true }).accessory).toBe(false);
+  });
+
+  it('con alguna serie hecha, o sin anotar nada, sigue contando como hecho', () => {
+    expect(blockDoneMap(session([b('accessory', { loggedSets: 0 }), b('accessory', { loggedSets: 2 })]), { completed: true }).accessory).toBe(true);
+    expect(blockDoneMap(session([b('accessory')]), { completed: true }).accessory).toBe(true);
+  });
+});

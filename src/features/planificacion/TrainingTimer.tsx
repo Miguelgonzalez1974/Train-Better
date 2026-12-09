@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Timer, Pause, Play, RotateCcw, X, Minus, Plus, Maximize2, Minimize2 } from 'lucide-react';
-import { capStep, capView, clockStopToRecord, readClockRuns, recordClockStop } from './workoutClockResult';
+import { capStep, capView, clockStopToRecord, readClockRuns, recordClockSeen, recordClockStop } from './workoutClockResult';
 import type { WodCap } from '../../engine/wodCap';
 import { clockBus, clockState, type ClockScope } from '../../lib/clockState';
 import { WodRibbon } from './WodRibbon';
@@ -825,6 +825,17 @@ export function TrainingTimer({
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workoutRunning, workoutElapsed, rounds, capContinued, marks]);
+
+  // Mientras corre, se anota cada pocos segundos hasta dónde marca: si luego se cierra el reloj sin parar (o se sigue tras una pausa), el cierre de la
+  // sesión sabe que el tiempo del WOD pudo ser mayor que el de la última parada y lo avisa.
+  useEffect(() => {
+    if (!workoutRunning || preview) return;
+    const id = window.setInterval(() => {
+      if (workoutStartRef.current != null) recordClockSeen(workoutRunRef.current, (Date.now() - workoutStartRef.current) / 1000);
+    }, 5000);
+    return () => window.clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workoutRunning, preview]);
 
   // Al llegar al cap no hace falta seguir con la pantalla encendida.
   useEffect(() => {

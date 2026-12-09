@@ -49,6 +49,9 @@ export function blockDoneMap(
  */
 export function skippedBlocks(session: DailySession, skipped: SkippedPart[] | undefined): Set<Block> {
   const out = new Set<Block>();
+  // Un accesorio con todas las series desmarcadas al anotar (0 series hechas en cada ejercicio) tampoco se hizo, aunque no se pulsara «No he hecho ninguno».
+  const accessories = session.blocks.filter((b) => b.block === 'accessory');
+  if (accessories.length > 0 && accessories.every((b) => b.loggedSets === 0)) out.add('accessory');
   if (!skipped || skipped.length === 0) return out;
   for (const p of skipped) if (p.block !== 'wod') out.add(p.block);
   const parts = new Set(session.blocks.filter((b) => b.block === 'wod').map((b) => b.wodPart ?? 1));
