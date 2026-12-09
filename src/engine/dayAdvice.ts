@@ -44,6 +44,8 @@ export interface DayAdviceInput {
   restMarked?: boolean;
   /** El esfuerzo previsto ya suma la sesión del programa de fuerza (el Texas) que aceptaste hacer hoy. */
   withProgram?: boolean;
+  /** Hoy ya entrenaste y lo anotaste: el consejo habla de cerrar el día (la sesión prevista ya no existe), no de lo que toca. `real` es el esfuerzo del día (null si no se pudo medir). */
+  done?: { real: number | null; status: 'dentro' | 'por-debajo' | 'pasado' | 'sin-entrenar' } | null;
 }
 
 const PAIN_LABEL: Record<string, string> = {
@@ -76,7 +78,22 @@ const sentence = (...parts: (string | false | null | undefined)[]) => parts.filt
 const withStop = (s: string) => (/[.!?]$/.test(s) ? s : `${s}.`);
 
 export function dayAdvice(input: DayAdviceInput): DayAdvice {
-  const { session, hasCheckIn, prep, level, loadZone, hrvLow, painAreas, fit, target, restMarked, energy } = input;
+  const { session, hasCheckIn, prep, level, loadZone, hrvLow, painAreas, fit, target, restMarked, energy, done } = input;
+  // Si ya entrenaste hoy, la sesión prevista desaparece y no tiene sentido hablar de «lo que toca»: se cierra el día con el esfuerzo que llevas.
+  if (done) {
+    const range = `${target.low}–${target.high}`;
+    const care = 'Come bien y duerme: así se recupera lo de hoy.';
+    if (done.real !== null && done.status === 'pasado') {
+      return { lead: 'Sesión hecha, con carga alta.', reason: `Llegaste a ${Math.round(done.real)}, ${Math.round(done.real - target.high)} por encima de tu objetivo (${range}). ${care} Mañana, con cuidado.`, tone: 'mid', icon: 'alert' };
+    }
+    if (done.real !== null && done.status === 'por-debajo') {
+      return { lead: 'Sesión hecha.', reason: `Cerraste con ${Math.round(done.real)}, por debajo de tu objetivo (${range}): había margen. ${care}`, tone: 'good', icon: 'check' };
+    }
+    if (done.real !== null) {
+      return { lead: 'Sesión hecha.', reason: `Cerraste con ${Math.round(done.real)} de esfuerzo, dentro de tu objetivo (${range}). ${care}`, tone: 'good', icon: 'check' };
+    }
+    return { lead: 'Sesión hecha.', reason: care, tone: 'good', icon: 'check' };
+  }
   // Lo que tú has decidido manda: si marcaste el día como descanso, el consejo es descansar.
   if (restMarked) return { lead: 'Hoy descansas.', reason: 'Lo marcaste como descanso: descansar bien también suma para mañana.', tone: 'info', icon: 'moon' };
   const fitText = fitClause(fit, target, input.withProgram);

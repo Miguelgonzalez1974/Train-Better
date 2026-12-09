@@ -1,4 +1,4 @@
-import type { AthleteProfile, CompanionLogEntry, DailySession, SessionBlockResult, SessionHistoryEntry, WorkSetEntry } from '../../data/athlete/types';
+import type { AthleteProfile, CompanionLogEntry, DailySession, SessionBlockResult, SessionHistoryEntry, WodScoreType, WorkSetEntry } from '../../data/athlete/types';
 import { getMovementById, resolveMovementDisplayName } from '../../data/movements';
 import { complexLogId } from '../../data/complexes';
 import { pctOfMark } from '../../engine/movementProgress';
@@ -182,6 +182,8 @@ function pendingModel(input: SessionCardInput, session: DailySession): SessionCa
   return { kind: 'pending', title: pendingTitle(name), ...(effort ? { effort } : {}), figures, ...(line ? { line } : {}), action: 'plan' };
 }
 
+const SCORE_UNIT: Record<WodScoreType, string> = { time: 'tiempo', 'rounds+reps': 'rondas', reps: 'repeticiones', load: 'kilos' };
+
 /** La columna del WOD ya hecho: el resultado en grande y debajo lo que era. */
 function doneWodFigure(entry: SessionHistoryEntry): CardFigure | null {
   const blocks = entry.wodBlocks ?? [];
@@ -190,7 +192,9 @@ function doneWodFigure(entry: SessionHistoryEntry): CardFigure | null {
   if (results.length > 0) {
     // Un WOD escrito por ti no es ni Rx ni escalado: va solo el resultado.
     const value = [results.map((r) => r.result.value).join(' · '), entry.freeWod ? '' : entry.rxOrScaled === 'rx' ? 'Rx' : 'escalado'].filter(Boolean).join(' ');
-    return { kind: 'wod', value, label: what ? `WOD · ${what}` : 'WOD' };
+    // El número va sin unidad (10:45, 6+12): se dice qué mide (tiempo, rondas, repeticiones, kilos) para que no se confunda con una hora o los minutos de la sesión.
+    const unit = results.some((r) => r.result.capped) ? null : SCORE_UNIT[results[0].result.scoreType];
+    return { kind: 'wod', value, label: ['WOD', unit, what || null].filter(Boolean).join(' · ') };
   }
   if ((entry.skipped ?? []).some((p) => p.block === 'wod')) return { kind: 'wod', value: '—', label: 'WOD sin hacer', tone: 'muted' };
   return what ? { kind: 'wod', value: what, label: 'WOD · sin resultado' } : null;

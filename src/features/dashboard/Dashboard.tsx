@@ -357,6 +357,7 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
     fit: strainView.planned && strainView.fit ? { kind: strainView.fit.fit, planned: strainView.planned.strain, diff: strainView.fit.diff } : null,
     target: strainTarget,
     withProgram: companionExtra !== null,
+    done: todayEntry ? { real: todayStrain, status: strainState } : null,
   });
 
   // La hora de ahora (cada 5 minutos): el gasto del día hace bajar la energía que se enseña a lo largo del día.

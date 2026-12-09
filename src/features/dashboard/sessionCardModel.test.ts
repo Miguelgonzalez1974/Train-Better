@@ -77,7 +77,7 @@ describe('la tarjeta de sesión, ya hecha', () => {
     expect(card.meta).toBe('45 min · RPE 8');
     expect(card.figures.map((f) => f.value)).toEqual(['102,5 kg', '7+12 Rx']);
     expect(card.figures[0].label).toMatch(/récord · 82 %$/);
-    expect(card.figures[1]).toMatchObject({ kind: 'wod', label: 'WOD' });
+    expect(card.figures[1]).toMatchObject({ kind: 'wod', label: 'WOD · rondas' });
     expect(card.effort).toMatchObject({ value: 86, planned: false, label: 'te pasas +21', over: true });
     // Ya hecha, la última línea no lleva mini gráfico: ahí van los minutos y el RPE.
     expect(card.line).toEqual({ icon: 'up', text: '+5 kg frente a la última vez' });
@@ -132,7 +132,7 @@ describe('lo que es el WOD', () => {
 
   it('ya hecho, el resultado arriba y debajo lo que era', () => {
     const card = buildSessionCard(input({ session: null, entry: entry({ rxOrScaled: 'scaled', wodResult: { scoreType: 'rounds+reps', value: '6+12' }, wodBlocks: [{ block: 'wod', movementId: 'thruster' }, { block: 'wod', movementId: 'burpee' }] }) }));
-    expect(card.figures[card.figures.length - 1]).toEqual({ kind: 'wod', value: '6+12 escalado', label: 'WOD · Thruster · Burpee' });
+    expect(card.figures[card.figures.length - 1]).toEqual({ kind: 'wod', value: '6+12 escalado', label: 'WOD · rondas · Thruster · Burpee' });
   });
 
   it('un título largo pierde el «Hoy:»', () => {
