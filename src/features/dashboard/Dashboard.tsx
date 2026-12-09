@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { athleteRepository } from '../../data/athlete/athleteRepository';
 import { computeAcwr, getAcwrTrend } from '../../engine/loadMetrics';
 import { computeAdherenceStreak, computeWeekCount } from '../../engine/adherence';
@@ -86,6 +86,8 @@ import { DayRows } from './DayRows';
 import { HeartLines } from './HeartLines';
 import { dayWodLabels } from './heartDay';
 import { dayHeart } from '../../engine/wodHeart';
+import { recoverySentence } from '../../engine/heartRecovery';
+import { wodHeart } from '../../lib/wodHeartRecorder';
 import { PartGuard } from '../shell/PartGuard';
 import { buildSessionCard } from './sessionCardModel';
 import { ActivityScreen, type ActivityScreenProps } from './ActivityScreen';
@@ -345,6 +347,8 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
   // El consejo de hoy: lee lo mismo que los anillos y el semáforo del coach, así que nunca los contradice.
   // La categoría de «Tu nivel» que conviene completar (el coach también la tiene en cuenta al elegir el WOD).
   const wodNeed = useMemo(() => wodCategoryNeed(profile, history, todayIso), [profile, history, todayIso]);
+  // La frase de recuperación se rehace cada vez que la pulsera guarda un trozo más de la curva.
+  useSyncExternalStore(wodHeart.subscribe, wodHeart.snapshot, wodHeart.snapshot);
   const advice = dayAdvice({
     restMarked,
     session: todaySession,
@@ -357,7 +361,7 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
     fit: strainView.planned && strainView.fit ? { kind: strainView.fit.fit, planned: strainView.planned.strain, diff: strainView.fit.diff } : null,
     target: strainTarget,
     withProgram: companionExtra !== null,
-    done: todayEntry ? { real: todayStrain, status: strainState } : null,
+    done: todayEntry ? { real: todayStrain, status: strainState, recovery: recoverySentence(athleteRepository.getProfile().wodHeartLog, todayIso) } : null,
   });
 
   // La hora de ahora (cada 5 minutos): el gasto del día hace bajar la energía que se enseña a lo largo del día.

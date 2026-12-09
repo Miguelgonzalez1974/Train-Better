@@ -45,7 +45,7 @@ export interface DayAdviceInput {
   /** El esfuerzo previsto ya suma la sesión del programa de fuerza (el Texas) que aceptaste hacer hoy. */
   withProgram?: boolean;
   /** Hoy ya entrenaste y lo anotaste: el consejo habla de cerrar el día (la sesión prevista ya no existe), no de lo que toca. `real` es el esfuerzo del día (null si no se pudo medir). */
-  done?: { real: number | null; status: 'dentro' | 'por-debajo' | 'pasado' | 'sin-entrenar' } | null;
+  done?: { real: number | null; status: 'dentro' | 'por-debajo' | 'pasado' | 'sin-entrenar'; /** Cómo recuperó el pulso tras el WOD, si la pulsera lo midió (ver `recoverySentence`). */ recovery?: string | null } | null;
 }
 
 const PAIN_LABEL: Record<string, string> = {
@@ -82,7 +82,8 @@ export function dayAdvice(input: DayAdviceInput): DayAdvice {
   // Si ya entrenaste hoy, la sesión prevista desaparece y no tiene sentido hablar de «lo que toca»: se cierra el día con el esfuerzo que llevas.
   if (done) {
     const range = `${target.low}–${target.high}`;
-    const care = 'Come bien y duerme: así se recupera lo de hoy.';
+    // Con el pulso medido, la frase cuenta cómo recuperaste; sin él, el consejo de siempre.
+    const care = done.recovery ?? 'Come bien y duerme: así se recupera lo de hoy.';
     if (done.real !== null && done.status === 'pasado') {
       return { lead: 'Sesión hecha, con carga alta.', reason: `Has llegado a ${Math.round(done.real)}, ${Math.round(done.real - target.high)} por encima de tu objetivo (${range}). ${care} Mañana, con cuidado.`, tone: 'mid', icon: 'alert' };
     }

@@ -195,3 +195,15 @@ describe('con la sesión de hoy ya hecha', () => {
     expect(advise({ session: null, done: { real: null, status: 'sin-entrenar' } })).toMatchObject({ lead: 'Sesión hecha.', tone: 'good' });
   });
 });
+
+describe('con la sesión hecha y el pulso medido', () => {
+  it('la frase cuenta cómo recuperaste en vez del consejo de comer y dormir', () => {
+    const a = advise({ session: null, done: { real: 52, status: 'dentro', recovery: 'Recuperas el 81 % a los 3 min (de 130 a 69 pulsaciones).' } });
+    expect(a.reason).toContain('dentro de tu objetivo (4–6). Recuperas el 81 % a los 3 min');
+    expect(a.reason).not.toContain('Come bien');
+  });
+
+  it('con carga alta mantiene el aviso de ir con cuidado mañana', () => {
+    expect(advise({ session: null, done: { real: 9, status: 'pasado', recovery: 'Bajaste 18 pulsaciones en el primer minuto: recuperación normal.' } }).reason).toContain('Mañana, con cuidado.');
+  });
+});

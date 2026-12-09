@@ -141,3 +141,49 @@ export function recoveryVsAverage(drop: number, average: { avg: number } | null)
   if (diff === 0) return `justo tu media (−${average.avg})`;
   return `${Math.abs(diff)} ${diff > 0 ? 'más' : 'menos'} que tu media (−${average.avg})`;
 }
+
+// --- La frase del Dashboard ---
+
+const mmss = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+
+/** Un número fijo (de 0 a n-1) a partir del día: así la frase alterna de un día a otro, pero no cambia al refrescar. */
+function pickByDay(dayIso: string, n: number): number {
+  let h = 0;
+  for (const c of dayIso) h = (h * 31 + c.charCodeAt(0)) % 9973;
+  return h % n;
+}
+
+/**
+ * Una frase sobre cómo recuperaste el pulso tras el WOD del día, para la frase del Dashboard; null si no hay nada medido. Primero habla de lo
+ * que destaca (bajaste bastante más o menos que tu media). Si no destaca nada, cuenta otro dato cada día: el porcentaje del camino hasta tu
+ * reposo recuperado a los 3 minutos, cuándo volviste a tu normalidad o lo que bajaste en el primer minuto. Solo informa. Puro.
+ */
+export function recoverySentence(log: WodHeartRecord[] | undefined, dayIso: string): string | null {
+  const records = (log ?? []).filter((r) => r.date === dayIso && !r.deleted && (r.recovery !== undefined || hasCurve(r.after)));
+  if (records.length === 0) return null;
+  // El del día con curva (y el más reciente); si ninguno la tiene, el último.
+  const record = [...records].sort((a, b) => Number(hasCurve(b.after)) - Number(hasCurve(a.after)) || b.startedAt - a.startedAt)[0];
+  const curve = hasCurve(record.after) ? record.after : null;
+  const marks = curve ? recoveryMarks(curve, record.rest, record.recovery) : null;
+  const drop1 = marks?.drop1 ?? record.recovery ?? null;
+  const avg = recoveryAverage(log, record);
+
+  if (drop1 !== null && drop1 > 0 && avg) {
+    const diff = drop1 - avg.avg;
+    if (diff >= 5) return `Hoy recuperas mejor de lo habitual: bajaste ${drop1} pulsaciones en 1 min, ${diff} más que tu media.`;
+    if (diff <= -5) return `Hoy recuperas más despacio de lo habitual: bajaste ${drop1} en 1 min, ${-diff} menos que tu media.`;
+  }
+
+  const options: string[] = [];
+  if (curve && marks) {
+    const start = curve[0];
+    const at3 = readingAt(curve, 180);
+    if (at3 !== null && start - record.rest >= 15 && at3 < start) {
+      const pct = Math.round(Math.min(1, (start - at3) / (start - record.rest)) * 100);
+      options.push(`Recuperas el ${pct} % a los 3 min (de ${start} a ${at3} pulsaciones).`);
+    }
+    if (marks.back.kind === 'at' && !marks.back.atMost && marks.back.sec > 0) options.push(`Tu pulso volvió a la normalidad (${record.rest + BACK_MARGIN}) a los ${mmss(marks.back.sec)}.`);
+  }
+  if (drop1 !== null && drop1 > 0) options.push(`Bajaste ${drop1} pulsaciones en el primer minuto: recuperación ${RECOVERY_LABEL[recoveryBand(drop1)].toLowerCase()}.`);
+  return options.length > 0 ? options[pickByDay(dayIso, options.length)] : null;
+}
