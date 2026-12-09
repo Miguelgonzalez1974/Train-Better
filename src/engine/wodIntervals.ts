@@ -14,6 +14,17 @@ export interface WodIntervals {
 
 export function wodIntervalsOf(format: string | undefined | null): WodIntervals | null {
   if (!format) return null;
+
+  // Los que genera la app: «Al máximo · 5 x 3:00 (1:00 descanso) — puntúa reps totales».
+  const own = /(\d+) x (\d+):(\d{2}) \((\d+):(\d{2}) descanso\)/i.exec(format);
+  if (own) {
+    const n = Number(own[1]);
+    const work = Number(own[2]) * 60 + Number(own[3]);
+    const restOwn = Number(own[4]) * 60 + Number(own[5]);
+    if (n < 2 || work <= 0) return null;
+    return { blocks: Array.from({ length: n }, () => work), restSeconds: restOwn, totalSeconds: n * work + (n - 1) * restOwn };
+  }
+
   const rest = /con (\d+) min de descanso/i.exec(format) ?? /\((\d+) min de descanso/i.exec(format);
   if (!rest) return null;
   const restSeconds = Number(rest[1]) * 60;

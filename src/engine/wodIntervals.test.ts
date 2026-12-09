@@ -16,6 +16,13 @@ describe('WODs por intervalos', () => {
     expect(describeWodIntervals(odd!)).toBe('4 bloques (2-2-2-3 min) con 1 min de descanso · 12 min en total');
   });
 
+  it('el formato que genera la app: Al máximo · 5 x 3:00 (1:00 descanso)', () => {
+    const iv = wodIntervalsOf('Al máximo · 5 x 3:00 (1:00 descanso) — puntúa reps totales');
+    expect(iv?.totalSeconds).toBe(19 * 60);
+    expect(describeWodIntervals(iv!)).toBe('5 × 3 min con 1 min de descanso · 19 min en total');
+    expect(wodIntervalsOf('Al máximo · 4 x 3:00 (1:00 descanso) — puntúa reps totales')?.totalSeconds).toBe(15 * 60);
+  });
+
   it('un WOD normal no es por intervalos', () => {
     expect(wodIntervalsOf('For Time: 21-15-9 thrusters y pull-ups')).toBeNull();
     expect(wodIntervalsOf('AMRAP 20 min: 5 pull-ups')).toBeNull();
