@@ -23,6 +23,20 @@ describe('WODs por intervalos', () => {
     expect(wodIntervalsOf('Al máximo · 4 x 3:00 (1:00 descanso) — puntúa reps totales')?.totalSeconds).toBe(15 * 60);
   });
 
+  it('WODs reales «N rounds for max reps» leen el texto original', async () => {
+    const w = (await import('../data/library/pushjerkWods.json')).default as { date: string; header: string; original: string }[];
+    const notes = (date: string) => 'Estructura original:\n' + w.find((o) => o.date === date && /max reps/i.test(o.header))!.original;
+    const fmt = (date: string) => 'Al máximo — WOD real: ' + w.find((o) => o.date === date && /max reps/i.test(o.header))!.header;
+    // Tu WOD: 5 × (3 min de trabajo + 1 min de descanso) = 19 min
+    const mine = wodIntervalsOf(fmt('2020-12-29'), notes('2020-12-29'));
+    expect(mine?.totalSeconds).toBe(19 * 60);
+    expect(describeWodIntervals(mine!)).toBe('5 × 3 min con 1 min de descanso · 19 min en total');
+    expect(wodIntervalsOf(fmt('2025-12-08'), notes('2025-12-08'))?.totalSeconds).toBe(5 * 150 - 60);
+    expect(wodIntervalsOf(fmt('2026-06-11'), notes('2026-06-11'))?.totalSeconds).toBe(11 * 60);
+    expect(wodIntervalsOf(fmt('2026-09-07'), notes('2026-09-07'))?.totalSeconds).toBe(19 * 60);
+    expect(wodIntervalsOf('Al máximo — WOD real: 5 rounds for max reps')).toBeNull();
+  });
+
   it('un WOD normal no es por intervalos', () => {
     expect(wodIntervalsOf('For Time: 21-15-9 thrusters y pull-ups')).toBeNull();
     expect(wodIntervalsOf('AMRAP 20 min: 5 pull-ups')).toBeNull();

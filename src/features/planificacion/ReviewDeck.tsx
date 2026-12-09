@@ -883,7 +883,7 @@ export function ReviewDeck(p: ReviewDeckProps) {
             <>
               {(() => {
                 // Un WOD por intervalos tiene el tiempo fijado por su formato: se enseña como dato, aparte del resultado (que son las repeticiones o rondas).
-                const iv = wodIntervalsOf(format);
+                const iv = wodIntervalsOf(format, first.notes);
                 if (!iv) return null;
                 return (
                   <div className="mt-4 flex items-center gap-2.5 rounded-2xl px-3.5 py-2.5" style={{ background: 'rgba(255,255,255,0.06)' }} data-testid="review-wod-intervals">
