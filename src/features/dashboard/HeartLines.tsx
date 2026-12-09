@@ -14,11 +14,13 @@ import { hasCurve } from '../../engine/heartRecovery';
 /** El nombre que se pone a un cronómetro que no es de ninguno de los entrenos del día. */
 const OTHER = 'Cronómetro';
 
-function HeartLine({ record, labels, onChanged }: { record: WodHeartRecord; labels: string[]; onChanged: () => void }) {
+function HeartLine({ record, labels, results, onChanged }: { record: WodHeartRecord; labels: string[]; results: Record<string, string>; onChanged: () => void }) {
   const [open, setOpen] = useState(false);
   const points = heartPoints(record);
   // Los grabados antes de que se guardara el nombre lo toman del entreno del día, si solo hubo uno.
   const label = record.label ?? (labels.length === 1 ? labels[0] : undefined);
+  // Si el entreno tiene resultado anotado, la fila lo enseña («60 reps Rx»); si no, la hora a la que empezó la grabación.
+  const result = (label ? results[label] : undefined) ?? (record.origin ? results[record.origin] : undefined);
   const clock = heartClock(record.startedAt);
   const options = [...new Set([...(record.origin ? [record.origin] : []), ...(label && label !== OTHER ? [label] : []), ...labels])];
   const minutes = Math.max(1, Math.round(record.durationSec / 60));
@@ -43,7 +45,11 @@ function HeartLine({ record, labels, onChanged }: { record: WodHeartRecord; labe
             <span className="truncate" data-testid="heart-title">
               {label ?? 'Pulso del WOD'}
             </span>
-            {clock && <span className="num shrink-0 font-normal text-neutral-400">· a las {clock}</span>}
+            {result ? (
+              <span className="num shrink-0 font-bold text-brand-gold" data-testid="heart-result">· {result}</span>
+            ) : (
+              clock && <span className="num shrink-0 font-normal text-neutral-400">· a las {clock}</span>
+            )}
           </span>
           <ChevronDown size={15} strokeWidth={2.25} className={`shrink-0 text-neutral-500 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
         </span>
@@ -102,7 +108,7 @@ function HeartLine({ record, labels, onChanged }: { record: WodHeartRecord; labe
 }
 
 /** El pulso grabado en los WOD de un día, una línea plegada por cada uno. `labels`: los entrenos de ese día, para ponerles nombre. */
-export function HeartLines({ dayIso, labels }: { dayIso: string; labels: string[] }) {
+export function HeartLines({ dayIso, labels, results = {} }: { dayIso: string; labels: string[]; results?: Record<string, string> }) {
   // Se lee del perfil guardado cada vez: así un cambio o un borrado se ve al momento.
   const [, refresh] = useReducer((n: number) => n + 1, 0);
   // Y mientras se mide la curva, cada vez que se guarda un trozo más.
@@ -111,7 +117,7 @@ export function HeartLines({ dayIso, labels }: { dayIso: string; labels: string[
   return (
     <>
       {records.map((r) => (
-        <HeartLine key={r.startedAt} record={r} labels={labels} onChanged={refresh} />
+        <HeartLine key={r.startedAt} record={r} labels={labels} results={results} onChanged={refresh} />
       ))}
     </>
   );
