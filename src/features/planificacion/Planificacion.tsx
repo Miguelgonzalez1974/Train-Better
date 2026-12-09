@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, CalendarClock, Timer, NotebookPen, Brain, Shuffle, Ghost as GhostIcon, HeartPulse, CalendarCheck2, Plus, Info, Trophy, Flame, SlidersHorizontal, Pencil, Frown, Plane, Dumbbell, PauseCircle, CalendarDays, Library, Bell, Undo2, FastForward } from 'lucide-react';
+import { SessionActionBar } from './SessionActionBar';
+import { sessionBus } from '../../lib/sessionBus';
+import { CalendarClock, Timer, NotebookPen, Brain, Shuffle, Ghost as GhostIcon, HeartPulse, CalendarCheck2, Plus, Info, Trophy, Flame, SlidersHorizontal, Pencil, Frown, Plane, Dumbbell, PauseCircle, CalendarDays, Library, Bell, Undo2, FastForward } from 'lucide-react';
 import type { OlyComplex } from '../../data/complexes';
 import { ComplexLibrary } from './ComplexLibrary';
 import { HardnessSheet, hardnessContextOf, type HardnessApplyInfo } from './HardnessControl';
@@ -387,6 +389,25 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
   const [setFeedbackLog, setSetFeedbackLog] = useState<SetFeedbackEntry[]>(() => athleteRepository.getSetFeedbackLog());
   const [workLog, setWorkLog] = useState<WorkSetEntry[]>(() => athleteRepository.getWorkLog());
   const todayWorkLog = useMemo(() => workLog.filter((e) => e.date === todayIso), [workLog, todayIso]);
+  // La barra de abajo dice «Empezar» hasta que se pulsa (o hasta que hay series anotadas hoy) y entonces «He acabado la sesión».
+  const [startedOn, setStartedOn] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem('train-better:session-started');
+    } catch {
+      return null;
+    }
+  });
+  const sessionStarted = (session ? startedOn === session.date : false) || todayWorkLog.length > 0;
+  function startSession() {
+    if (!session) return;
+    try {
+      localStorage.setItem('train-better:session-started', session.date);
+    } catch {
+      /* sin persistencia, la barra vuelve a decir «Empezar» al recargar */
+    }
+    setStartedOn(session.date);
+    sessionBus.start();
+  }
   // Lo hecho de verdad en fuerza y oly (series anotadas) bajo cada bloque, tanto con la sesión en marcha como ya cerrada.
   const workDone = useMemo(() => (session && !session.isRestDay ? workDoneLines(session, todayWorkLog) : undefined), [session, todayWorkLog]);
   /** Bundle para el popup de progresión del movimiento (tocar la carga de una serie de fuerza/oly). */
@@ -1450,6 +1471,7 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
   });
   const rexPick = pickRexSuggestion(rexList, rexMemory, todayIso, rexCursor);
   const showRexBar = rexList.length > 0 && rexPick.current.id !== 'quiet';
+  const showSessionBar = Boolean(session && !session.isRestDay && !editMode && !alreadyCompletedToday && canLogSession(session) && !reviewMode && !otherDraft);
   function updateRexMemory(change: (m: RexMemory) => RexMemory) {
     setRexMemory((prev) => {
       const next = change(prev);
@@ -1714,6 +1736,7 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
             Las casillas con todo el detalle quedan detrás de «Por qué». */}
         {showRexBar && !reviewMode && !otherDraft && (
           <RexCorner
+            raised={showSessionBar}
             speak
             screen="planificacion"
             tileContext={{
@@ -1853,16 +1876,14 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
         </>
       )}
 
-      {/* Al acabar de entrenar: el mazo de tarjetas para anotar lo hecho (una por parte y el cierre al final). Es la misma acción que «Anotar lo que hice» de Rex. */}
-      {!editMode && !alreadyCompletedToday && canLogSession(session) && (
-        <button
-          onClick={() => openReview()}
-          data-testid="finish-session"
-          className="flex min-h-14 w-full items-center justify-center gap-2 rounded-full bg-brand-orange px-5 py-3 text-base font-bold text-black shadow-md shadow-brand-orange/20 transition-all duration-200 hover:bg-brand-orange-dark active:scale-[0.98]"
-        >
-          <Check size={20} strokeWidth={3} />
-          He acabado la sesión
-        </button>
+      {/* La barra fija de abajo: «Empezar» y, con la sesión en marcha, «He acabado la sesión» (el mazo de tarjetas para anotar lo hecho, la misma
+          acción que «Anotar lo que hice» de Rex), más «Adaptar», que abre a Rex con lo que cambia la sesión. El hueco deja que el final de la lista
+          no quede tapado por la barra. */}
+      {showSessionBar && (
+        <>
+          <div aria-hidden className="h-20" />
+          <SessionActionBar started={sessionStarted} onStart={startSession} onFinish={() => openReview()} />
+        </>
       )}
 
       {session.strengthProgramLabel && !session.isRestDay && (

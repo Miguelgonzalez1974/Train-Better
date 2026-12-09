@@ -16,6 +16,8 @@ import type { ClockScope } from '../../lib/clockState';
 import { liftSummary, noteForLifts } from '../../engine/addedLifts';
 import { resolveMovementDisplayName } from '../../data/movements';
 import { estimateBlockMinutes } from '../../lib/sessionDuration';
+import { sessionBus } from '../../lib/sessionBus';
+import { BlockStrip, stripItems } from './BlockStrip';
 
 export const BLOCK_ORDER: Block[] = ['warmup', 'strength', 'wod', 'oly', 'accessory', 'skill', 'cooldown'];
 /** En un día de test de nivel el WOD (el test) va antes de la fuerza. */
@@ -117,6 +119,19 @@ export function DaySessionBlocks({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session.date]);
 
+  // «Empezar» de la barra de abajo: abre el primer bloque de la sesión y lo trae a la vista.
+  useEffect(
+    () =>
+      sessionBus.onStart(() => {
+        const first = blockOrderOf(session).find((b) => session.blocks.some((x) => x.block === b));
+        if (!first) return;
+        setOpenBlocks(new Set([first]));
+        window.setTimeout(() => document.querySelector(`[data-testid="block-card-${first}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [session],
+  );
+
   if (session.source === 'custom') {
     return (
       <div className="card flex flex-col gap-2 p-4">
@@ -211,6 +226,7 @@ export function DaySessionBlocks({
               clockScope={clockScope}
               indexMode={{
                 preview: <BlockPreview block={block} results={results} progress={progress} />,
+                strip: stripItems(block, results).length > 0 ? <BlockStrip block={block} results={results} /> : undefined,
                 open: openBlocks.has(block),
                 minutes: minutes[block],
                 done: done[block],

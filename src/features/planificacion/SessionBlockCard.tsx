@@ -1344,7 +1344,7 @@ interface SessionBlockCardProps {
    * Modo plegable: el bloque se enseña como una fila (etiqueta + `preview` con lo esencial) y su detalle completo solo
    * al abrirlo. Lo controla quien pinta la lista (`DaySessionBlocks`). No aplica en edición.
    */
-  indexMode?: { preview: ReactNode; open: boolean; onToggle: () => void; minutes?: number; done?: boolean; skipped?: boolean };
+  indexMode?: { preview: ReactNode; open: boolean; onToggle: () => void; minutes?: number; done?: boolean; skipped?: boolean; strip?: ReactNode };
   /** Qué reloj abre el botón «Crono» del WOD: el de hoy (por defecto) o el de la vista previa de otro día. */
   clockScope?: ClockScope;
 }
@@ -1411,7 +1411,7 @@ export function SessionBlockCard({
 
       <div>
         {asIndex && indexMode ? (
-          <div className={`flex w-full items-center gap-2 pt-3.5 ${indexMode.open ? 'pb-2.5' : 'pb-3.5'}`}>
+          <div className={`flex w-full items-center gap-2 pt-3.5 ${indexMode.open ? 'pb-2.5' : indexMode.strip ? 'pb-2.5' : 'pb-3.5'}`}>
             <button onClick={indexMode.onToggle} aria-expanded={indexMode.open} className="flex min-w-0 flex-1 items-center gap-3 text-left transition-opacity duration-200 hover:opacity-90">
               <BlockTile block={block} size={38} active={indexMode.open} />
               <span className="min-w-0 flex-1">
@@ -1476,6 +1476,9 @@ export function SessionBlockCard({
             {label}
           </p>
         )}
+
+        {/* Con el bloque plegado, la tira de sus movimientos (miniatura, nombre y lo que toca) bajo la cabecera. */}
+        {asIndex && indexMode && !indexMode.open && indexMode.strip && <div className="pb-3.5 pl-[50px]">{indexMode.strip}</div>}
 
         {(asIndex ? Boolean(indexMode?.open) : !collapsible || open) && (
         <div className={asIndex ? 'pb-4 pl-[46px]' : undefined}>

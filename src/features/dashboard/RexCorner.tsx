@@ -8,6 +8,7 @@ import { toLocalIsoDate } from '../../engine/periodization';
 import { appNav } from '../../lib/appNav';
 import { useClockActive } from '../../lib/clockState';
 import { handoff } from '../../lib/handoff';
+import { rexBus } from '../../lib/rexBus';
 import type { TabId } from '../shell/navItems';
 import type { RexSuggestion, RexTarget } from './rexDashboard';
 import type { RexScreen } from './rexAskRouter';
@@ -316,6 +317,9 @@ export function RexCorner({
   const panelTiles = [...labTiles, ...globalTiles];
 
   const attention = cornerNeedsAttention(suggestion, dots);
+  const openPanelRef = useRef<() => void>(() => {});
+  // «Adaptar» de la barra de la sesión abre el panel con todas las opciones.
+  useEffect(() => rexBus.on('open-rex', () => openPanelRef.current()), []);
   const openPanel = () => {
     if (!hinting) spoken.add(key);
     setAnswer(null);
@@ -323,6 +327,7 @@ export function RexCorner({
     setQuestion('');
     setOpen(true);
   };
+  openPanelRef.current = openPanel;
   /** De la respuesta de Rex a la vista de inicio (la sugerencia del momento y las teselas). */
   const backToHome = () => {
     setAnswer(null);
