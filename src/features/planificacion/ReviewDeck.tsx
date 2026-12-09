@@ -37,6 +37,7 @@ import { useVisibleViewport } from '../../lib/useVisibleViewport';
 import { blockOrderOf } from './DaySessionBlocks';
 import { groupWodByPart } from './wodPartGroups';
 import { WodResultBig } from './WodResultBig';
+import { describeWodIntervals, wodIntervalsOf } from '../../engine/wodIntervals';
 import { GhostSummaryCard } from './GhostSummaryCard';
 import { RexWodReading } from './RexWodReading';
 import { RpeBar } from './RpeBar';
@@ -880,6 +881,20 @@ export function ReviewDeck(p: ReviewDeckProps) {
             <p className="mt-6 rounded-2xl px-4 py-5 text-center text-sm font-bold" style={{ background: 'rgba(255,255,255,0.12)', color: white }}>WOD marcado como no hecho</p>
           ) : (
             <>
+              {(() => {
+                // Un WOD por intervalos tiene el tiempo fijado por su formato: se enseña como dato, aparte del resultado (que son las repeticiones o rondas).
+                const iv = wodIntervalsOf(format);
+                if (!iv) return null;
+                return (
+                  <div className="mt-4 flex items-center gap-2.5 rounded-2xl px-3.5 py-2.5" style={{ background: 'rgba(255,255,255,0.06)' }} data-testid="review-wod-intervals">
+                    <Timer size={16} aria-hidden style={{ color: th.accent }} />
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold" style={{ color: white }}>{describeWodIntervals(iv)}</p>
+                      <p className="text-[11px]" style={{ color: soft }}>El tiempo lo marca el formato: aquí anotas solo lo que hiciste.</p>
+                    </div>
+                  </div>
+                );
+              })()}
               {score && (
                 <div className="mt-4 rounded-2xl p-3.5" style={{ background: 'rgba(255,255,255,0.08)' }} data-testid="review-wod-result">
                   <p className="mb-1 flex items-center gap-2 text-sm font-bold text-white">
