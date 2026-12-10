@@ -346,6 +346,13 @@ function mergeSessionCache(
   return pruneByProximityToToday(out, SESSION_CACHE_LIMIT);
 }
 
+/** Los ajustes del skill son del último que sincroniza, pero los días marcados como no hechos se juntan: se pueden marcar en cualquier aparato. */
+function mergeSkillFocus(base: AthleteProfile['skillFocus'], a: AthleteProfile['skillFocus'], b: AthleteProfile['skillFocus']): AthleteProfile['skillFocus'] {
+  if (!a?.missed && !b?.missed) return base;
+  const union = (key: 'mu' | 'hsw') => [...new Set([...(a?.missed?.[key] ?? []), ...(b?.missed?.[key] ?? [])])].sort();
+  return { ...base, missed: { mu: union('mu'), hsw: union('hsw') } };
+}
+
 /**
  * `remoteHistory`/`localHistory`: el historial vive fuera de `AthleteProfile` (se sincroniza aparte,
  * ver `mergeHistory` en remoteSync.ts) pero `mergeSessionCache` necesita saber si un dia ya tiene
@@ -375,7 +382,7 @@ export function mergeProfile(
     strengthSplit: (localIsFresh ? remote.strengthSplit : local.strengthSplit) ?? remote.strengthSplit,
     wodSources: (localIsFresh ? remote.wodSources : local.wodSources) ?? remote.wodSources,
     wodEffortMode: (localIsFresh ? remote.wodEffortMode : local.wodEffortMode) ?? remote.wodEffortMode,
-    skillFocus: (localIsFresh ? remote.skillFocus : local.skillFocus) ?? remote.skillFocus,
+    skillFocus: mergeSkillFocus((localIsFresh ? remote.skillFocus : local.skillFocus) ?? remote.skillFocus, remote.skillFocus, local.skillFocus),
     birthYear: (localIsFresh ? remote.birthYear : local.birthYear) ?? remote.birthYear,
     // Tests programados: el interruptor es config (gana el local); los lunes aplazados se unen.
     testPlan:

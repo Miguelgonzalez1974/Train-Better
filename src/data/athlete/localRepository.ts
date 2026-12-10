@@ -1,6 +1,7 @@
 import { updatedWodArchive } from '../../engine/wodFacts';
 import { updatedLiftArchive, WORK_LOG_LIMIT } from '../../engine/liftFacts';
 import { mergeHeartLog } from '../../engine/wodHeart';
+import { skillOfEntries, withSkillMiss } from '../../engine/skillFocus';
 import { AthleteProfile, BodyweightEntry, DailySession, DEFAULT_PROFILE, LevelResult, WodScalingEntry, PrLogEntry, ProgressionRecord, ProgressionSettings, ReadinessCheck, SESSION_GEN_VERSION, SessionHistoryEntry, SetFeedbackEntry, WorkSetEntry } from './types';
 
 import { isExcludedMovement } from '../movements/excluded';
@@ -271,6 +272,9 @@ export const localAthleteRepository: AthleteRepository = {
       .slice(-TRAINING_DATES_LOG_LIMIT);
     // Si ese día estaba marcado como descanso elegido y al final se entrenó, la marca sobra.
     const restDates = profile.restDates?.filter((d) => d !== entry.date);
+    // Skill marcado como no hecho: se apunta de qué habilidad era, para que una semana entera sin ella no cuente.
+    const skillIds = (profile.sessionCache?.[entry.date]?.blocks ?? []).filter((b) => b.block === 'skill').map((b) => b.movementId);
+    const skillFocus = withSkillMiss(profile.skillFocus, entry.date, entry.skipped?.some((p) => p.block === 'skill') ? skillOfEntries(skillIds) : null);
     // El escalado del WOD anotado al cerrar la sesión también va al registro largo (una línea por fecha).
     const wodLog = entry.wodScaling !== undefined && (entry.wodMovementIds?.length ?? 0) > 0
       ? [...(profile.wodLog ?? []).filter((e) => e.date !== entry.date), { date: entry.date, movementIds: entry.wodMovementIds as string[], scaling: entry.wodScaling, ...(entry.wodResult?.capped || entry.wodResult2?.capped ? { capped: true } : {}), ...(entry.wodFeel ? { feel: entry.wodFeel } : {}) }].sort((a, b) => a.date.localeCompare(b.date)).slice(-WOD_LOG_LIMIT)
@@ -287,7 +291,7 @@ export const localAthleteRepository: AthleteRepository = {
     const levelScaledLog = entry.levelScaled && entry.levelScaled.length > 0
       ? [...(profile.levelScaledLog ?? []).filter((r) => r.date !== entry.date), ...entry.levelScaled].sort((a, b) => a.date.localeCompare(b.date) || a.part - b.part).slice(-LEVEL_LOG_LIMIT)
       : profile.levelScaledLog;
-    localStorage.setItem(PROFILE_KEY, JSON.stringify({ ...profile, trainingDatesLog, ...(wodLog ? { wodLog } : {}), ...(wodGhosts ? { wodGhosts } : {}), ...(levelLog ? { levelLog } : {}), ...(levelScaledLog ? { levelScaledLog } : {}), ...(restDates ? { restDates } : {}), ...(wodArchive.length > 0 ? { wodArchive } : {}), ...(liftArchive.length > 0 ? { liftArchive } : {}) }));
+    localStorage.setItem(PROFILE_KEY, JSON.stringify({ ...profile, trainingDatesLog, ...(wodLog ? { wodLog } : {}), ...(wodGhosts ? { wodGhosts } : {}), ...(levelLog ? { levelLog } : {}), ...(levelScaledLog ? { levelScaledLog } : {}), ...(restDates ? { restDates } : {}), ...(skillFocus ? { skillFocus } : {}), ...(wodArchive.length > 0 ? { wodArchive } : {}), ...(liftArchive.length > 0 ? { liftArchive } : {}) }));
   },
   replaceHistory(history) {
     localStorage.setItem(HISTORY_KEY, JSON.stringify(history.slice(-HISTORY_LIMIT)));
@@ -320,6 +324,7 @@ export const localAthleteRepository: AthleteRepository = {
 
     const profile = localAthleteRepository.getProfile();
     const trainingDatesLog = (profile.trainingDatesLog ?? []).filter((d) => d !== date);
+    const skillFocus = withSkillMiss(profile.skillFocus, date, null);
     const workLog = (profile.workLog ?? []).filter((e) => e.date !== date);
     // Si se deshace la sesion, su resultado de progresion tampoco cuenta.
     const progressionLog = (profile.progressionLog ?? []).filter((e) => e.date !== date);
@@ -329,7 +334,7 @@ export const localAthleteRepository: AthleteRepository = {
     const levelScaledLog = profile.levelScaledLog?.filter((r) => r.date !== date);
     const wodArchive = profile.wodArchive?.filter((f) => f.date !== date);
     const liftArchive = profile.liftArchive?.filter((f) => f.date !== date);
-    localStorage.setItem(PROFILE_KEY, JSON.stringify({ ...profile, trainingDatesLog, workLog, progressionLog, ...(wodLog ? { wodLog } : {}), ...(wodGhosts ? { wodGhosts } : {}), ...(levelLog ? { levelLog } : {}), ...(levelScaledLog ? { levelScaledLog } : {}), ...(wodArchive ? { wodArchive } : {}), ...(liftArchive ? { liftArchive } : {}) }));
+    localStorage.setItem(PROFILE_KEY, JSON.stringify({ ...profile, trainingDatesLog, workLog, progressionLog, ...(skillFocus ? { skillFocus } : {}), ...(wodLog ? { wodLog } : {}), ...(wodGhosts ? { wodGhosts } : {}), ...(levelLog ? { levelLog } : {}), ...(levelScaledLog ? { levelScaledLog } : {}), ...(wodArchive ? { wodArchive } : {}), ...(liftArchive ? { liftArchive } : {}) }));
   },
   updateHistoryScaling(date, scaling, scaled) {
     const history = readJson<SessionHistoryEntry[]>(HISTORY_KEY, []);

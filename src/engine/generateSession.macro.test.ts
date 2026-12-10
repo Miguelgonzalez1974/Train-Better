@@ -888,7 +888,7 @@ describe('generateSessionForDate — composición de la sesión (esqueleto fijo)
     expect(missing).toEqual([]);
   });
 
-  it('skill cae en 3 días del microciclo (foco de handstand walk y muscle-up) y no consecutivos', () => {
+  it('skill cae en 3 días del microciclo (foco de handstand walk y muscle-up), uno de ellos el jueves', () => {
     const profile = makeProfile({ trainingDaysPerWeek: 5 });
     // trainingDayIndex 0..4 = lunes..viernes del fixture.
     const skillDays: number[] = [];
@@ -896,9 +896,8 @@ describe('generateSessionForDate — composición de la sesión (esqueleto fijo)
       const s = generateSessionForDate(profile, [], d, profile.goals);
       if (s.blocks.some((b) => b.block === 'skill')) skillDays.push(i);
     });
-    expect(skillDays.length).toBe(3);
-    expect(skillDays[1] - skillDays[0]).toBeGreaterThan(1);
-    expect(skillDays[2] - skillDays[1]).toBeGreaterThan(1);
+    // Lunes, jueves y viernes: el jueves siempre lleva skill (pedido por el atleta), y viernes toca la otra habilidad.
+    expect(skillDays).toEqual([0, 3, 4]);
   });
 
   it('el skill alterna: una semana 2 de muscle-up y 1 de handstand walk, y la siguiente al revés', () => {

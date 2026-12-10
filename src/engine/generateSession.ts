@@ -3337,8 +3337,18 @@ const SKILL_SESSIONS_PER_RUNG = 6;
 const SKILL_DAY_INDICES: Record<3 | 4 | 5 | 6, readonly number[]> = {
   3: [0, 1, 2],
   4: [0, 2, 3],
-  5: [0, 2, 4],
+  // Con 5 días: lunes, jueves y viernes (el jueves siempre lleva skill).
+  5: [0, 3, 4],
   6: [1, 3, 5],
+};
+
+/**
+ * El hueco (0-2) de ese día dentro de la semana de skill. Con 6 días el jueves es de recuperación y solo lleva técnica ligera, así que se queda
+ * con la habilidad que ese segundo hueco no es: la que sale dos veces, para que las dos tengan al menos un día completo.
+ */
+const skillSlotOf = (n: 3 | 4 | 5 | 6, trainingDayIndex: number): number => {
+  const slot = SKILL_DAY_INDICES[n].indexOf(trainingDayIndex);
+  return n === 6 && slot < 2 ? 1 - slot : slot;
 };
 
 /**
@@ -3463,7 +3473,7 @@ function buildSkillBlock(
   avoidedPatterns: Set<MovementPattern>,
   date: Date = new Date(),
   /** Foco de skill: el nivel guardado y el hueco (0-2) de hoy entre los 3 dias de skill de la semana. Sin el, la rotacion de siempre. */
-  focus?: { settings: SkillFocusSettings | undefined; slot: number },
+  focus?: { settings: SkillFocusSettings | undefined; slot: number; thursday?: boolean },
 ): SessionBlockResult[] {
   const candidates = filterAvoidingPain(getMovementsByBlock('skill'), avoidedPatterns);
 
@@ -3476,7 +3486,8 @@ function buildSkillBlock(
 
   // Foco de skill: handstand walk y muscle-up con su escalera propia (2 + 1 dias una semana, 1 + 2 la siguiente). Solo lo desplaza un objetivo
   // de gimnasticos explicito de OTRA habilidad; si hoy toca un patron con molestia en ambas, sigue la rotacion de siempre.
-  if (focus && (!progressionGoal?.movementId || SKILL_FOCUS_TARGETS.has(progressionGoal.movementId))) {
+  // Los jueves son siempre de handstand walk o muscle-up, haya el objetivo que haya.
+  if (focus && (focus.thursday || !progressionGoal?.movementId || SKILL_FOCUS_TARGETS.has(progressionGoal.movementId))) {
     const entries = buildSkillFocusEntries(focus.settings, toLocalIsoDate(date), focus.slot, (id) => {
       const m = getMovementById(id);
       return Boolean(m) && avoidsMovement(avoidedPatterns, m!);
@@ -4519,7 +4530,22 @@ function generateDailySessionCore(
   if (naturalRecovery || light?.color === 'rojo') {
     const warmupBlock = buildWarmupBlock(dayPlan.strengthPattern, recentIds, null, avoidedPatterns, prehab);
     const recoveryWodBlock = buildRecoveryWodBlock(recentIds, avoidedPatterns);
-    const recoverySkillBlock = buildRecoverySkillBlock(recentIds, avoidedPatterns);
+    // El jueves, aunque sea de recuperación, handstand walk o muscle-up (en versión ligera). La víspera de una competición no.
+    const thursdaySkill =
+      getWeekdayIndex(date) === 3 && !comp?.recoverySession
+        ? buildSkillFocusEntries(
+            profile.skillFocus,
+            dateIso,
+            // El hueco del jueves entre los días de skill (ver `skillSlotOf`); fuera de ellos, el segundo.
+            Math.max(0, SKILL_DAY_INDICES[profile.trainingDaysPerWeek].includes(dayPlan.trainingDayIndex) ? skillSlotOf(profile.trainingDaysPerWeek, dayPlan.trainingDayIndex) : 1),
+            (id) => {
+              const m = getMovementById(id);
+              return Boolean(m) && avoidsMovement(avoidedPatterns, m!);
+            },
+            true,
+          )
+        : null;
+    const recoverySkillBlock = thursdaySkill ?? buildRecoverySkillBlock(recentIds, avoidedPatterns);
     // El día de recuperación activa (calendario de 6) lleva además el remate de brazos: bajo SNC,
     // aislado, sin robar sitio a los días principales. En un día rojo no: hoy no se añade nada.
     const armsBlock = naturalRecovery ? buildArmsBlock(avoidedPatterns) : [];
@@ -4985,7 +5011,9 @@ function generateDailySessionCore(
   // caducar el aviso de rodilla no es una "carga al 60%".
   const skillAvoided = new Set<MovementPattern>(avoidedPatterns);
   for (const [pattern, factor] of painReintro) if (factor < SKILL_REINTRO_MIN_FACTOR) skillAvoided.add(pattern);
-  const skillBlock = skillToday ? buildSkillBlock(history, goals, skillAvoided, date, { settings: profile.skillFocus, slot: SKILL_DAY_INDICES[n].indexOf(idx) }) : [];
+  const skillBlock = skillToday
+    ? buildSkillBlock(history, goals, skillAvoided, date, { settings: profile.skillFocus, slot: skillSlotOf(n, idx), thursday: getWeekdayIndex(date) === 3 })
+    : [];
   // El especifico del WOD se calienta con los movimientos reales de hoy (rampa progresiva), no con
   // estiramientos genericos — ver `buildWarmupBlock`. En dia de benchmark el WOD es una pieza unica
   // conocida, asi que no hay rampa y cae al calentamiento clasico.

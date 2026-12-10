@@ -506,6 +506,8 @@ export interface AthleteProfile {
     muKind?: 'bar' | 'ring';
     mu?: { step: number; since: string };
     hsw?: { step: number; since: string };
+    /** Días en que marcaste el skill como no hecho (ver `engine/skillFocus.ts`). */
+    missed?: { mu?: string[]; hsw?: string[] };
   };
   /**
    * Claves `macroId:semana` de revisiones semanales del macrociclo ya mostradas (confirmadas o
@@ -885,7 +887,7 @@ export interface SessionBlockResult {
  * dispositivos" se auto-cura tras cada deploy sin tocar nada a mano. Las sesiones propias
  * (`source: 'custom'`), las elegidas a mano (`swapLabel`) y las ya registradas no se tocan.
  */
-export const SESSION_GEN_VERSION = 85;
+export const SESSION_GEN_VERSION = 86;
 
 /** Los bloqueos semanales planificados con una versión anterior a esta (o sin sello) se replanifican en los días que quedan: venían de un motor con fallos. */
 export const WEEK_LOCKS_MIN_GEN = 85;

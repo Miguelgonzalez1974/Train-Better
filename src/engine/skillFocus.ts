@@ -32,6 +32,40 @@ export interface SkillFocusSettings {
   muKind?: MuKind;
   mu?: SkillTrack;
   hsw?: SkillTrack;
+  /** Días en que marcaste que no habías hecho el skill, por habilidad: una semana entera sin hacerla no cuenta y se repite. */
+  missed?: { mu?: string[]; hsw?: string[] };
+}
+
+const MISSED_LIMIT = 60;
+
+/** A qué habilidad pertenecen los movimientos de un bloque de skill (el último manda: es el paso, no el calentamiento), o null si no es del foco. */
+export function skillOfEntries(movementIds: string[]): SkillFocusKey | null {
+  for (const id of [...movementIds].reverse()) {
+    if (HANDSTAND_WALK_LADDER.some((s) => s.movementId === id)) return 'hsw';
+    if (Object.values(MU_LADDERS).some((ladder) => ladder.some((s) => s.movementId === id))) return 'mu';
+  }
+  return null;
+}
+
+/** Apunta (o borra, con `skill` null) que el skill de `dateIso` no se hizo. Devuelve lo mismo que había si no cambia nada. */
+export function withSkillMiss(settings: SkillFocusSettings | undefined, dateIso: string, skill: SkillFocusKey | null): SkillFocusSettings | undefined {
+  const missed = settings?.missed;
+  const had = Boolean(missed?.mu?.includes(dateIso) || missed?.hsw?.includes(dateIso));
+  if (!skill && !had) return settings;
+  const without = (list: string[] | undefined) => (list ?? []).filter((d) => d !== dateIso);
+  const next = { mu: without(missed?.mu), hsw: without(missed?.hsw) };
+  if (skill) next[skill] = [...next[skill], dateIso].sort().slice(-MISSED_LIMIT);
+  return { ...settings, missed: next };
+}
+
+/** Semanas ya pasadas que no cuentan: en las que marcaste como no hechos todos los días de esa habilidad. */
+function lostWeeks(settings: SkillFocusSettings | undefined, skill: SkillFocusKey, since: string, dateIso: string): number {
+  const byWeek = new Map<number, string[]>();
+  for (const d of settings?.missed?.[skill] ?? []) {
+    if (d < since || mondayNumber(d) >= mondayNumber(dateIso)) continue;
+    byWeek.set(mondayNumber(d), [...(byWeek.get(mondayNumber(d)) ?? []), d]);
+  }
+  return [...byWeek.values()].filter((days) => days.length >= skillWeekSplit(days[0])[skill]).length;
 }
 
 /** Sin nada guardado, el foco arranca el primer lunes tras ponerlo (la semana que empieza el 23 nov 2026), en el primer paso de cada escalera. */
@@ -90,14 +124,15 @@ export function skillPosition(settings: SkillFocusSettings | undefined, skill: S
   const ladder = skillLadder(skill, settings?.muKind);
   const track = (skill === 'hsw' ? settings?.hsw : settings?.mu) ?? { step: 0, since: SKILL_FOCUS_START };
   const base = Math.min(ladder.length - 1, Math.max(0, Math.round(track.step)));
-  const weeks = Math.max(0, Math.floor((dayNumber(dateIso) - dayNumber(track.since)) / 7));
+  const lost = lostWeeks(settings, skill, track.since, dateIso);
+  const weeks = Math.max(0, Math.floor((dayNumber(dateIso) - dayNumber(track.since)) / 7) - lost);
   const advance = Math.floor(weeks / SKILL_WAVE_WEEKS);
   const stepIndex = Math.min(ladder.length - 1, base + advance);
   const atTop = stepIndex >= ladder.length - 1;
   const waveWeek = weeks % SKILL_WAVE_WEEKS;
   let nextStepFrom: string | null = null;
   if (!atTop) {
-    const startOfNext = dayNumber(track.since) + (advance + 1) * SKILL_WAVE_WEEKS * 7;
+    const startOfNext = dayNumber(track.since) + ((advance + 1) * SKILL_WAVE_WEEKS + lost) * 7;
     nextStepFrom = new Date(startOfNext * 86400000).toISOString().slice(0, 10);
   }
   return { stepIndex, stepCount: ladder.length, waveWeek, nextStepFrom };
@@ -141,6 +176,21 @@ function entriesFor(settings: SkillFocusSettings | undefined, skill: SkillFocusK
   return out;
 }
 
+function lightEntriesFor(settings: SkillFocusSettings | undefined, skill: SkillFocusKey, dateIso: string): SessionBlockResult[] {
+  const muKind = settings?.muKind ?? 'bar';
+  const ladder = skillLadder(skill, muKind);
+  const step = ladder[Math.max(0, skillPosition(settings, skill, dateIso).stepIndex - 1)];
+  return [
+    {
+      block: 'skill',
+      movementId: step.movementId,
+      sets: 3,
+      reps: step.wave[0].reps,
+      notes: `${skillLabel(skill, muKind)} · día de recuperación: técnica ligera (${step.label}), sin buscar fatiga ni marca. ${step.cue}`,
+    },
+  ];
+}
+
 /**
  * El bloque de skill de un día: la habilidad que toca ese día de la semana (según el hueco 0, 1 o 2 entre los 3 días de skill) y su paso de hoy.
  * Si la habilidad de hoy toca un patrón con molestia (`isAvoided`), cae a la otra; si ninguna se puede, no hay foco hoy (null) y se sigue con la
@@ -151,11 +201,13 @@ export function buildSkillFocusEntries(
   dateIso: string,
   slot: number,
   isAvoided: (movementId: string) => boolean,
+  /** Día de recuperación: solo técnica ligera con el paso anterior, sin test ni marca. */
+  light = false,
 ): SessionBlockResult[] | null {
   const first = skillOfSlot(dateIso, slot);
   const order: SkillFocusKey[] = first === 'mu' ? ['mu', 'hsw'] : ['hsw', 'mu'];
   for (const skill of order) {
-    const entries = entriesFor(settings, skill, dateIso);
+    const entries = light ? lightEntriesFor(settings, skill, dateIso) : entriesFor(settings, skill, dateIso);
     if (!entries.some((e) => isAvoided(e.movementId))) return entries;
   }
   return null;

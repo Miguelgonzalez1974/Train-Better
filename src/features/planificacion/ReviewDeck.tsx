@@ -463,8 +463,13 @@ export function ReviewDeck(p: ReviewDeckProps) {
             Siguiente <ArrowRight size={20} strokeWidth={2.75} />
           </Primary>
           {key && (
-            <button onClick={() => onSkip(key, !skipped)} className="self-center text-xs font-semibold underline decoration-dotted" style={{ color: soft }}>
-              {skipped ? 'Sí lo hice' : 'No lo hice'}
+            <button
+              onClick={() => onSkip(key, !skipped)}
+              data-testid="review-skip"
+              className="h-12 w-full rounded-full border-[1.5px] text-[15px] font-bold transition-transform duration-200 active:scale-[0.98]"
+              style={{ borderColor: 'rgba(255,255,255,0.45)', color: white }}
+            >
+              {c.block === 'skill' ? (skipped ? 'Sí he hecho el skill' : 'No he hecho el skill') : skipped ? 'Sí lo hice' : 'No lo hice'}
             </button>
           )}
         </div>
