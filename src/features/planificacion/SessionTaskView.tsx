@@ -4,6 +4,7 @@ import { getMovementById, benchmarkWorkouts } from '../../data/movements';
 import { BLOCK_META, ACCENT_CLASSES } from './SessionBlockCard';
 import { blockOrderOf } from './DaySessionBlocks';
 import { groupWodByPart } from './wodPartGroups';
+import { notesWithoutOriginal } from '../../engine/wodExplain';
 
 interface TaskItem {
   name: string;
@@ -64,7 +65,8 @@ export function buildTaskSections(session: DailySession): TaskSection[] {
           const base = e.movementId.startsWith('benchmark:')
             ? (benchmarkWorkouts.find((w) => w.id === e.movementId.replace('benchmark:', ''))?.name ?? e.title ?? 'WOD')
             : (e.title ?? 'WOD');
-          return { name: e.wodPart ? `${base} · Parte ${e.wodPart}` : base, why: e.notes };
+          // La estructura de un WOD real ya la explica su tarjeta: en las notas queda el consejo.
+          return { name: e.wodPart ? `${base} · Parte ${e.wodPart}` : base, why: notesWithoutOriginal(e.notes) };
         });
       if (items.length > 0) sections.push({ block, items });
       continue;

@@ -26,6 +26,8 @@ import { MovementFigureButton } from './MovementFigure';
 import { animationFor } from '../../engine/movementAnimations';
 import { clockBus, type ClockScope } from '../../lib/clockState';
 import { WodCategoryPill } from './WodCategoryPill';
+import { explainWod, originalWodTextOf, wodRoundLoads, type WodSegment } from '../../engine/wodExplain';
+import { WodExplainBox, WodLoadSteps, WodOriginalText } from './WodExplainBox';
 
 export { ACCENT_CLASSES, BLOCK_META } from '../shell/blockMeta';
 
@@ -507,62 +509,106 @@ function CustomWodCard({
   const target = entries[0]?.wodTarget;
   const roundLabel = entries[0]?.wodKind ? ROUND_LABEL_BY_KIND[entries[0].wodKind] : undefined;
   const roundSize = 2; // par movimiento-principal + movimiento-fijo, ver `ROUND_LABEL_BY_KIND`.
+  // Un WOD real trae su texto original en la nota: de ahí salen la explicación, los tramos y los pesos que cambian de una ronda a otra.
+  const original = originalWodTextOf(entries[0]?.notes);
+  const explain = original ? explainWod(original) : null;
+  const loads = explain ? wodRoundLoads(explain, entries.map((e) => e.loadKg)) : null;
+  // Los tramos se reparten sobre las filas solo si cada línea del original es una fila (si no, van escritos en la explicación).
+  const aligned = Boolean(explain) && explain!.segments.reduce((n, g) => n + g.bullets.length, 0) === entries.length;
+  const grouped = aligned && explain!.segments.some((g) => g.time || g.title || g.rest);
+  const nameOfEntry = (e: SessionBlockResult) => getMovementById(e.movementId)?.name ?? e.movementId;
+
+  // La carga de una fila: la de la tarjeta; la de su tramo si cambia entre tramos, o de la menor a la mayor si cambia ronda a ronda.
+  const rowLoad = (entry: SessionBlockResult, idx: number) => {
+    if (!entry.loadKg) return '';
+    if (loads?.steps?.entry === idx) {
+      const kg = loads.steps.loads.map((l) => l.kg);
+      return <span className="text-neutral-500"> · {fmtKgValue(Math.min(...kg))}–{fmtKg(Math.max(...kg))}</span>;
+    }
+    return <span className="text-neutral-500"> · {fmtKg(loads?.byBullet[idx] ?? entry.loadKg)}</span>;
+  };
+  const renderRow = (entry: SessionBlockResult, idx: number) => {
+        // Un movimiento que ya no esta en el catalogo se muestra con su id en vez de desaparecer de la lista
+        // (antes se saltaba la fila sin avisar y el WOD parecia tener menos movimientos de los que tenia).
+        const movement = getMovementById(entry.movementId) ?? { name: entry.movementId };
+        return (
+          <Fragment key={`${entry.movementId}-${idx}`}>
+            {roundLabel && idx % roundSize === 0 && (
+              <p className="pt-2 text-[11px] font-bold uppercase tracking-[0.12em] text-neutral-600 first:pt-0">
+                {roundLabel} {idx / roundSize + 1}
+              </p>
+            )}
+            {/* La fila puede partirse en dos lineas (`flex-wrap`): el nombre ocupa su linea con un ancho minimo y las
+            repeticiones bajan a la de abajo, alineadas a la derecha, cuando no caben juntas. Con una escalera larga
+            ("3-6-9-12-15-12-9-6-3") las reps ocupaban casi toda la fila y el nombre se quedaba sin sitio: "Power
+            Clean" salia con una letra por linea. */}
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-2">
+              <span className="num w-4 shrink-0 text-[11px] text-neutral-600">{idx + 1}</span>
+              {/* El muñeco del movimiento (si ya está dibujado): pequeño y en bucle, y al tocarlo se abre grande. */}
+              <span className="self-center">
+                <MovementFigureButton movementId={entry.movementId} name={movement.name} />
+              </span>
+              {/* Con el muñeco delante el nombre cede un poco de ancho mínimo, para que las reps y el cambio no bajen solos a otra línea. */}
+              <div className={`${animationFor(entry.movementId) ? 'min-w-[6rem]' : 'min-w-[8rem]'} flex-1`}>
+                {/* Sin `truncate`: en el movil "Kettlebell Swing (Russian)" o "Row (remo ergometro)" quedaban cortados con "…" y el atleta no veia que movimiento era. */}
+                <p className={`${NAME_STEP} break-words`}>{movement.name}</p>
+                {entry.scaledFrom && <p className="mt-0.5 text-[11px] text-neutral-400">Escalado desde {entry.scaledFrom}</p>}
+              </div>
+              {entry.reps && (
+                <span className="num ml-auto max-w-full text-right text-sm text-neutral-300 [overflow-wrap:anywhere]">
+                  {explain && entry.reps === 'máx' ? 'las que puedas' : entry.reps}
+                  {rowLoad(entry, idx)}
+                </span>
+              )}
+              {onUpdateEntry && entryIndices && (
+                <ScalingPicker entry={entry} index={entryIndices[idx]} onUpdateEntry={onUpdateEntry} />
+              )}
+            </div>
+          </Fragment>
+        );
+  };
+  // Cada tramo del original con las filas que le tocan, en orden.
+  const segmentRows: { segment: WodSegment; from: number }[] = [];
+  if (grouped) explain!.segments.reduce((from, segment) => (segmentRows.push({ segment, from }), from + segment.bullets.length), 0);
 
   return (
     <div className="py-0.5">
       {part ? <WodPartLabel part={part} /> : null}
       <WodCategoryPill entries={entries} part={part} />
       {title && <p className={`mb-1 ${NAME_HEADLINE}`}>"{title}"</p>}
-      {format && <FormatBadge format={format} />}
+      {format && <FormatBadge format={explain ? format.split(':')[0] : format} />}
+      {explain && <WodExplainBox explain={explain} listSegments={!aligned} />}
       {/* Pizarra: un movimiento por línea, reps y carga alineados a la derecha con cifra tabular. */}
       <div className="flex flex-col divide-y divide-white/5 border-y border-white/5">
-        {entries.map((entry, idx) => {
-          // Un movimiento que ya no esta en el catalogo se muestra con su id en vez de desaparecer de la lista
-          // (antes se saltaba la fila sin avisar y el WOD parecia tener menos movimientos de los que tenia).
-          const movement = getMovementById(entry.movementId) ?? { name: entry.movementId };
-          return (
-            <Fragment key={`${entry.movementId}-${idx}`}>
-              {roundLabel && idx % roundSize === 0 && (
-                <p className="pt-2 text-[11px] font-bold uppercase tracking-[0.12em] text-neutral-600 first:pt-0">
-                  {roundLabel} {idx / roundSize + 1}
-                </p>
-              )}
-              {/* La fila puede partirse en dos lineas (`flex-wrap`): el nombre ocupa su linea con un ancho minimo y las
-              repeticiones bajan a la de abajo, alineadas a la derecha, cuando no caben juntas. Con una escalera larga
-              ("3-6-9-12-15-12-9-6-3") las reps ocupaban casi toda la fila y el nombre se quedaba sin sitio: "Power
-              Clean" salia con una letra por linea. */}
-              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-2">
-                <span className="num w-4 shrink-0 text-[11px] text-neutral-600">{idx + 1}</span>
-                {/* El muñeco del movimiento (si ya está dibujado): pequeño y en bucle, y al tocarlo se abre grande. */}
-                <span className="self-center">
-                  <MovementFigureButton movementId={entry.movementId} name={movement.name} />
-                </span>
-                {/* Con el muñeco delante el nombre cede un poco de ancho mínimo, para que las reps y el cambio no bajen solos a otra línea. */}
-                <div className={`${animationFor(entry.movementId) ? 'min-w-[6rem]' : 'min-w-[8rem]'} flex-1`}>
-                  {/* Sin `truncate`: en el movil "Kettlebell Swing (Russian)" o "Row (remo ergometro)" quedaban cortados con "…" y el atleta no veia que movimiento era. */}
-                  <p className={`${NAME_STEP} break-words`}>{movement.name}</p>
-                  {entry.scaledFrom && <p className="mt-0.5 text-[11px] text-neutral-400">Escalado desde {entry.scaledFrom}</p>}
+        {grouped
+          ? segmentRows.map(({ segment, from }, i) =>
+              segment.rest ? (
+                <div key={i} className="flex items-center gap-3 py-2.5">
+                  <span className="w-14 shrink-0 text-center text-[11px] font-extrabold tracking-wide text-neutral-400">{segment.time}</span>
+                  <span className="text-sm font-bold text-good">Descanso</span>
                 </div>
-                {entry.reps && (
-                  <span className="num ml-auto max-w-full text-right text-sm text-neutral-300 [overflow-wrap:anywhere]">
-                    {entry.reps}
-                    {entry.loadKg ? <span className="text-neutral-500"> · {fmtKg(entry.loadKg)}</span> : ''}
-                  </span>
-                )}
-                {onUpdateEntry && entryIndices && (
-                  <ScalingPicker entry={entry} index={entryIndices[idx]} onUpdateEntry={onUpdateEntry} />
-                )}
-              </div>
-            </Fragment>
-          );
-        })}
+              ) : (
+                <div key={i}>
+                  {/* El tiempo o el título del tramo va encima de sus filas (no al lado): en el móvil no les quita ancho. */}
+                  {(segment.time || segment.title) && (
+                    <p className="pt-2.5 text-[11px] font-extrabold uppercase tracking-[0.12em] text-neutral-300">{segment.time ?? segment.title}</p>
+                  )}
+                  <div className={`divide-y divide-white/5 ${segment.time ? 'border-l-[3px] border-white/15 pl-2.5' : ''}`}>
+                    {entries.slice(from, from + segment.bullets.length).map((e, k) => renderRow(e, from + k))}
+                  </div>
+                </div>
+              ),
+            )
+          : entries.map(renderRow)}
       </div>
+      {loads?.steps && <WodLoadSteps name={nameOfEntry(entries[loads.steps.entry])} loads={loads.steps.loads} steps={explain!.loadSteps} />}
       {target?.display && (
         <p className="mt-2.5 flex items-center gap-1.5 text-xs font-semibold text-neutral-300">
           <Trophy size={12} strokeWidth={2.5} />
           Objetivo {target.display}
         </p>
       )}
+      {original && <WodOriginalText original={original} open={!explain} />}
       {/* La nota de ritmo/objetivo del WOD vive en la pestaña Task de toda la sesión — antes salía
           siempre abierta aquí y era la que más scroll daba. */}
     </div>

@@ -1,5 +1,6 @@
 import type { DailySession, SessionBlockResult } from '../data/athlete/types';
 import { getWodProfile } from '../engine/wodProfile';
+import { wodIntervalsOf } from '../engine/wodIntervals';
 
 /**
  * Duración ORIENTATIVA de una sesión, en minutos — para que el atleta sepa cuánto le va a llevar
@@ -12,6 +13,9 @@ import { getWodProfile } from '../engine/wodProfile';
  * son 5 min, no los 12 de un metcon medio), o, si no, a partir de su `format` (si lleva la cifra) o su `wodTarget` (si es de tiempo).
  */
 function wodPartMinutes(entry: SessionBlockResult): number {
+  // Por intervalos el reloj manda: rondas por (trabajo + descanso), no lo que se suela tardar en el catálogo.
+  const intervals = wodIntervalsOf(entry.format, entry.notes);
+  if (intervals) return Math.round(intervals.totalSeconds / 60);
   const catalogId = entry.wodCatalogId ?? (entry.wodLibraryId ? `lib:${entry.wodLibraryId}` : undefined);
   const profiled = catalogId ? getWodProfile(catalogId)?.expectedMin : null;
   if (profiled) return Math.round(profiled);
