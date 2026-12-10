@@ -1,6 +1,6 @@
 import type { DailySession, SessionHistoryEntry, WodSplitsRecord } from '../../data/athlete/types';
 import { feltLight } from '../../engine/dayLight';
-import { wodCapFor, type WodCap } from '../../engine/wodCap';
+import { wodCapFor, wodTimeCapFor, type WodCap } from '../../engine/wodCap';
 import { pickGhost, wodTrackInfo } from '../../engine/wodGhost';
 import { paceTip } from '../../engine/wodPace';
 import { getWodParts, getWodScoreType } from '../../engine/wodScoring';
@@ -35,5 +35,6 @@ export function clockPropsFor(
         }
       : null;
   }
-  return { caps, track };
+  // El reloj lleva además el tope sugerido de los WOD por tiempo sin tope propio (solo avisa).
+  return { caps: { 1: caps[1] ?? wodTimeCapFor(session, 1), 2: caps[2] ?? wodTimeCapFor(session, 2) }, track };
 }

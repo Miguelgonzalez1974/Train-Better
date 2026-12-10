@@ -453,7 +453,7 @@ function CapRow({
   editable: boolean;
   onChange: (next: number | null | undefined) => void;
 }) {
-  const word = cap?.kind === 'amrap' ? 'AMRAP' : 'Time cap';
+  const word = cap?.kind === 'amrap' ? 'AMRAP' : cap?.soft ? 'Sugerido' : 'Time cap';
   if (!cap) {
     if (!editable) return null;
     return (
@@ -470,7 +470,7 @@ function CapRow({
             onClick={() => onChange(undefined)}
             className="rounded-lg bg-white/5 px-3 py-2 text-xs font-semibold text-neutral-300 transition-colors hover:bg-white/10"
           >
-            Cap del WOD · {mmss(suggested.seconds)}
+            {suggested.soft ? 'Tope sugerido' : 'Cap del WOD'} · {mmss(suggested.seconds)}
           </button>
         )}
       </div>
@@ -482,7 +482,7 @@ function CapRow({
     <div className="mb-1 flex items-center justify-between gap-2 rounded-lg bg-white/5 px-3 py-1.5">
       <div className="min-w-0">
         <span className="text-xs font-semibold uppercase tracking-wide text-neutral-500">{word}</span>
-        {fromWod && <span className="ml-2 text-[11px] text-neutral-500">del WOD</span>}
+        {fromWod && <span className={`text-[11px] text-neutral-500 ${suggested?.soft ? 'block' : 'ml-2'}`}>{suggested?.soft ? 'solo avisa' : 'del WOD'}</span>}
       </div>
       {editable ? (
         <div className="flex items-center gap-2">
@@ -751,7 +751,7 @@ export function TrainingTimer({
   const runPart: 1 | 2 = workoutRunRef.current >= 1 && caps?.[2] ? 2 : 1;
   const suggestedCap = caps?.[runPart] ?? null;
   const effectiveCap: WodCap | null =
-    capOverride === null ? null : typeof capOverride === 'number' ? { seconds: capOverride, kind: suggestedCap?.kind ?? 'cap' } : suggestedCap;
+    capOverride === null ? null : typeof capOverride === 'number' ? { seconds: capOverride, kind: suggestedCap?.kind ?? 'cap', soft: suggestedCap?.soft } : suggestedCap;
   // Los refs llevan el valor vivo al tick (sus dependencias son estables) y al efecto que guarda la parada.
   const capRef = useRef<WodCap | null>(null);
   capRef.current = effectiveCap;
@@ -787,7 +787,12 @@ export function TrainingTimer({
     const elapsed = (Date.now() - workoutStartRef.current) / 1000;
     const cap = capRef.current;
     const step = capStep(elapsed, cap, { hit: capHitRef.current, warned: warnedRef.current });
-    if (step.kind === 'hit' && cap) {
+    // Un tope sugerido solo avisa: pita, vibra y el reloj sigue contando.
+    if (step.kind === 'hit' && cap?.soft) {
+      capHitRef.current = true;
+      beep(660, 900);
+      navigator.vibrate?.([300, 120, 300]);
+    } else if (step.kind === 'hit' && cap) {
       // Llegó al límite: el reloj se para solo y deja guardado lo que había (un CAP, o el final normal de un AMRAP).
       capHitRef.current = true;
       capSnapshotRef.current = { seconds: step.seconds, rounds: roundsRef.current, capped: cap.kind === 'cap' };
@@ -1355,7 +1360,9 @@ export function TrainingTimer({
                 ? overCap > 0
                   ? `+${mmss(overCap)} sobre el límite`
                   : 'Reloj parado'
-                : `Quedan ${mmss(capLeft ?? 0)} · ${effectiveCap.kind === 'amrap' ? 'AMRAP' : 'cap'} ${mmss(effectiveCap.seconds)}`
+                : effectiveCap.soft && (capLeft ?? 0) <= 0
+                  ? `Pasado el tope sugerido (${mmss(effectiveCap.seconds)})`
+                  : `Quedan ${mmss(capLeft ?? 0)} · ${effectiveCap.kind === 'amrap' ? 'AMRAP' : effectiveCap.soft ? 'sugerido' : 'cap'} ${mmss(effectiveCap.seconds)}`
               : undefined
           }
           time={mmss(workoutElapsed)}
@@ -1456,7 +1463,7 @@ export function TrainingTimer({
       strip = {
         label: lastMinute ? 'Último minuto' : 'Entreno',
         time: mmss(workoutElapsed),
-        sub: [trackView?.deltaText, effectiveCap ? `${effectiveCap.kind === 'amrap' ? 'AMRAP' : 'cap'} ${mmss(effectiveCap.seconds)}` : null].filter(Boolean).join(' · ') || undefined,
+        sub: [trackView?.deltaText, effectiveCap ? `${effectiveCap.kind === 'amrap' ? 'AMRAP' : effectiveCap.soft ? 'sugerido' : 'cap'} ${mmss(effectiveCap.seconds)}` : null].filter(Boolean).join(' · ') || undefined,
         tone: lastMinute ? 'orange' : 'neon',
         mode: 'workout',
         running: true,
@@ -1672,7 +1679,9 @@ export function TrainingTimer({
                   ? overCap > 0
                     ? `${capWord} alcanzado · +${mmss(overCap)} sobre el límite`
                     : `${capWord} alcanzado · reloj parado`
-                  : lastMinute
+                  : effectiveCap.soft && (capLeft ?? 0) <= 0
+                    ? `Pasado el tope sugerido · +${mmss(-(capLeft ?? 0))}`
+                    : lastMinute
                     ? `Último minuto · quedan ${mmss(capLeft ?? 0)}`
                     : `Quedan ${mmss(capLeft ?? 0)}`}
               </p>

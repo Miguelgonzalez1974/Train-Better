@@ -11,7 +11,7 @@ import {
   parseLeadingRepCount,
   type ScalingOption,
 } from '../../data/movements';
-import type { SessionBlockResult } from '../../data/athlete/types';
+import type { DailySession, SessionBlockResult } from '../../data/athlete/types';
 import { fmtKg, fmtKgValue, fmtDay } from '../../lib/format';
 import { toLocalIsoDate } from '../../engine/periodization';
 import { findLastSessionTopSet } from '../../engine/movementProgress';
@@ -27,7 +27,8 @@ import { animationFor } from '../../engine/movementAnimations';
 import { clockBus, type ClockScope } from '../../lib/clockState';
 import { WodCategoryPill } from './WodCategoryPill';
 import { explainWod, originalWodTextOf, wodRoundLoads, type WodSegment } from '../../engine/wodExplain';
-import { WodExplainBox, WodLoadSteps, WodOriginalText } from './WodExplainBox';
+import { WodCapLine, WodExplainBox, WodLoadSteps, WodOriginalText } from './WodExplainBox';
+import { wodTimeCapFor } from '../../engine/wodCap';
 
 export { ACCENT_CLASSES, BLOCK_META } from '../shell/blockMeta';
 
@@ -413,12 +414,14 @@ function BenchmarkWodCard({
   const benchmarkId = entry.movementId.replace('benchmark:', '');
   const wod = benchmarkWorkouts.find((w) => w.id === benchmarkId);
   if (!wod) return null;
+  const cap = wodTimeCapFor({ blocks: [entry] } as unknown as DailySession, entry.wodPart ?? 1);
 
   return (
     <div className="py-0.5">
       <WodCategoryPill entries={[entry]} part={entry.wodPart ?? null} />
       <p className={NAME_HEADLINE}>{wod.name}</p>
       <p className="text-sm text-neutral-300">{localizeWodText(wod.format)}</p>
+      {cap && <WodCapLine cap={cap} />}
       <div className="mt-2 flex flex-col divide-y divide-white/5 border-y border-white/5">
         {wod.movements.map((movementId, idx) => {
           const swappedTo = entry.benchmarkSwaps?.[movementId];
@@ -517,6 +520,7 @@ function CustomWodCard({
   const aligned = Boolean(explain) && explain!.segments.reduce((n, g) => n + g.bullets.length, 0) === entries.length;
   const grouped = aligned && explain!.segments.some((g) => g.time || g.title || g.rest);
   const nameOfEntry = (e: SessionBlockResult) => getMovementById(e.movementId)?.name ?? e.movementId;
+  const cap = wodTimeCapFor({ blocks: entries } as unknown as DailySession, entries[0]?.wodPart ?? 1);
 
   // La carga de una fila: la de la tarjeta; la de su tramo si cambia entre tramos, o de la menor a la mayor si cambia ronda a ronda.
   const rowLoad = (entry: SessionBlockResult, idx: number) => {
@@ -577,7 +581,7 @@ function CustomWodCard({
       <WodCategoryPill entries={entries} part={part} />
       {title && <p className={`mb-1 ${NAME_HEADLINE}`}>"{title}"</p>}
       {format && <FormatBadge format={explain ? format.split(':')[0] : format} />}
-      {explain && <WodExplainBox explain={explain} listSegments={!aligned} />}
+      {explain ? <WodExplainBox explain={explain} listSegments={!aligned} cap={cap} /> : cap && <div className="mb-2"><WodCapLine cap={cap} /></div>}
       {/* Pizarra: un movimiento por línea, reps y carga alineados a la derecha con cifra tabular. */}
       <div className="flex flex-col divide-y divide-white/5 border-y border-white/5">
         {grouped

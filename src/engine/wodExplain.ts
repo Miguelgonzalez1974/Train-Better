@@ -178,7 +178,8 @@ function readSentence(raw: string, out: Sentences) {
   if (/^(?:…\s*)?(?:continue|repeat)(?: the| this)?(?: \+\d+(?: rep)?)? pattern until (?:time(?: is up| runs out)?)\.?$/.test(l)) {
     return add('Sigue subiendo igual hasta que se acabe el tiempo.');
   }
-  if ((m = /^(?:(\d+) min time cap|time cap:? (\d+) min)\.?$/.exec(l))) return add(`Tope de ${m[1] ?? m[2]} min.`);
+  // El tope escrito sale en su propia línea de la tarjeta (`wodTimeCapFor`).
+  if (/^(?:\d+ min time cap|time cap:? \d+ min)\.?$/.test(l)) return;
   if ((m = /^score is (?:the )?total (?:number of )?(.+?)(?: completed)?\.?$/.exec(l))) {
     out.score = `Anotas el total de ${m[1]}.`;
     return;

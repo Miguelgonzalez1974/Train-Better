@@ -3,7 +3,7 @@ import type { DailySession, SessionBlockResult } from '../data/athlete/types';
 import { benchmarkWorkouts } from '../data/movements';
 import { buildWodResult, EMPTY_WOD_FORM, isMeaningfulWodResult } from './wodScoring';
 import { parseWodResultValue, describeWodResultVsTarget, wodPerformanceSamples } from './wodTargets';
-import { wodCapFor } from './wodCap';
+import { wodCapFor, wodTimeCapFor } from './wodCap';
 import type { SessionHistoryEntry } from '../data/athlete/types';
 
 const session = (blocks: SessionBlockResult[]): DailySession => ({ date: '2026-11-04', mesocycleWeek: 1, isRestDay: false, blocks });
@@ -40,6 +40,33 @@ describe('el límite de tiempo de un WOD', () => {
     ]);
     expect(wodCapFor(s, 1)?.seconds).toBe(1200);
     expect(wodCapFor(s, 2)?.seconds).toBe(480);
+  });
+});
+
+describe('el tope que se enseña en la tarjeta', () => {
+  const target = (high: number) => ({ scoreType: 'time' as const, unit: 'seconds' as const, low: high - 120, high, display: '', note: '' });
+
+  it('si el WOD declara el suyo, ese', () => {
+    const forTime = benchmarkWorkouts.find((w) => w.timeCapMinutes && w.scoreType === 'time')!;
+    expect(wodTimeCapFor(session([wod({ movementId: `benchmark:${forTime.id}` })]))).toEqual({ seconds: forTime.timeCapMinutes! * 60, kind: 'cap' });
+  });
+
+  it('el escrito en el texto original de un WOD real', () => {
+    const notes = 'x Estructura original:\nFor time:\n• 50 Burpees\n14 min time cap';
+    expect(wodCapFor(session([wod({ movementId: 'burpee', format: 'For Time — WOD real', notes })]))).toEqual({ seconds: 840, kind: 'cap' });
+  });
+
+  it('por tiempo y sin tope: uno sugerido, el tiempo previsto con margen, marcado como sugerido', () => {
+    expect(wodTimeCapFor(session([wod({ movementId: 'burpee', format: 'For Time', wodTarget: target(720) })]))).toEqual({ seconds: 900, kind: 'cap', soft: true });
+    expect(wodTimeCapFor(session([wod({ movementId: 'burpee', format: 'For Time', wodTarget: target(300) })]))?.seconds).toBe(420);
+    // El reloj y el resultado siguen tratándolo como sin tope propio.
+    expect(wodCapFor(session([wod({ movementId: 'burpee', format: 'For Time', wodTarget: target(720) })]))).toBeNull();
+  });
+
+  it('ni AMRAP, ni intervalos, ni sin tiempo previsto', () => {
+    expect(wodTimeCapFor(session([wod({ movementId: 'burpee', format: 'AMRAP 12 min' })]))).toBeNull();
+    expect(wodTimeCapFor(session([wod({ movementId: 'burpee', format: 'Al máximo - 5 x 3:00 con 1:00 de descanso' })]))).toBeNull();
+    expect(wodTimeCapFor(session([wod({ movementId: 'burpee', format: 'For Time' })]))).toBeNull();
   });
 });
 

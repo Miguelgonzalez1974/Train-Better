@@ -62,7 +62,7 @@ import {
   type WodResultForm,
 } from '../../engine/wodScoring';
 import type { Skips } from '../../engine/sessionParts';
-import { wodCapFor, type WodCap } from '../../engine/wodCap';
+import { wodCapFor, wodTimeCapFor, type WodCap } from '../../engine/wodCap';
 import { getActivePainFlags, PAIN_AREA_LABEL, prunePainFlags, resolvePainFlagUntil, type PainDuration } from '../../engine/painFlags';
 import { describeRampStatus, suggestReturnRamp } from '../../engine/intensityRamp';
 import { applyMacroReview, buildWeeklyMacroReview, withMacroWeekReviewed } from '../../engine/macroReview';
@@ -473,6 +473,11 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
   const wodCaps = useMemo<Record<1 | 2, WodCap | null>>(
     () => ({ 1: session ? wodCapFor(session, 1) : null, 2: session ? wodCapFor(session, 2) : null }),
     [session],
+  );
+  // El reloj lleva además el tope sugerido de los WOD por tiempo sin tope propio (solo avisa; no da el WOD por no terminado).
+  const clockCaps = useMemo(
+    () => ({ 1: wodCaps[1] ?? (session ? wodTimeCapFor(session, 1) : null), 2: wodCaps[2] ?? (session ? wodTimeCapFor(session, 2) : null) }),
+    [session, wodCaps],
   );
   // El modo fantasma del reloj: los tramos del WOD de cada parte (solo los WODs por tiempo) y el fantasma contra el que correr. Viene apagado
   // en un día suave (descarga, recuperación, semáforo ámbar o rojo): ahí el coach no empuja a correr contra nadie.
@@ -1542,7 +1547,7 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
       <Modal open={showReasons} onClose={() => setShowReasons(false)} title="Por qué tu sesión es así hoy">
         <CoachReasonsList reasons={session?.coachReasons ?? []} />
       </Modal>
-      {session && !session.isRestDay && <TrainingTimer caps={wodCaps} track={trackConfigs} heartLabels={wodLabelsOf(session.blocks)} />}
+      {session && !session.isRestDay && <TrainingTimer caps={clockCaps} track={trackConfigs} heartLabels={wodLabelsOf(session.blocks)} />}
       {otherDraft && (
         <SessionDeck
           today
