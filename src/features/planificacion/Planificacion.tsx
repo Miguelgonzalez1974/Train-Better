@@ -103,7 +103,7 @@ import { dayLabel } from '../../lib/sessionMove';
 import { withRestUnmarked } from '../../engine/restDays';
 import { freeWodFrom, freeWodFromClock, freeWodResult, NO_FREE_WOD, withFreeWod, type FreeWod } from './freeWod';
 import { OtherThingModal, type OtherFormState } from './OtherActivitySheets';
-import { otherDaySession, otherKindInfo } from './otherActivity';
+import { OTHER_KINDS, otherDaySession, otherKindInfo } from './otherActivity';
 import { canLogSession, keepingOwnText, OWN_SESSION_LABEL } from './ownSession';
 import { SessionDeck } from './PastDayDeck';
 import { withAddedLifts } from '../../engine/addedLifts';
@@ -129,6 +129,7 @@ import { wodLabelsOf } from './wodHeartLabels';
 import { buildClosedEntry, liftRpeEntry, patchBlock, recordProgressionFor, withLoggedBlocks, type BlockLog } from './sessionClose';
 import { TrainingTimer, type TrackConfig } from './TrainingTimer';
 import { clockBus } from '../../lib/clockState';
+import { otherClockMinutes, readOtherClock } from '../../lib/otherClock';
 import { isSoftDay } from './clockProps';
 import { buildSplitsRecord, pickGhost, summarizeGhost, wodTrackInfo, type Ghost, type GhostSummary } from '../../engine/wodGhost';
 import { paceGhost, paceTip } from '../../engine/wodPace';
@@ -262,7 +263,17 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
   /** «Hice otra cosa»: el registro rápido (solo esfuerzo y minutos) para un día en que no se hizo la sesión prevista. Lo ofrece Rex y está dentro del cierre. */
   function openQuickLog() {
     // Si acabas de parar el cronómetro, su tiempo ya sale puesto.
-    setOtherForm({ kind: 'clase', name: '', wod: '', score: freeWodFromClock(readClockRuns(todayIso)), rpe: 7, minutes: otherKindInfo('clase').minutes, moveTomorrow: true });
+    const timed = readOtherClock(todayIso);
+    const timedKind = timed ? OTHER_KINDS.find((k) => k.label === timed.name)?.id : undefined;
+    setOtherForm({
+      kind: timedKind ?? (timed ? 'otro' : 'clase'),
+      name: timed && !timedKind ? timed.name : '',
+      wod: '',
+      score: freeWodFromClock(readClockRuns(todayIso)),
+      rpe: 7,
+      minutes: otherClockMinutes(timed) ?? otherKindInfo('clase').minutes,
+      moveTomorrow: true,
+    });
     // ¿Se puede pasar la prevista a mañana? Solo si hoy es un día del plan (con estructura) y la semana lo admite.
     if (session && !session.isRestDay && session.source !== 'custom') {
       const wp = planWeekChange(athleteRepository.getProfile(), athleteRepository.getHistory(), { kind: 'desplazar', from: todayIso }, todayIso, shortSessionLabel);
@@ -1427,6 +1438,11 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
 
   // Si RexLab de otra pantalla dejó dicho qué abrir (la molestia, «hoy no», faltar, otro WOD), se abre al llegar.
   // «Continuar sesión» del Dashboard: se mira al montar (sin gastarlo) para que el modo desarrollo, que repite los efectos, no lo pierda.
+  // «Cronometrarlo» desde «Añadir entreno» del Dashboard: abre el crono en «otra cosa» con ese nombre.
+  useEffect(() => {
+    const name = handoff.take('clock-other');
+    if (name) clockBus.open('other', 'main', name);
+  }, []);
   const dashboardAct = useRef<string | null>(handoff.peek('plan-act'));
   useEffect(() => {
     const node = handoff.take('support-start');
@@ -1973,6 +1989,10 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
         onChange={(patch) => setOtherForm((prev) => ({ ...prev, ...patch }))}
         onSave={handleConfirmQuickLog}
         onAddLifts={startOtherWithLifts}
+        onTime={() => {
+          setShowQuickLog(false);
+          clockBus.open('other', 'main', otherForm.name.trim() || otherKindInfo(otherForm.kind).label);
+        }}
         movePreview={otherMove ? otherMove.rows.map((r) => `${dayLabel(r.date, todayIso).replace(/^./, (c) => c.toUpperCase())}: ${r.before} → ${r.after}`) : null}
       />
 

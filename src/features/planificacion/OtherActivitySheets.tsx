@@ -1,4 +1,4 @@
-import { Plus } from 'lucide-react';
+import { Plus, Timer } from 'lucide-react';
 import { Modal } from '../shell/Modal';
 import type { FreeWod } from './freeWod';
 import { FreeWodFields } from './FreeWodFields';
@@ -27,6 +27,7 @@ export function OtherThingModal({
   onChange,
   onSave,
   onAddLifts,
+  onTime,
   movePreview,
 }: {
   open: boolean;
@@ -36,6 +37,8 @@ export function OtherThingModal({
   onSave: () => void;
   /** Pasar a las tarjetas para añadir los ejercicios que se hicieron, con sus series y kilos. */
   onAddLifts?: () => void;
+  /** Cerrar la hoja y abrir el crono para cronometrar esto (pulso y recuperación); al volver, los minutos salen puestos. */
+  onTime?: () => void;
   /** Lo que cambiaría en la semana si se pasa la sesión prevista a mañana; null = no se puede (o no hay nada que pasar) y el interruptor no sale. */
   movePreview: string[] | null;
 }) {
@@ -82,6 +85,11 @@ export function OtherThingModal({
           />
         </label>
         <FreeWodFields value={form.score} onChange={(score) => onChange({ score })} />
+        {onTime && (
+          <button onClick={onTime} data-testid="other-time" className="flex items-center justify-center gap-2 rounded-xl border border-white/15 px-3 py-3 text-sm font-semibold text-white hover:bg-white/5">
+            <Timer size={16} strokeWidth={2.5} aria-hidden /> Cronometrarlo (pulso y recuperación)
+          </button>
+        )}
         <DurationStepper value={form.minutes} onChange={(minutes) => onChange({ minutes })} />
         <div>
           <p className="mb-3 text-sm font-medium text-neutral-300">¿Cómo lo has sentido?</p>

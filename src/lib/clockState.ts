@@ -15,20 +15,21 @@ export type ClockMode = 'rest' | 'workout' | 'emom' | 'tabata' | 'other';
  */
 export type ClockScope = 'main' | 'preview';
 
-const openListeners = new Set<{ fn: (mode?: ClockMode) => void; scope: ClockScope }>();
+const openListeners = new Set<{ fn: (mode?: ClockMode, name?: string) => void; scope: ClockScope }>();
 
 export const clockBus = {
   /** Abre el reloj en ese modo (si no se dice, en el cronómetro del WOD). Devuelve cuántos relojes lo han recibido. */
-  open(mode?: ClockMode, scope: ClockScope = 'main'): number {
+  open(mode?: ClockMode, scope: ClockScope = 'main', name?: string): number {
     let received = 0;
     openListeners.forEach((l) => {
       if (l.scope !== scope) return;
       received++;
-      l.fn(mode);
+      if (name === undefined) l.fn(mode);
+      else l.fn(mode, name);
     });
     return received;
   },
-  on(fn: (mode?: ClockMode) => void, scope: ClockScope = 'main'): () => void {
+  on(fn: (mode?: ClockMode, name?: string) => void, scope: ClockScope = 'main'): () => void {
     const listener = { fn, scope };
     openListeners.add(listener);
     return () => {

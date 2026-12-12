@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Minus, Plus, Trash2 } from 'lucide-react';
+import { Minus, Plus, Timer, Trash2 } from 'lucide-react';
 import type { DayWorkout, MobilityLogEntry, WorkoutKind } from '../../data/athlete/types';
 import { clockTime } from '../../engine/energy';
 import { OTHER_KINDS, otherKindInfo } from '../planificacion/otherActivity';
 import { RpePicker } from '../planificacion/SessionFeelFields';
 import { workoutName } from './dayEnergy';
+import { otherClockMinutes, readOtherClock } from '../../lib/otherClock';
 
 type SheetKind = WorkoutKind | 'movilidad';
 
@@ -26,6 +27,7 @@ export function WorkoutSheet({
   onDelete,
   onSaveMobility,
   onDeleteMobility,
+  onTime,
 }: {
   dateIso: string;
   /** El entreno que se corrige; sin él, uno nuevo. */
@@ -40,10 +42,15 @@ export function WorkoutSheet({
   onDelete: (id: string) => void;
   onSaveMobility: (entry: MobilityLogEntry) => void;
   onDeleteMobility: (id: string) => void;
+  /** Cronometrar este entreno (pulso y recuperación): cierra la hoja y abre el crono con ese nombre. Solo al añadir uno de hoy. */
+  onTime?: (name: string) => void;
 }) {
-  const [kind, setKind] = useState<SheetKind>(mobility ? 'movilidad' : (editing?.kind ?? 'clase'));
-  const [name, setName] = useState(editing?.name ?? '');
-  const [minutes, setMinutes] = useState(mobility?.minutes ?? editing?.minutes ?? otherKindInfo('clase').minutes);
+  // Lo que se acaba de cronometrar como otra cosa (hoy): el tipo y la duración salen ya puestos.
+  const timed = editing || mobility ? null : readOtherClock(dateIso);
+  const timedKind = timed ? OTHER_KINDS.find((k) => workoutName({ kind: k.id }) === timed.name)?.id : undefined;
+  const [kind, setKind] = useState<SheetKind>(mobility ? 'movilidad' : (editing?.kind ?? timedKind ?? (timed ? 'otro' : 'clase')));
+  const [name, setName] = useState(editing?.name ?? (timed && !timedKind ? timed.name : ''));
+  const [minutes, setMinutes] = useState(mobility?.minutes ?? editing?.minutes ?? otherClockMinutes(timed) ?? otherKindInfo('clase').minutes);
   const [rpe, setRpe] = useState(editing?.rpe ?? 5);
   const [changing, setChanging] = useState(false);
   const [openedAt] = useState(() => Date.now());
@@ -150,6 +157,17 @@ export function WorkoutSheet({
           </button>
         )}
       </div>
+      {onTime && !editing && (
+        <button
+          type="button"
+          onClick={() => onTime(keptName || workoutName({ kind }))}
+          className="flex items-center justify-center gap-2 rounded-xl border border-white/15 px-4 py-3 text-sm font-semibold text-white hover:bg-white/5"
+          data-testid="workout-time"
+        >
+          <Timer size={16} strokeWidth={2.5} aria-hidden="true" />
+          Cronometrarlo (pulso y recuperación)
+        </button>
+      )}
       <button type="button" onClick={() => onSave(draft)} className={primary} data-testid="workout-save">
         {editing ? 'Guardar' : 'Añadir'} · {cost > 0 ? '−' : ''}
         {cost} % de energía

@@ -1131,6 +1131,11 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
             onDeleteMobility={deleteMobility}
             onSave={(w) => saveWorkout(w, workoutSheet.editing ? 'Entreno corregido' : 'Entreno añadido')}
             onDelete={deleteWorkout}
+            onTime={isToday ? (name) => {
+              setWorkoutSheet(null);
+              handoff.put('clock-other', name);
+              onNavigateToPlanificacion();
+            } : undefined}
           />
         </Modal>
       )}

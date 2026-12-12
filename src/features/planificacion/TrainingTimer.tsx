@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Timer, Pause, Play, RotateCcw, X, Minus, Plus, Maximize2, Minimize2 } from 'lucide-react';
+import { saveOtherClock } from '../../lib/otherClock';
 import { ClockWhatPicker, CLOCK_OTHER_DEFAULT } from './ClockWhatPicker';
 import { capStep, capView, clockStopToRecord, readClockRuns, recordClockSeen, recordClockStop } from './workoutClockResult';
 import type { WodCap } from '../../engine/wodCap';
@@ -46,6 +47,11 @@ type TimerMode = 'rest' | 'workout' | 'emom' | 'tabata';
  * La caja de la cinta del reloj cerrado. Flota sobre todo, también sobre las tarjetas de anotar, así que publica lo que ocupa
  * (cinta y aviso de la curva) en `--clock-strip-h` para que lo de debajo baje y no quede tapado. La vista previa no publica nada.
  */
+function localIsoToday(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 function ClockStripBox({ preview, children }: { preview: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -831,7 +837,12 @@ export function TrainingTimer({
     if (workoutRunning || workoutElapsed < 1) return;
     const stop = clockStopToRecord({ elapsed: workoutElapsed, rounds, snapshot: capSnapshotRef.current, continuedPastCap: capContinued });
     // La vista previa de otro día no guarda nada: el reloj guarda «lo de hoy» y ensuciaría el resultado del WOD de hoy.
-    if (preview || other !== null) return;
+    if (preview) return;
+    // «Otra cosa»: no es resultado del WOD; solo se recuerda cuánto duró para ponerlo en «Añadir entreno» / «Hice otra cosa».
+    if (other !== null) {
+      saveOtherClock(localIsoToday(), other, workoutElapsed);
+      return;
+    }
     const mark = wodHeart.runMark();
     const heart = mark ? { heart: { startedAt: mark.startedAt, offsetSec: Math.max(0, Math.round(mark.activeSec - workoutElapsed)) } } : {};
     recordClockStop(
@@ -1296,10 +1307,10 @@ export function TrainingTimer({
   // Cualquier botón «Reloj» de la app (el del WOD, el de las tarjetas) lo abre en el modo que toque.
   useEffect(
     () =>
-      clockBus.on((m) => {
+      clockBus.on((m, name) => {
         if (m === 'other') {
           // Solo si no hay ya un cronómetro en marcha: no se cambia de qué es a medias.
-          if (workoutStartRef.current == null) setOther((o) => o ?? CLOCK_OTHER_DEFAULT);
+          if (workoutStartRef.current == null) setOther((o) => name?.trim().slice(0, 24) || o || CLOCK_OTHER_DEFAULT);
           setMode('workout');
         } else setMode(m ?? 'workout');
         setExpanded(true);

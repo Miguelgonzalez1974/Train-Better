@@ -76,7 +76,7 @@ export function ClockWhatPicker({
           </button>
         </div>
       )}
-      {value !== null && (writing || custom) && (
+      {value !== null && writing && (
         <input
           type="text"
           autoFocus={writing}
