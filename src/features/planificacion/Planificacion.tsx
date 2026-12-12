@@ -1111,6 +1111,8 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
     // Si venía de una corrección, queda terminada.
     correctionRef.current = null;
     dropPendingCorrection();
+    // Una carrera o una bici duras cambian las piernas de mañana: las sesiones por venir se rehacen (salvo si la prevista pasó a mañana, que ya está colocada).
+    if (!moved) resetUpcomingSessions(todayIso);
     setHistory(athleteRepository.getHistory());
     setWorkLog(athleteRepository.getWorkLog());
     setSetFeedbackLog(athleteRepository.getSetFeedbackLog());

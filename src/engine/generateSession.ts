@@ -116,6 +116,7 @@ import {
 import { combineAutoregFactors, getAutoregFactor, getAutoregNote, getRpeAutoregFactor, getWodLoadFactor } from './autoregulation';
 import { getReadinessCheckForDate, getReadinessFactor, READINESS_TEST_POSTPONE_NOTE } from './readiness';
 import { soreRoleLevels, soreStrongPatterns } from './morningCheckIn';
+import { legsFatigueFromYesterday, withLegsFatigue } from './legsFatigue';
 import { AMBER_MAX_SUPERSETS, AMBER_STRENGTH_SETS, AMBER_WOD_VOLUME, GREEN_WOD_VOLUME, lightReason, resolveDayLight } from './dayLight';
 import { resolveTrainingWeek, DELOAD_REASON_NOTE } from './deload';
 import { resolveOlyPRKey, resolveStrengthPRKey, resolveVariantPR, resolveVariantPRKey } from './prResolution';
@@ -4515,8 +4516,11 @@ function generateDailySessionCore(
   const avoidedPatterns = getAvoidedPatterns(profile.painFlags, dateIso);
   const painReintro = getPainReintroPatterns(profile.painFlags, dateIso);
   const readinessCheck = getReadinessCheckForDate(profile.readinessLog, dateIso);
+  // Piernas cargadas por una carrera, bici o entreno de equipo duros de ayer: cuentan como agujetas fuertes de piernas (ver `engine/legsFatigue.ts`).
+  const legsFatigue = legsFatigueFromYesterday(profile, history, dateIso);
+  const soreZonesToday = withLegsFatigue(readinessCheck?.soreZones, legsFatigue);
   // Prehab: las zonas con molestia activa o agujetas hoy suman una activación suave al calentamiento.
-  const prehab = prehabNeeds(getActivePainFlags(profile.painFlags, dateIso).map((f) => f.area), readinessCheck?.soreZones);
+  const prehab = prehabNeeds(getActivePainFlags(profile.painFlags, dateIso).map((f) => f.area), soreZonesToday);
 
   // Semáforo del día (ver `engine/dayLight.ts`): solo con el check-in de hoy, y no al planificar la semana (ahí las sesiones de
   // los días anteriores son simuladas y su nota inventada). Un día que ya es de recuperación no lleva semáforo.
@@ -4772,7 +4776,7 @@ function generateDailySessionCore(
   // (no en descarga, ni cerca de una competición). Un día de test de máximos no se toca: ya tiene su propia regla (aplazar).
   // Agujetas FUERTES en la zona del patrón de fuerza de hoy: una serie menos (como un día ámbar, sin sumarse a él); el WOD, además,
   // evita esos patrones (ver `excludePatterns` más abajo).
-  const soreStrong = soreStrongPatterns(readinessCheck?.soreZones);
+  const soreStrong = soreStrongPatterns(soreZonesToday);
   const soreCut = !testDayFocus && plannedPattern !== null && soreStrong.has(plannedPattern);
   const amberToday = light?.color === 'ambar' && !testDayFocus;
   const greenPush = light?.color === 'verde' && !light.choice && !testDayFocus && !comp && week !== 4;
@@ -4957,7 +4961,7 @@ function generateDailySessionCore(
         armsToday ? 1 : amberToday ? AMBER_MAX_SUPERSETS : 2,
         weekLock?.accessoryMovements,
         { prs: profile.prs, bodyweightKg: latestBodyweightKg(profile.bodyweightLog), loadFactor: wodLoadFactor },
-        soreRoleLevels(readinessCheck?.soreZones),
+        soreRoleLevels(soreZonesToday),
         emphasisAccessoryRole,
       )
     : [];
@@ -5098,12 +5102,16 @@ function generateDailySessionCore(
     : undefined;
   const lightNote = light ? lightReason(light, { push: greenPush, hasAccessory: accessoryWork.length > 0 }) : undefined;
   const soreNote =
-    soreStrong.size > 0
+    soreStrongPatterns(readinessCheck?.soreZones).size > 0
       ? `Agujetas fuertes hoy: el WOD evita los movimientos que cargan esa zona${soreCut && !amberToday ? ' y la fuerza lleva una serie menos' : ''}.`
       : undefined;
+  const legsNote = legsFatigue
+    ? `Ayer ${legsFatigue.what}: hoy el WOD evita sentadillas, zancadas, saltos e impacto${soreCut && !amberToday ? ' y la fuerza lleva una serie menos' : ''}.`
+    : undefined;
   const coachReasons = Array.from(
-    new Set(
-      collectReasons(
+    new Set([
+      ...(legsNote ? [legsNote] : []),
+      ...collectReasons(
         levelTestReason,
         lightNote,
         soreNote,
@@ -5127,7 +5135,7 @@ function generateDailySessionCore(
         weakPointAccessoryReason,
         accessoryLoadReason,
       ),
-    ),
+    ]),
   );
 
   const profileEmphasis = emphasisNow
