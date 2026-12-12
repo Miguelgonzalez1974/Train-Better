@@ -14,7 +14,7 @@ import { hasCurve } from '../../engine/heartRecovery';
 /** El nombre que se pone a un cronómetro que no es de ninguno de los entrenos del día. */
 const OTHER = 'Cronómetro';
 
-function HeartLine({ record, labels, results, onChanged }: { record: WodHeartRecord; labels: string[]; results: Record<string, string>; onChanged: () => void }) {
+function HeartLine({ record, labels, results, onChanged, flat = false }: { record: WodHeartRecord; labels: string[]; results: Record<string, string>; onChanged: () => void; flat?: boolean }) {
   const [open, setOpen] = useState(false);
   const points = heartPoints(record);
   // Los grabados antes de que se guardara el nombre lo toman del entreno del día, si solo hubo uno.
@@ -37,13 +37,13 @@ function HeartLine({ record, labels, results, onChanged }: { record: WodHeartRec
   const chip = (on: boolean) => `rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${on ? 'border-brand-gold bg-brand-gold/10 text-white' : 'border-white/15 text-neutral-300 hover:bg-white/5'}`;
 
   return (
-    <div className="rounded-[10px] bg-white/[0.05]" data-testid="heart-line">
-      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex w-full flex-col gap-1.5 px-3 py-2.5 text-left">
+    <div className={flat ? '' : 'rounded-[10px] bg-white/[0.05]'} data-testid="heart-line">
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className={`flex w-full flex-col gap-1.5 text-left ${flat ? 'px-0.5' : 'px-3 py-2.5'}`}>
         <span className="flex w-full items-center justify-between gap-2">
           <span className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-white">
             <Heart size={14} strokeWidth={2.5} className="shrink-0 text-brand-orange" aria-hidden="true" />
             <span className="truncate" data-testid="heart-title">
-              {label ?? 'Pulso del WOD'}
+              {flat ? 'Pulso' : label ?? 'Pulso del WOD'}
             </span>
             {result ? (
               <span className="num shrink-0 font-bold text-brand-gold" data-testid="heart-result">· {result}</span>
@@ -66,14 +66,14 @@ function HeartLine({ record, labels, results, onChanged }: { record: WodHeartRec
       </button>
       {/* La bajada tras parar, siempre a la vista; fuera del botón de la línea, que tiene los suyos. */}
       {hasCurve(record.after) && (
-        <div className="px-3 pb-2.5">
+        <div className={flat ? 'px-0.5 pt-1.5' : 'px-3 pb-2.5'}>
           <PartGuard name="la curva de recuperación" fallback={null}>
             <RecoveryCurve record={record} compare />
           </PartGuard>
         </div>
       )}
       {open && (
-        <div className="px-3 pb-3">
+        <div className={flat ? 'px-0.5 pt-2' : 'px-3 pb-3'}>
           <ZoneRows record={record} />
           {record.recovery !== undefined && (
             <p className="mt-2 text-[11px] leading-snug text-neutral-500">Recuperación: pulsaciones que baja tu corazón en el minuto después de parar. Más bajada, mejor recuperas.</p>
@@ -108,16 +108,16 @@ function HeartLine({ record, labels, results, onChanged }: { record: WodHeartRec
 }
 
 /** El pulso grabado en los WOD de un día, una línea plegada por cada uno. `labels`: los entrenos de ese día, para ponerles nombre. */
-export function HeartLines({ dayIso, labels, results = {} }: { dayIso: string; labels: string[]; results?: Record<string, string> }) {
+export function HeartLines({ dayIso, labels, results = {}, only, skip, flat = false }: { dayIso: string; labels: string[]; results?: Record<string, string>; /** Solo los pulsos con estos inicios (`startedAt`): los de un entreno, para colgarlos de su minitarjeta. */ only?: number[]; /** Todos menos estos: los que no son de ningún entreno. */ skip?: Set<number>; /** Sin caja propia, para ir dentro de una minitarjeta. */ flat?: boolean }) {
   // Se lee del perfil guardado cada vez: así un cambio o un borrado se ve al momento.
   const [, refresh] = useReducer((n: number) => n + 1, 0);
   // Y mientras se mide la curva, cada vez que se guarda un trozo más.
   useSyncExternalStore(wodHeart.subscribe, wodHeart.snapshot, wodHeart.snapshot);
-  const records = dayHeart(athleteRepository.getProfile().wodHeartLog, dayIso);
+  const records = dayHeart(athleteRepository.getProfile().wodHeartLog, dayIso).filter((r) => (only ? only.includes(r.startedAt) : skip ? !skip.has(r.startedAt) : true));
   return (
     <>
       {records.map((r) => (
-        <HeartLine key={r.startedAt} record={r} labels={labels} results={results} onChanged={refresh} />
+        <HeartLine key={r.startedAt} record={r} labels={labels} results={results} onChanged={refresh} flat={flat} />
       ))}
     </>
   );

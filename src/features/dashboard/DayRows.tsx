@@ -1,10 +1,13 @@
 import type { ReactNode } from 'react';
 import { Trophy } from 'lucide-react';
-import type { DailySession } from '../../data/athlete/types';
+import type { DailySession, WodHeartRecord } from '../../data/athlete/types';
 import { competitionHeadline } from '../shell/competitionMeta';
+import { PartGuard } from '../shell/PartGuard';
 import { SectionLabel } from '../shell/SectionLabel';
 import { ActivityList, type ActivityEntry } from './ActivityList';
 import { isTraining, type EnergyItem } from './dayEnergy';
+import { assignPulse } from './heartDay';
+import { HeartLines } from './HeartLines';
 import { SessionCard } from './SessionCard';
 import type { SessionCardModel } from './sessionCardModel';
 
@@ -33,6 +36,7 @@ export function DayRows({
   onEditWorkout,
   extra,
   pulse,
+  sleep,
 }: {
   isToday: boolean;
   /** La sesión de hoy (solo para el rótulo de la competición cercana). */
@@ -67,18 +71,35 @@ export function DayRows({
   onEditWorkout: (id: string) => void;
   /** Lo que cierra «Tu día»: el resultado de un test de nivel y la tarjeta «Escáner» (solo hoy). */
   extra?: ReactNode;
-  /** El pulso grabado en los WOD de ese día, debajo del entreno. */
-  pulse?: ReactNode;
+  /** El pulso grabado en los entrenos de ese día: cada uno cuelga de su minitarjeta y los que no son de ninguno van debajo. */
+  pulse?: { dayIso: string; records: WodHeartRecord[]; labels: string[]; results: Record<string, string> };
+  /** La noche de ayer como minitarjeta, la primera cosa de «Tu día». */
+  sleep?: ReactNode;
 }) {
   const sessionRow = sessionEnergy?.done ? sessionEnergy : undefined;
   // El descanso encabeza; luego lo hecho en su orden (la movilidad detrás de los entrenos) y, al final, lo que falta.
   const rank = (i: EnergyItem) => (!i.done ? 3 : i.kind === 'descanso' ? 0 : i.kind === 'movilidad' ? 2 : 1);
   const items = [...(sessionRow ? [sessionRow] : []), ...others].sort((a, b) => rank(a) - rank(b) || (a.start ?? 24) - (b.start ?? 24));
+  // A qué entreno pertenece cada pulso grabado: cuelga de su minitarjeta; los que no se pueden emparejar van sueltos debajo.
+  const owner = pulse ? assignPulse(pulse.records, items, pulse.labels) : new Map<number, string>();
+  const heartOf = (id: string) => {
+    const mine = pulse ? pulse.records.filter((r) => owner.get(r.startedAt) === id).map((r) => r.startedAt) : [];
+    return pulse && mine.length > 0 ? (
+      <PartGuard name="el pulso del entreno" fallback={null}>
+        <HeartLines key={pulse.dayIso} dayIso={pulse.dayIso} labels={pulse.labels} results={pulse.results} only={mine} flat />
+      </PartGuard>
+    ) : undefined;
+  };
   const rows: ActivityEntry[] = items.map((item) => {
     if (item.kind === 'descanso') return { item, onRemove: onRemoveRest };
     if (item.mobilityId) return { item, onOpen: () => onEditMobility(item.mobilityId!) };
-    return { item, onOpen: item.workoutId ? () => onEditWorkout(item.workoutId!) : item.done ? onOpenDone : onNavigateToPlanificacion };
+    return { item, pulse: heartOf(item.id), onOpen: item.workoutId ? () => onEditWorkout(item.workoutId!) : item.done ? onOpenDone : onNavigateToPlanificacion };
   });
+  const loose = pulse && pulse.records.some((r) => !owner.has(r.startedAt)) ? (
+    <PartGuard name="el pulso del WOD" fallback={null}>
+      <HeartLines key={pulse.dayIso} dayIso={pulse.dayIso} labels={pulse.labels} results={pulse.results} skip={new Set(owner.keys())} />
+    </PartGuard>
+  ) : undefined;
   // La tarjeta sobra cuando su sesión ya es una fila, en un día de descanso, y en un día sin sesión en el que sí hiciste otra cosa.
   const trained = items.some((i) => i.done && isTraining(i));
   const hideCard = resting || (card.kind === 'done' && sessionRow !== undefined) || ((card.kind === 'missing' || card.kind === 'program') && (trained || rows.length > 0));
@@ -93,9 +114,10 @@ export function DayRows({
           {competitionHeadline(session.competition)}
         </p>
       )}
+      {sleep}
       {checkin}
       {!hideCard && <SessionCard model={card} energy={sessionEnergy} onOpenPlan={onNavigateToPlanificacion} onOpenDone={onOpenDone} quiet={Boolean(checkin)} />}
-      <ActivityList rows={rows} onAdd={onAddWorkout} onRest={onRest} suggestion={suggestion} pulse={pulse} />
+      <ActivityList rows={rows} onAdd={onAddWorkout} onRest={onRest} suggestion={suggestion} pulse={loose} heading={hideCard ? undefined : 'Ya hecho hoy'} />
       {/* Con la sesión de hoy hecha, lo que viene mañana. */}
       {trained && tomorrow}
       {morning}

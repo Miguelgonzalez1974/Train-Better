@@ -59,6 +59,7 @@ export default {
         warn: 'rgb(var(--c-state-mid) / <alpha-value>)',
         bad: 'rgb(var(--c-state-low) / <alpha-value>)',
         info: 'rgb(var(--c-state-cool) / <alpha-value>)',
+        sleep: 'rgb(var(--c-sleep) / <alpha-value>)',
         brand: {
           bg: 'rgb(var(--c-brand-bg) / <alpha-value>)',
           surface: 'rgb(var(--c-brand-surface) / <alpha-value>)',

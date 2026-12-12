@@ -43,6 +43,7 @@ import { LiftExtras, WodExtras } from '../scanner/extras';
 import { ScanLevelPanel } from '../scanner/ScanLevelPanel';
 import { scanHeadline } from '../../engine/scanHeadline';
 import { ScannerCard } from '../scanner/ScannerCard';
+import { SleepMini } from './SleepMini';
 import { ScannerScreen, type ScanChip } from '../scanner/ScannerScreen';
 import { buildLevelCard } from './myLevelModel';
 import { previewSession } from './upcomingSession';
@@ -83,7 +84,6 @@ import { describeDayForAsk } from './rexAskDay';
 import { markRingHintSeen, ringHintSeen } from '../../lib/ringHint';
 import { DayHeader, DaySelector, dayLabel, ringDayLabel, shiftDay, useDaySwipe } from './DashNav';
 import { DayRows } from './DayRows';
-import { HeartLines } from './HeartLines';
 import { dayWodLabels, dayWodResults } from './heartDay';
 import { dayHeart } from '../../engine/wodHeart';
 import { recoverySentence } from '../../engine/heartRecovery';
@@ -510,6 +510,8 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
   // La pregunta de la noche sale a partir de las 20:00 (o si ya la contestaste); de dónde sales, antes de entrenar.
   const askNight = isToday && dayEnergy.computed !== null && (new Date().getHours() >= NIGHT_FROM_HOUR || dayEnergy.nightFeel !== undefined);
   const showMorning = isToday && !askNight && todayReadiness !== undefined && !dayEnergy.items.some((i) => i.done);
+  // La noche de ayer, como minitarjeta de «Tu día» (su desglose, al tocarla, sustituye a «De anoche a hoy»).
+  const showSleep = isToday && todayReadiness !== undefined && readiness.energy?.sleepKnown === true;
   // Sin check-in, antes de la noche y sin nada hecho, lo primero del día es el check-in: es el bloque grande y la sesión espera pequeña.
   const needCheckin = isToday && !askNight && todayReadiness === undefined && !restMarked && !dayEnergy.items.some((i) => i.done);
 
@@ -1032,7 +1034,7 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
         }
         checkin={needCheckin ? <CheckinHero onOpen={onOpenMorning} /> : null}
         // Antes de entrenar, de dónde sales, debajo de la sesión.
-        morning={showMorning ? <MorningCard readiness={readiness} /> : null}
+        morning={showMorning && !showSleep ? <MorningCard readiness={readiness} /> : null}
         tomorrow={
           isToday ? (
             <PartGuard name="mañana" fallback={null}>
@@ -1044,7 +1046,8 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
         onNavigateToPlanificacion={onNavigateToPlanificacion}
         onAddWorkout={() => setWorkoutSheet({ editing: null })}
         onEditWorkout={(id) => setWorkoutSheet({ editing: (profile.workouts ?? []).find((w) => w.id === id) ?? null })}
-        pulse={dayHeart(profile.wodHeartLog, dayIso).length > 0 ? <PartGuard name="el pulso del WOD" fallback={null}><HeartLines key={dayIso} dayIso={dayIso} labels={dayWodLabels(profile, history, dayIso, isToday ? todaySession : null)} results={dayWodResults(history, dayIso)} /></PartGuard> : undefined}
+        pulse={dayHeart(profile.wodHeartLog, dayIso).length > 0 ? { dayIso, records: dayHeart(profile.wodHeartLog, dayIso), labels: dayWodLabels(profile, history, dayIso, isToday ? todaySession : null), results: dayWodResults(history, dayIso) } : undefined}
+        sleep={showSleep ? <SleepMini readiness={readiness} source={todayReadiness?.hrvSource === 'pulsera' ? 'pulsera' : 'check-in'} /> : null}
         // El Escáner: los informes (con «Tu nivel» dentro), solo hoy.
         extra={
           <>
