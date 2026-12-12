@@ -37,6 +37,7 @@ export function DayRows({
   extra,
   pulse,
   sleep,
+  nutrition,
 }: {
   isToday: boolean;
   /** La sesión de hoy (solo para el rótulo de la competición cercana). */
@@ -75,6 +76,8 @@ export function DayRows({
   pulse?: { dayIso: string; records: WodHeartRecord[]; labels: string[]; results: Record<string, string> };
   /** La noche de ayer como minitarjeta, la primera cosa de «Tu día». */
   sleep?: ReactNode;
+  /** La minitarjeta de nutrición, tras lo entrenado. */
+  nutrition?: ReactNode;
 }) {
   const sessionRow = sessionEnergy?.done ? sessionEnergy : undefined;
   // El descanso encabeza; luego lo hecho en su orden (la movilidad detrás de los entrenos) y, al final, lo que falta.
@@ -117,7 +120,7 @@ export function DayRows({
       {sleep}
       {checkin}
       {!hideCard && <SessionCard model={card} energy={sessionEnergy} onOpenPlan={onNavigateToPlanificacion} onOpenDone={onOpenDone} quiet={Boolean(checkin)} />}
-      <ActivityList rows={rows} onAdd={onAddWorkout} onRest={onRest} suggestion={suggestion} pulse={loose} heading={hideCard ? undefined : 'Ya hecho hoy'} />
+      <ActivityList rows={rows} onAdd={onAddWorkout} onRest={onRest} suggestion={suggestion} pulse={loose} after={nutrition} />
       {/* Con la sesión de hoy hecha, lo que viene mañana. */}
       {trained && tomorrow}
       {morning}

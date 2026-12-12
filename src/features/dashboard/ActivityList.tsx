@@ -2,7 +2,6 @@ import type { ReactNode } from 'react';
 import { Activity, BedDouble, Bike, Dumbbell, Footprints, PersonStanding, Plus, Users, type LucideIcon } from 'lucide-react';
 import type { ActivityKind, EnergyItem } from './dayEnergy';
 import { EnergyPill } from './EnergyPill';
-import { SectionLabel } from '../shell/SectionLabel';
 import { MiniCard, type MiniTone } from './MiniCard';
 
 const ICON: Record<ActivityKind, LucideIcon> = {
@@ -79,8 +78,8 @@ function ActivityRow({ item, onOpen, onRemove, pulse }: ActivityEntry) {
  * El día en filas iguales y, al final, «Añadir entreno» como texto gris. Antes de entrenar, a su lado está «Hoy no entreno»; en un día de
  * descanso, entre las filas y el botón va la movilidad propuesta (`suggestion`).
  */
-export function ActivityList({ rows, onAdd, onRest, suggestion, pulse, heading }: { rows: ActivityEntry[]; onAdd: () => void; onRest?: () => void; suggestion?: ReactNode; pulse?: ReactNode; heading?: string }) {
-  const boxed = rows.length > 0 || Boolean(suggestion) || Boolean(pulse);
+export function ActivityList({ rows, onAdd, onRest, suggestion, pulse, after }: { rows: ActivityEntry[]; onAdd: () => void; onRest?: () => void; suggestion?: ReactNode; pulse?: ReactNode; /** Otras minitarjetas del día (la nutrición) a continuación de las filas. */ after?: ReactNode }) {
+  const boxed = rows.length > 0 || Boolean(suggestion) || Boolean(pulse) || Boolean(after);
   // Lo secundario va como texto gris, sin caja ni color: el único botón de color del día es «Empezar».
   const link = 'flex min-h-10 items-center justify-center gap-1.5 px-2 text-[13px] font-medium text-neutral-400 transition-colors hover:text-white';
   const links = (
@@ -100,13 +99,13 @@ export function ActivityList({ rows, onAdd, onRest, suggestion, pulse, heading }
   if (!boxed) return <div data-testid="activity-list">{links}</div>;
   return (
     <div className="flex flex-col gap-1" data-testid="activity-list">
-      {heading && rows.length > 0 && <SectionLabel className="px-1">{heading}</SectionLabel>}
       <div className="flex flex-col gap-2">
         {rows.map((row) => (
           <ActivityRow key={row.item.id} {...row} />
         ))}
         {pulse}
         {suggestion}
+        {after}
       </div>
       {links}
     </div>

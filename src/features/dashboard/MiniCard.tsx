@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 
 /** El color del azulejo del icono: un tono por clase de cosa del día, con los colores de ESTADO de la app (el naranja es solo de acción). */
-export type MiniTone = 'fuerza' | 'cardio' | 'movilidad' | 'sueno' | 'descanso';
+export type MiniTone = 'fuerza' | 'cardio' | 'movilidad' | 'sueno' | 'descanso' | 'coach';
 
 const TILE: Record<MiniTone, string> = {
   fuerza: 'bg-info/15 text-info',
@@ -10,6 +10,7 @@ const TILE: Record<MiniTone, string> = {
   movilidad: 'bg-good/15 text-good',
   sueno: 'bg-sleep/15 text-sleep',
   descanso: 'bg-white/10 text-neutral-300',
+  coach: 'bg-brand-gold/15 text-brand-gold',
 };
 
 /**
@@ -30,6 +31,7 @@ export function MiniCard({
   testId = 'mini-card',
   kind,
   muted = false,
+  wrap = false,
 }: {
   icon: LucideIcon;
   tone: MiniTone;
@@ -46,6 +48,8 @@ export function MiniCard({
   kind?: string;
   /** Lo que aún no se ha hecho: el nombre en gris. */
   muted?: boolean;
+  /** El nombre puede ocupar dos líneas (la sesión, que suele ser larga). */
+  wrap?: boolean;
 }) {
   const head = (
     <>
@@ -53,7 +57,7 @@ export function MiniCard({
         <Icon size={18} strokeWidth={2.25} />
       </span>
       <span className="min-w-0 text-left">
-        <span className={`block truncate text-sm font-semibold leading-tight ${muted ? 'text-neutral-400' : 'text-white'}`}>{title}</span>
+        <span className={`block text-sm font-semibold leading-tight ${wrap ? 'line-clamp-2' : 'truncate'} ${muted ? 'text-neutral-400' : 'text-white'}`}>{title}</span>
         {subtitle && (
           <span className="mt-0.5 block truncate text-xs leading-tight text-neutral-400" data-testid="activity-detail">
             {subtitle}

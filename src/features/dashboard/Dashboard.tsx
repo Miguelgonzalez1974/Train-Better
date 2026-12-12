@@ -44,6 +44,7 @@ import { ScanLevelPanel } from '../scanner/ScanLevelPanel';
 import { scanHeadline } from '../../engine/scanHeadline';
 import { ScannerCard } from '../scanner/ScannerCard';
 import { SleepMini } from './SleepMini';
+import { NutritionMini } from './NutritionMini';
 import { ScannerScreen, type ScanChip } from '../scanner/ScannerScreen';
 import { buildLevelCard } from './myLevelModel';
 import { previewSession } from './upcomingSession';
@@ -1047,7 +1048,8 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
         onAddWorkout={() => setWorkoutSheet({ editing: null })}
         onEditWorkout={(id) => setWorkoutSheet({ editing: (profile.workouts ?? []).find((w) => w.id === id) ?? null })}
         pulse={dayHeart(profile.wodHeartLog, dayIso).length > 0 ? { dayIso, records: dayHeart(profile.wodHeartLog, dayIso), labels: dayWodLabels(profile, history, dayIso, isToday ? todaySession : null), results: dayWodResults(history, dayIso) } : undefined}
-        sleep={showSleep ? <SleepMini readiness={readiness} source={todayReadiness?.hrvSource === 'pulsera' ? 'pulsera' : 'check-in'} /> : null}
+        sleep={showSleep ? <SleepMini readiness={readiness} source={todayReadiness?.hrvSource === 'pulsera' ? 'pulsera' : 'check-in'} onOpen={() => setFormChip('sueno')} /> : null}
+        nutrition={isToday && nutrition ? <NutritionMini nutrition={nutrition} onOpen={onNavigateToNutricion} /> : null}
         // El Escáner: los informes (con «Tu nivel» dentro), solo hoy.
         extra={
           <>
