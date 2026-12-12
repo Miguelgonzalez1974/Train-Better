@@ -87,6 +87,7 @@ const TILE_META: Record<string, { base: number; screens?: RexScreen[] }> = {
   escanear: { base: 9 },
   'he-acabado': { base: 12 },
   'otra-cosa': { base: 9 },
+  'crono-otra-cosa': { base: 8 },
   'que-falta': { base: 11, screens: ['nutricion'] },
   'nuevo-objetivo': { base: 10, screens: ['objetivos'] },
   'mis-marcas': { base: 9, screens: ['dashboard'] },
@@ -147,6 +148,8 @@ export function scoreTile(id: string, ctx: TileContext): number {
   if (id === 'he-acabado') s += training ? (ctx.hour >= 17 ? 20 : 6) : -40;
   // «Hice otra cosa»: con una sesión por hacer, y más a partir de la tarde.
   if (id === 'otra-cosa') s += training ? (ctx.hour >= 17 ? 12 : 3) : ctx.session === 'rest' ? 2 : -40;
+  // Cronometrar otra cosa (pulso y recuperación sin WOD): sube en un día de descanso, cuando no hay otro crono a mano.
+  if (id === 'crono-otra-cosa' && ctx.session === 'rest') s += 14;
   if ((id === 'corregir' || id === 'deshacer-registro') && ctx.session !== 'done') s -= 30;
   if (id === 'corregir' && ctx.session === 'done') s += 12;
   if (id === 'check-in' && inWindow(ctx.hour, 5, 12)) s += 4;

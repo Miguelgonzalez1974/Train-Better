@@ -6,7 +6,8 @@ import { useSyncExternalStore } from 'react';
  * él. Sin React dentro de la lógica: solo un par de funciones y un suscriptor.
  */
 
-export type ClockMode = 'rest' | 'workout' | 'emom' | 'tabata';
+/** `other`: el cronómetro de entreno ya puesto en «otra cosa» (no es el WOD): solo pulso y recuperación. */
+export type ClockMode = 'rest' | 'workout' | 'emom' | 'tabata' | 'other';
 
 /**
  * Qué reloj responde: el de la sesión de hoy (`main`, el de siempre) o el de la vista previa de otro día (`preview`, que vive junto a la ventana

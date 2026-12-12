@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Timer, Pause, Play, RotateCcw, X, Minus, Plus, Maximize2, Minimize2 } from 'lucide-react';
+import { ClockWhatPicker, CLOCK_OTHER_DEFAULT } from './ClockWhatPicker';
 import { capStep, capView, clockStopToRecord, readClockRuns, recordClockSeen, recordClockStop } from './workoutClockResult';
 import type { WodCap } from '../../engine/wodCap';
 import { clockBus, clockState, type ClockScope } from '../../lib/clockState';
@@ -656,12 +657,15 @@ export function TrainingTimer({
   caps,
   track,
   heartLabels,
+  noWod = false,
   scope = 'main',
 }: {
   caps?: Partial<Record<1 | 2, WodCap | null>>;
   track?: Partial<Record<1 | 2, TrackConfig | null>>;
   /** De qué entreno es el pulso que se graba, por parte del WOD (ver `wodLabelsOf`). */
   heartLabels?: Partial<Record<1 | 2, string>>;
+  /** El día no tiene WOD (descanso, o sin WOD): el cronómetro de entreno es siempre «otra cosa». */
+  noWod?: boolean;
   /** `preview`: el reloj de la vista previa de otro día — cronometra el WOD de ese día sin guardar nada y se pinta por encima de su ventana. */
   scope?: ClockScope;
 } = {}) {
@@ -748,16 +752,22 @@ export function TrainingTimer({
 
   // Time cap (o duración del AMRAP): el del WOD de hoy, o el que el atleta ponga a mano. `undefined` = el del WOD, `null` = sin cap.
   const [capOverride, setCapOverride] = useState<number | null | undefined>(undefined);
+  // «¿Qué cronometras?»: null = el WOD de hoy; un nombre = otra cosa (solo pulso y recuperación, sin tope, fantasma ni rondas, sin tocar el WOD).
+  const [other, setOther] = useState<string | null>(noWod ? CLOCK_OTHER_DEFAULT : null);
+  // Si el día se queda sin WOD (se cambia la sesión), el reloj pasa a «otra cosa».
+  useEffect(() => {
+    if (noWod) setOther((o) => o ?? CLOCK_OTHER_DEFAULT);
+  }, [noWod]);
   const runPart: 1 | 2 = workoutRunRef.current >= 1 && caps?.[2] ? 2 : 1;
-  const suggestedCap = caps?.[runPart] ?? null;
+  const suggestedCap = other !== null ? null : (caps?.[runPart] ?? null);
   const effectiveCap: WodCap | null =
-    capOverride === null ? null : typeof capOverride === 'number' ? { seconds: capOverride, kind: suggestedCap?.kind ?? 'cap', soft: suggestedCap?.soft } : suggestedCap;
+    other !== null || capOverride === null ? null : typeof capOverride === 'number' ? { seconds: capOverride, kind: suggestedCap?.kind ?? 'cap', soft: suggestedCap?.soft } : suggestedCap;
   // Los refs llevan el valor vivo al tick (sus dependencias son estables) y al efecto que guarda la parada.
   const capRef = useRef<WodCap | null>(null);
   capRef.current = effectiveCap;
   // Modo fantasma: el WOD de esta tanda por tramos (rondas o movimientos), con el fantasma si toca. Los tramos se cierran a mano
   // (`marks` = los segundos del cronómetro en que se cerró cada uno).
-  const trackCfg = track?.[runPart] ?? null;
+  const trackCfg = other !== null ? null : (track?.[runPart] ?? null);
   const [trackOff, setTrackOff] = useState(false);
   const [trackModeSel, setTrackModeSel] = useState<TrackMode | null>(null);
   const [ghostSel, setGhostSel] = useState<boolean | null>(null);
@@ -821,7 +831,7 @@ export function TrainingTimer({
     if (workoutRunning || workoutElapsed < 1) return;
     const stop = clockStopToRecord({ elapsed: workoutElapsed, rounds, snapshot: capSnapshotRef.current, continuedPastCap: capContinued });
     // La vista previa de otro día no guarda nada: el reloj guarda «lo de hoy» y ensuciaría el resultado del WOD de hoy.
-    if (preview) return;
+    if (preview || other !== null) return;
     const mark = wodHeart.runMark();
     const heart = mark ? { heart: { startedAt: mark.startedAt, offsetSec: Math.max(0, Math.round(mark.activeSec - workoutElapsed)) } } : {};
     recordClockStop(
@@ -834,7 +844,7 @@ export function TrainingTimer({
   // Mientras corre, se anota cada pocos segundos hasta dónde marca: si luego se cierra el reloj sin parar (o se sigue tras una pausa), el cierre de la
   // sesión sabe que el tiempo del WOD pudo ser mayor que el de la última parada y lo avisa.
   useEffect(() => {
-    if (!workoutRunning || preview) return;
+    if (!workoutRunning || preview || other !== null) return;
     const id = window.setInterval(() => {
       if (workoutStartRef.current != null) recordClockSeen(workoutRunRef.current, (Date.now() - workoutStartRef.current) / 1000);
     }, 5000);
@@ -870,7 +880,7 @@ export function TrainingTimer({
   const resetWorkout = () => {
     if (!preview) wodHeart.finish();
     // Reiniciar tras una parada cierra esa tanda: la siguiente (p.ej. la parte 2 de un doble WOD) cuenta aparte.
-    if (workoutElapsed >= 1) workoutRunRef.current += 1;
+    if (workoutElapsed >= 1 && other === null) workoutRunRef.current += 1;
     setWorkoutRunning(false);
     setWorkoutElapsed(0);
     setRounds(0);
@@ -1101,7 +1111,7 @@ export function TrainingTimer({
 
   // El pulso de la pulsera se graba mientras corre cualquiera de los cronómetros del WOD (el descanso entre series no cuenta).
   const wodClockRunning = workoutRunning || emomRunning || tabataRunning;
-  const heartLabel = workoutRunning ? (heartLabels?.[runPart] ?? 'Cronómetro') : emomRunning ? 'EMOM' : tabataRunning ? 'Tabata' : undefined;
+  const heartLabel = workoutRunning ? (other ?? heartLabels?.[runPart] ?? 'Cronómetro') : emomRunning ? 'EMOM' : tabataRunning ? 'Tabata' : undefined;
   useEffect(() => {
     if (!preview) wodHeart.setRunning(wodClockRunning, heartLabel);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1287,7 +1297,11 @@ export function TrainingTimer({
   useEffect(
     () =>
       clockBus.on((m) => {
-        setMode(m ?? 'workout');
+        if (m === 'other') {
+          // Solo si no hay ya un cronómetro en marcha: no se cambia de qué es a medias.
+          if (workoutStartRef.current == null) setOther((o) => o ?? CLOCK_OTHER_DEFAULT);
+          setMode('workout');
+        } else setMode(m ?? 'workout');
         setExpanded(true);
       }, scope),
     [scope],
@@ -1353,7 +1367,7 @@ export function TrainingTimer({
       return (
         <FullscreenClock
           {...common}
-          label={capHit ? capWord : lastMinute ? 'Último minuto' : 'Entreno'}
+          label={capHit ? capWord : lastMinute ? 'Último minuto' : (other ?? 'Entreno')}
           sub={
             effectiveCap
               ? capHit
@@ -1461,7 +1475,7 @@ export function TrainingTimer({
       };
     } else if (workoutRunning) {
       strip = {
-        label: lastMinute ? 'Último minuto' : 'Entreno',
+        label: lastMinute ? 'Último minuto' : (other ?? 'Entreno'),
         time: mmss(workoutElapsed),
         sub: [trackView?.deltaText, effectiveCap ? `${effectiveCap.kind === 'amrap' ? 'AMRAP' : effectiveCap.soft ? 'sugerido' : 'cap'} ${mmss(effectiveCap.seconds)}` : null].filter(Boolean).join(' · ') || undefined,
         tone: lastMinute ? 'orange' : 'neon',
@@ -1473,7 +1487,7 @@ export function TrainingTimer({
       };
     } else if (workoutElapsed >= 1) {
       strip = {
-        label: 'Entreno en pausa',
+        label: other ? `${other} en pausa` : 'Entreno en pausa',
         time: mmss(workoutElapsed),
         tone: 'neon',
         mode: 'workout',
@@ -1659,12 +1673,15 @@ export function TrainingTimer({
         </>
       ) : mode === 'workout' ? (
         <>
+          {!workoutRunning && workoutElapsed < 1 && !preview && <ClockWhatPicker value={other} onChange={setOther} noWod={noWod} />}
+          {other === null && (
           <CapRow
             cap={effectiveCap}
             suggested={suggestedCap}
             editable={!workoutRunning && !capHit}
             onChange={setCapOverride}
           />
+          )}
           <PanelClock time={mmss(workoutElapsed)} orange={capHit || lastMinute} small={Boolean(trackView && trackView.labels.length > 6)} />
           {effectiveCap && (
             <div className="mb-2">
@@ -1744,7 +1761,7 @@ export function TrainingTimer({
 
           {/* Contador de rondas pensado para tocarlo en pleno WOD: cifra enorme y un "+1" grande (no hace
               falta apuntar); el "−" queda pequeño y aparte, solo para corregir un toque de más. */}
-          {!trackView && (
+          {!trackView && other === null && (
           <div className="my-2.5 flex gap-2">
             <button
               onClick={() => setRounds((r) => Math.max(0, r - 1))}
@@ -1774,7 +1791,7 @@ export function TrainingTimer({
               className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-brand-neon py-3.5 text-base font-bold text-black transition-colors duration-200 hover:opacity-90"
             >
               {workoutRunning ? <Pause size={19} strokeWidth={2.5} /> : <Play size={19} strokeWidth={2.5} />}
-              {workoutRunning ? 'Pausa' : capHit ? 'Seguir cronometrando' : workoutElapsed > 0 ? 'Reanudar' : 'Empezar'}
+              {workoutRunning ? (other !== null ? 'Parar y ver recuperación' : 'Pausa') : capHit ? 'Seguir cronometrando' : workoutElapsed > 0 ? (other !== null ? 'Seguir' : 'Reanudar') : 'Empezar'}
             </button>
             <button onClick={resetWorkout} className="rounded-xl bg-white/5 px-3.5 py-3.5 text-neutral-300 hover:bg-white/10" aria-label="Reiniciar">
               <RotateCcw size={18} strokeWidth={2.25} />
@@ -1782,7 +1799,9 @@ export function TrainingTimer({
           </div>
           {!workoutRunning && workoutElapsed >= 1 && (
             <p className="mt-2 text-center text-[11px] text-neutral-500">
-              {capHit && effectiveCap?.kind === 'cap'
+              {other !== null
+                ? `No cuenta para el WOD. El pulso queda guardado como «${other}».`
+                : capHit && effectiveCap?.kind === 'cap'
                 ? 'Al cerrar la sesión el WOD saldrá como no terminado (CAP) con tus rondas. Si sigues cronometrando, no cambia lo guardado.'
                 : 'Este tiempo y las rondas se usarán como resultado al cerrar la sesión.'}
             </p>

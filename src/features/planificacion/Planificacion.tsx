@@ -128,6 +128,7 @@ import { ReviewDeck } from './ReviewDeck';
 import { wodLabelsOf } from './wodHeartLabels';
 import { buildClosedEntry, liftRpeEntry, patchBlock, recordProgressionFor, withLoggedBlocks, type BlockLog } from './sessionClose';
 import { TrainingTimer, type TrackConfig } from './TrainingTimer';
+import { clockBus } from '../../lib/clockState';
 import { isSoftDay } from './clockProps';
 import { buildSplitsRecord, pickGhost, summarizeGhost, wodTrackInfo, type Ghost, type GhostSummary } from '../../engine/wodGhost';
 import { paceGhost, paceTip } from '../../engine/wodPace';
@@ -1394,6 +1395,7 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
       title: 'Si algo ha pasado',
       items: [
         { id: 'me-duele', label: 'Me duele algo', icon: HeartPulse, onClick: () => openSupport('p_zone') },
+        { id: 'crono-otra-cosa', label: 'Cronometrar otra cosa', hint: 'pulso y recuperación', icon: Timer, onClick: () => clockBus.open('other') },
         ...(session && !session.isRestDay && !alreadyCompletedToday ? [{ id: 'otra-cosa', label: 'Hice otra cosa', hint: 'clase, running, equipo…', icon: NotebookPen, onClick: () => openQuickLog() }] : []),
         ...(!alreadyCompletedToday ? [{ id: 'no-estoy', label: 'Hoy no estoy para el plan', icon: Frown, onClick: () => openSupport('t_what') }] : []),
         { id: 'faltar', label: 'Voy a faltar unos días', icon: Plane, onClick: () => openSupport('a_why') },
@@ -1547,7 +1549,7 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
       <Modal open={showReasons} onClose={() => setShowReasons(false)} title="Por qué tu sesión es así hoy">
         <CoachReasonsList reasons={session?.coachReasons ?? []} />
       </Modal>
-      {session && !session.isRestDay && <TrainingTimer caps={clockCaps} track={trackConfigs} heartLabels={wodLabelsOf(session.blocks)} />}
+      {session && <TrainingTimer caps={clockCaps} track={trackConfigs} heartLabels={wodLabelsOf(session.blocks)} noWod={session.isRestDay || !session.blocks.some((b) => b.block === 'wod')} />}
       {otherDraft && (
         <SessionDeck
           today
