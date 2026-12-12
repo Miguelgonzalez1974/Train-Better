@@ -1,6 +1,7 @@
 import type { AthleteProfile, CompanionLogEntry, DailySession, SessionBlockResult, SessionHistoryEntry, WodScoreType, WorkSetEntry } from '../../data/athlete/types';
 import { getMovementById, resolveMovementDisplayName } from '../../data/movements';
 import { complexLogId } from '../../data/complexes';
+import { isRecoveryBlock } from '../../engine/energyBonus';
 import { pctOfMark } from '../../engine/movementProgress';
 import { describeSkipped } from '../../engine/sessionParts';
 import { companionStatus, isCompanionProgram } from '../../engine/strengthCompanion';
@@ -56,6 +57,8 @@ export interface SessionCardModel {
   line?: CardLine;
   /** Qué abre al tocarla: la sesión en Planificación, la pantalla del entreno hecho, o nada. */
   action: 'plan' | 'done' | 'none';
+  /** Es la sesión de recuperación activa del día: se enseña como algo opcional que devuelve energía, no como un entreno. */
+  recovery?: boolean;
 }
 
 export interface SessionCardInput {
@@ -179,7 +182,9 @@ function pendingModel(input: SessionCardInput, session: DailySession): SessionCa
     if (last) line = { icon: 'history', text: `Última vez: ${kg(last.kg)} · ${agoText(last.date, dayIso)}`, spark: tops.slice(-SPARK_POINTS).map((t) => t.kg) };
   }
 
-  return { kind: 'pending', title: pendingTitle(name), ...(effort ? { effort } : {}), figures, ...(line ? { line } : {}), action: 'plan' };
+  // La sesión de recuperación activa (WOD suave de movilidad, técnica y aeróbico) se presenta como lo que es, no con el nombre de su levantamiento.
+  const recovery = session.blocks.some((b) => b.block === 'wod' && isRecoveryBlock(b));
+  return { kind: 'pending', title: recovery ? 'Recuperación activa' : pendingTitle(name), ...(effort ? { effort } : {}), figures, ...(line ? { line } : {}), action: 'plan', ...(recovery ? { recovery: true } : {}) };
 }
 
 const SCORE_UNIT: Record<WodScoreType, string> = { time: 'tiempo', 'rounds+reps': 'rondas', reps: 'repeticiones', load: 'kilos' };

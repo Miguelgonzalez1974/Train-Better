@@ -1,5 +1,6 @@
 import { Component, type ReactNode } from 'react';
-import { BedDouble, ChevronRight, Dumbbell, Play, Trophy, type LucideIcon } from 'lucide-react';
+import { BedDouble, ChevronRight, Dumbbell, Leaf, Play, Trophy, type LucideIcon } from 'lucide-react';
+import { RECOVERY_BONUS } from '../../engine/energyBonus';
 import type { SessionCardModel } from './sessionCardModel';
 import type { EnergyItem } from './dayEnergy';
 import { MiniCard, type MiniTone } from './MiniCard';
@@ -53,11 +54,17 @@ export function SessionCard(props: SessionCardProps) {
 
 function SessionMini({ model, energy, open, quiet }: SessionCardProps & { open?: () => void }) {
   const pending = model.kind === 'pending';
+  const recovery = pending && model.recovery === true;
   const { effort, line } = model;
   const minutes = energy && !energy.done && energy.minutes > 0 ? `${energy.minutes} min · RPE ~${String(energy.rpe).replace('.', ',')}` : undefined;
   // Un aviso del coach («sesión ajustada») pesa más que los minutos; si no, los minutos y el RPE; si no, lo que diga el modelo.
-  const subtitle = pending ? (line?.warn ? line.text : minutes ?? line?.text) : model.meta ?? line?.text;
-  const chip = effort ? (
+  const subtitle = recovery ? `Opcional${energy && energy.minutes > 0 ? ` · ${energy.minutes} min` : ''}` : pending ? (line?.warn ? line.text : minutes ?? line?.text) : model.meta ?? line?.text;
+  // La recuperación activa devuelve energía en vez de gastarla: el chip dice cuánto (verde, discontinuo mientras no se hace).
+  const chip = recovery ? (
+    <span className="num inline-flex h-7 items-center whitespace-nowrap rounded-md border border-dashed border-good/50 px-2 text-xs font-semibold text-good" data-testid="session-effort">
+      +{RECOVERY_BONUS} % previsto
+    </span>
+  ) : effort ? (
     <span
       className={`num inline-flex h-7 items-center whitespace-nowrap rounded-md px-2 text-xs font-semibold ${effort.planned ? 'border border-dashed border-white/30 text-neutral-200' : 'bg-white/10 text-white'} ${effort.over ? 'text-warn' : ''}`}
       data-testid="session-effort"
@@ -67,7 +74,11 @@ function SessionMini({ model, energy, open, quiet }: SessionCardProps & { open?:
   ) : undefined;
   const trailing =
     pending && !quiet ? (
-      <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-orange text-black" data-testid="session-start" aria-hidden="true">
+      <span
+        className={`flex h-9 w-9 items-center justify-center rounded-full ${recovery ? 'border-[1.5px] border-good/60 text-good' : 'bg-brand-orange text-black'}`}
+        data-testid="session-start"
+        aria-hidden="true"
+      >
         <Play size={15} strokeWidth={2.5} fill="currentColor" />
       </span>
     ) : open ? (
@@ -75,8 +86,8 @@ function SessionMini({ model, energy, open, quiet }: SessionCardProps & { open?:
     ) : undefined;
   return (
     <MiniCard
-      icon={ICON[model.kind]}
-      tone={TONE[model.kind]}
+      icon={recovery ? Leaf : ICON[model.kind]}
+      tone={recovery ? 'movilidad' : TONE[model.kind]}
       title={model.title.replace(/^Hoy: /, '')}
       subtitle={subtitle}
       chip={chip}

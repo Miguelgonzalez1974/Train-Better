@@ -45,6 +45,8 @@ import { scanHeadline } from '../../engine/scanHeadline';
 import { ScannerCard } from '../scanner/ScannerCard';
 import { SleepMini } from './SleepMini';
 import { NutritionMini } from './NutritionMini';
+import { RecoveryMini } from './RecoveryMini';
+import { recoveryNow } from '../../engine/recoveryNow';
 import { ScannerScreen, type ScanChip } from '../scanner/ScannerScreen';
 import { buildLevelCard } from './myLevelModel';
 import { previewSession } from './upcomingSession';
@@ -512,6 +514,8 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
   const askNight = isToday && dayEnergy.computed !== null && (new Date().getHours() >= NIGHT_FROM_HOUR || dayEnergy.nightFeel !== undefined);
   const showMorning = isToday && !askNight && todayReadiness !== undefined && !dayEnergy.items.some((i) => i.done);
   // La noche de ayer, como minitarjeta de «Tu día» (su desglose, al tocarla, sustituye a «De anoche a hoy»).
+  // Cómo vas de recuperación hoy (solo hoy y solo con alguna medida).
+  const recoveryToday = useMemo(() => (isToday ? recoveryNow(profile, history, todayIso) : null), [isToday, profile, history, todayIso]);
   const showSleep = isToday && todayReadiness !== undefined && readiness.energy?.sleepKnown === true;
   // Sin check-in, antes de la noche y sin nada hecho, lo primero del día es el check-in: es el bloque grande y la sesión espera pequeña.
   const needCheckin = isToday && !askNight && todayReadiness === undefined && !restMarked && !dayEnergy.items.some((i) => i.done);
@@ -1049,6 +1053,7 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
         onEditWorkout={(id) => setWorkoutSheet({ editing: (profile.workouts ?? []).find((w) => w.id === id) ?? null })}
         pulse={dayHeart(profile.wodHeartLog, dayIso).length > 0 ? { dayIso, records: dayHeart(profile.wodHeartLog, dayIso), labels: dayWodLabels(profile, history, dayIso, isToday ? todaySession : null), results: dayWodResults(history, dayIso) } : undefined}
         sleep={showSleep ? <SleepMini readiness={readiness} source={todayReadiness?.hrvSource === 'pulsera' ? 'pulsera' : 'check-in'} onOpen={() => setFormChip('sueno')} /> : null}
+        recovery={recoveryToday ? <RecoveryMini recovery={recoveryToday} onOpenScanner={() => setScanner('recuperacion')} /> : null}
         nutrition={isToday && nutrition ? <NutritionMini nutrition={nutrition} onOpen={onNavigateToNutricion} /> : null}
         // El Escáner: los informes (con «Tu nivel» dentro), solo hoy.
         extra={
