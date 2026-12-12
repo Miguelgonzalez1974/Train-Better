@@ -39,6 +39,8 @@ export function DayRows({
   sleep,
   nutrition,
   recovery,
+  onSkipSession,
+  sessionSkipped = false,
 }: {
   isToday: boolean;
   /** La sesión de hoy (solo para el rótulo de la competición cercana). */
@@ -81,6 +83,10 @@ export function DayRows({
   nutrition?: ReactNode;
   /** La minitarjeta de recuperación (cómo vas hoy), antes de la nutrición. */
   recovery?: ReactNode;
+  /** «Hoy no la hago» de la sesión de recuperación activa. */
+  onSkipSession?: () => void;
+  /** La sesión de recuperación de hoy está dejada de lado: su minitarjeta no sale. */
+  sessionSkipped?: boolean;
 }) {
   const sessionRow = sessionEnergy?.done ? sessionEnergy : undefined;
   // El descanso encabeza; luego lo hecho en su orden (la movilidad detrás de los entrenos) y, al final, lo que falta.
@@ -108,7 +114,7 @@ export function DayRows({
   ) : undefined;
   // La tarjeta sobra cuando su sesión ya es una fila, en un día de descanso, y en un día sin sesión en el que sí hiciste otra cosa.
   const trained = items.some((i) => i.done && isTraining(i));
-  const hideCard = resting || (card.kind === 'done' && sessionRow !== undefined) || ((card.kind === 'missing' || card.kind === 'program') && (trained || rows.length > 0));
+  const hideCard = resting || sessionSkipped || (card.kind === 'done' && sessionRow !== undefined) || ((card.kind === 'missing' || card.kind === 'program') && (trained || rows.length > 0));
 
   return (
     <section className="mt-1 flex flex-col gap-3">
@@ -122,7 +128,7 @@ export function DayRows({
       )}
       {sleep}
       {checkin}
-      {!hideCard && <SessionCard model={card} energy={sessionEnergy} onOpenPlan={onNavigateToPlanificacion} onOpenDone={onOpenDone} quiet={Boolean(checkin)} />}
+      {!hideCard && <SessionCard model={card} energy={sessionEnergy} onOpenPlan={onNavigateToPlanificacion} onOpenDone={onOpenDone} quiet={Boolean(checkin)} onSkip={onSkipSession} />}
       <ActivityList rows={rows} onAdd={onAddWorkout} onRest={onRest} suggestion={suggestion} pulse={loose} after={
           recovery || nutrition ? (
             <>

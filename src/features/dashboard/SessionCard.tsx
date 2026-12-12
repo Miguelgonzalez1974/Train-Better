@@ -27,6 +27,8 @@ interface SessionCardProps {
   onOpenDone: () => void;
   /** Hay otra cosa más urgente por delante (el check-in): la sesión por hacer no lleva el botón de empezar. */
   quiet?: boolean;
+  /** «Hoy no la hago»: solo la sesión de recuperación activa la lleva; la quita de «Tu día» sin marcar el día como descanso. */
+  onSkip?: () => void;
 }
 
 const ICON: Record<SessionCardModel['kind'], LucideIcon> = { pending: Dumbbell, done: Dumbbell, rest: BedDouble, compete: Trophy, program: Dumbbell, empty: Dumbbell, missing: Dumbbell };
@@ -52,7 +54,7 @@ export function SessionCard(props: SessionCardProps) {
   );
 }
 
-function SessionMini({ model, energy, open, quiet }: SessionCardProps & { open?: () => void }) {
+function SessionMini({ model, energy, open, quiet, onSkip }: SessionCardProps & { open?: () => void }) {
   const pending = model.kind === 'pending';
   const recovery = pending && model.recovery === true;
   const { effort, line } = model;
@@ -97,6 +99,12 @@ function SessionMini({ model, energy, open, quiet }: SessionCardProps & { open?:
       wrap
       kind={model.kind}
       muted={model.kind === 'missing' || model.kind === 'empty'}
-    />
+    >
+      {recovery && onSkip ? (
+        <button type="button" onClick={onSkip} className="-mb-1 min-h-8 w-full text-right text-[13px] font-medium text-neutral-400 transition-colors hover:text-white" data-testid="skip-recovery">
+          Hoy no la hago
+        </button>
+      ) : undefined}
+    </MiniCard>
   );
 }

@@ -120,6 +120,8 @@ import type { MarkKey } from './rexMarks';
 import { competitionToClose, nextCompetitionGoal } from '../../engine/postCompetition';
 import { handoff } from '../../lib/handoff';
 import { toast } from '../../lib/toast';
+import { readSkippedSession, writeSkippedSession } from '../../lib/skippedSession';
+import { isRecoveryBlock } from '../../engine/energyBonus';
 import { appNav } from '../../lib/appNav';
 import { buildSessionSummaryData, e1rmSuggestionKey, summaryHighlight, type E1rmSuggestion } from '../../engine/sessionSummary';
 import { resetUpcomingSessions } from '../../lib/sessionCacheReset';
@@ -327,6 +329,23 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
   const todayReadiness = getReadinessCheckForDate(profile.readinessLog ?? [], todayIso);
   // Descanso elegido ("Hoy descanso"): se guarda en el perfil y se ve en el consejo, en la cinta de la semana y en el cumplimiento.
   const restMarked = isRestMarked(profile.restDates, todayIso);
+  // «Hoy no la hago»: la sesión de recuperación activa de hoy, dejada de lado (solo esconde su minitarjeta; el día no pasa a ser descanso).
+  const [skippedDay, setSkippedDay] = useState<string | null>(() => readSkippedSession());
+  const recoveryPending = isToday && !todayEntry && Boolean(todaySession?.blocks.some((b) => b.block === 'wod' && isRecoveryBlock(b)));
+  const recoverySkipped = recoveryPending && skippedDay === todayIso;
+  function skipRecovery() {
+    writeSkippedSession(todayIso);
+    setSkippedDay(todayIso);
+    toast.show('Recuperación activa quitada de hoy', {
+      action: {
+        label: 'Deshacer',
+        run: () => {
+          writeSkippedSession(null);
+          setSkippedDay(null);
+        },
+      },
+    });
+  }
   /** Guarda un cambio que solo mueve la energía de mañana (descanso, movilidad): la sesión de hoy se queda como está. */
   function saveForTomorrow(next: AthleteProfile) {
     athleteRepository.saveProfile(next);
@@ -383,7 +402,7 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
     dateIso: dayIso,
     morning: (pastView?.readiness ?? readiness).total,
     session: dayMacroSession ?? null,
-    plannedSession: isToday && !todayEntry && todaySession ? estimatePlannedStrain(todaySession, history, strainLearned.bias, null) : null,
+    plannedSession: isToday && !todayEntry && !recoverySkipped && todaySession ? estimatePlannedStrain(todaySession, history, strainLearned.bias, null) : null,
     plannedProgram: isToday ? companionExtra : null,
     workLog: athleteRepository.getWorkLog(),
     // Hoy, la hora de ahora; un día pasado, el gasto entero; uno futuro, nada.
@@ -1054,6 +1073,8 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
         pulse={dayHeart(profile.wodHeartLog, dayIso).length > 0 ? { dayIso, records: dayHeart(profile.wodHeartLog, dayIso), labels: dayWodLabels(profile, history, dayIso, isToday ? todaySession : null), results: dayWodResults(history, dayIso) } : undefined}
         sleep={showSleep ? <SleepMini readiness={readiness} source={todayReadiness?.hrvSource === 'pulsera' ? 'pulsera' : 'check-in'} onOpen={() => setFormChip('sueno')} /> : null}
         recovery={recoveryToday ? <RecoveryMini recovery={recoveryToday} onOpenScanner={() => setScanner('recuperacion')} /> : null}
+        onSkipSession={recoveryPending ? skipRecovery : undefined}
+        sessionSkipped={recoverySkipped}
         nutrition={isToday && nutrition ? <NutritionMini nutrition={nutrition} onOpen={onNavigateToNutricion} /> : null}
         // El Escáner: los informes (con «Tu nivel» dentro), solo hoy.
         extra={
