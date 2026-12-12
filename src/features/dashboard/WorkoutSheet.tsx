@@ -6,6 +6,9 @@ import { OTHER_KINDS, otherKindInfo } from '../planificacion/otherActivity';
 import { RpePicker } from '../planificacion/SessionFeelFields';
 import { workoutName } from './dayEnergy';
 import { otherClockMinutes, readOtherClock } from '../../lib/otherClock';
+import { athleteRepository } from '../../data/athlete/athleteRepository';
+import { heartForClock, rpeFromHeart } from '../../engine/heartEffort';
+import { HeartEffortCard } from '../planificacion/HeartEffortCard';
 
 type SheetKind = WorkoutKind | 'movilidad';
 
@@ -52,6 +55,10 @@ export function WorkoutSheet({
   const [name, setName] = useState(editing?.name ?? (timed && !timedKind ? timed.name : ''));
   const [minutes, setMinutes] = useState(mobility?.minutes ?? editing?.minutes ?? otherClockMinutes(timed) ?? otherKindInfo('clase').minutes);
   const [rpe, setRpe] = useState(editing?.rpe ?? 5);
+  // El pulso de lo que se acaba de cronometrar y, si se acepta su sugerencia, el RPE que había puesto el atleta.
+  const [heartRecord] = useState(() => heartForClock(athleteRepository.getProfile().wodHeartLog, timed));
+  const [usedHeart, setUsedHeart] = useState<{ self: number } | null>(null);
+  const heartRpe = heartRecord ? (rpeFromHeart(heartRecord)?.rpe ?? null) : null;
   const [changing, setChanging] = useState(false);
   const [openedAt] = useState(() => Date.now());
   const [newId] = useState(() => `w-${dateIso}-${openedAt.toString(36)}`);
@@ -125,7 +132,7 @@ export function WorkoutSheet({
   const keptName = kind === 'otro' ? name.trim() : editing?.kind === kind ? (editing.name ?? '') : '';
   // La hora no se pregunta: se guarda la de un entreno que acaba ahora, solo para ordenar las filas.
   const time = editing?.time ?? clockTime(new Date(openedAt - minutes * 60_000));
-  const draft: DayWorkout = { id: editing?.id ?? newId, date: dateIso, time, kind, ...(keptName ? { name: keptName } : {}), minutes, rpe };
+  const draft: DayWorkout = { id: editing?.id ?? newId, date: dateIso, time, kind, ...(keptName ? { name: keptName } : {}), minutes, rpe, ...(usedHeart && heartRpe === rpe && usedHeart.self !== rpe ? { rpeSelf: usedHeart.self } : {}) };
   const cost = costOf(draft);
 
   return (
@@ -145,6 +152,16 @@ export function WorkoutSheet({
         <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500">Cómo de duro</span>
         <RpePicker value={rpe} onChange={setRpe} />
       </div>
+      {!editing && (
+        <HeartEffortCard
+          record={heartRecord}
+          rpe={rpe}
+          onUse={(next) => {
+            setUsedHeart((u) => u ?? { self: rpe });
+            setRpe(next);
+          }}
+        />
+      )}
       <div className="flex min-h-11 items-center justify-between gap-3 border-t border-white/[0.08] pt-3">
         <span className="text-[13px] text-neutral-300" data-testid="workout-minutes">
           {usual ? 'Duración habitual' : 'Duración'}: <span className="num font-semibold text-white">{minutes} min</span>

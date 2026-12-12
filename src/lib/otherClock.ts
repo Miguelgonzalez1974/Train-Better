@@ -8,11 +8,13 @@ export interface OtherClockStop {
   date: string;
   name: string;
   seconds: number;
+  /** Cuándo arrancó el registro de pulso de ese cronómetro (ver `WodHeartRecord.startedAt`), si lo hubo. */
+  heartStartedAt?: number;
 }
 
-export function saveOtherClock(date: string, name: string, seconds: number): void {
+export function saveOtherClock(date: string, name: string, seconds: number, heartStartedAt?: number): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ date, name, seconds: Math.round(seconds) } satisfies OtherClockStop));
+    localStorage.setItem(KEY, JSON.stringify({ date, name, seconds: Math.round(seconds), ...(heartStartedAt !== undefined ? { heartStartedAt } : {}) } satisfies OtherClockStop));
   } catch {
     // sin almacenamiento: solo se pierde la comodidad de rellenar los minutos
   }

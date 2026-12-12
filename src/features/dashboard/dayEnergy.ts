@@ -141,7 +141,7 @@ export function buildDayEnergy(input: DayEnergyInput): DayEnergy {
   }
   for (const w of profile.workouts ?? []) {
     if (w.date !== dateIso) continue;
-    done.push({ id: `libre:${w.id}`, kind: 'libre', activity: w.kind, name: workoutName(w), start: hourOf(w.time), minutes: w.minutes, rpe: w.rpe, cost: costOfSrpe(w.rpe * w.minutes), done: true, workoutId: w.id });
+    done.push({ id: `libre:${w.id}`, kind: 'libre', activity: w.kind, name: workoutName(w), ...(w.rpeSelf !== undefined && w.rpeSelf !== w.rpe ? { detail: `Marcado por tu pulso · tú habías puesto ${w.rpeSelf}` } : {}), start: hourOf(w.time), minutes: w.minutes, rpe: w.rpe, cost: costOfSrpe(w.rpe * w.minutes), done: true, workoutId: w.id });
   }
 
   // El total manda (es el mismo que usa la preparación de mañana): los redondeos de cada parte se ajustan a él.

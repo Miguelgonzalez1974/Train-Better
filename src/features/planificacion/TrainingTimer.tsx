@@ -840,7 +840,7 @@ export function TrainingTimer({
     if (preview) return;
     // «Otra cosa»: no es resultado del WOD; solo se recuerda cuánto duró para ponerlo en «Añadir entreno» / «Hice otra cosa».
     if (other !== null) {
-      saveOtherClock(localIsoToday(), other, workoutElapsed);
+      saveOtherClock(localIsoToday(), other, workoutElapsed, wodHeart.runMark()?.startedAt);
       return;
     }
     const mark = wodHeart.runMark();

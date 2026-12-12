@@ -216,6 +216,8 @@ export interface DayWorkout {
   minutes: number;
   /** Percepción de esfuerzo, escala 1-10. */
   rpe: number;
+  /** Si el RPE lo puso la sugerencia del pulso: el que el atleta había puesto antes de aceptarla. */
+  rpeSelf?: number;
 }
 
 /** Cómo acaba el atleta el día («¿Cómo acabas el día?»): corrige la energía con la que se va a dormir. */

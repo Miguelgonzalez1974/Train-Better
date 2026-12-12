@@ -20,6 +20,7 @@ import type {
   StrainTarget,
   WorkSetEntry,
   WodFeel,
+  WodHeartRecord,
   WodResult,
   WodScalingEntry,
   WodScoreType,
@@ -130,6 +131,7 @@ import { buildClosedEntry, liftRpeEntry, patchBlock, recordProgressionFor, withL
 import { TrainingTimer, type TrackConfig } from './TrainingTimer';
 import { clockBus } from '../../lib/clockState';
 import { otherClockMinutes, readOtherClock } from '../../lib/otherClock';
+import { heartForClock } from '../../engine/heartEffort';
 import { isSoftDay } from './clockProps';
 import { buildSplitsRecord, pickGhost, summarizeGhost, wodTrackInfo, type Ghost, type GhostSummary } from '../../engine/wodGhost';
 import { paceGhost, paceTip } from '../../engine/wodPace';
@@ -264,6 +266,7 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
   function openQuickLog() {
     // Si acabas de parar el cronómetro, su tiempo ya sale puesto.
     const timed = readOtherClock(todayIso);
+    setOtherHeart(heartForClock(athleteRepository.getProfile().wodHeartLog, timed));
     const timedKind = timed ? OTHER_KINDS.find((k) => k.label === timed.name)?.id : undefined;
     setOtherForm({
       kind: timedKind ?? (timed ? 'otro' : 'clase'),
@@ -349,6 +352,8 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
   const [painAreaDraft, setPainAreaDraft] = useState<PainArea>('hombro');
   const [painDurationDraft, setPainDurationDraft] = useState<PainDuration>('semanas');
   const [showQuickLog, setShowQuickLog] = useState(false);
+  /** El pulso de lo que se acaba de cronometrar como otra cosa (para sugerir el esfuerzo en «Hice otra cosa»). */
+  const [otherHeart, setOtherHeart] = useState<WodHeartRecord | null>(null);
   /** «Anotar lo que hice»: la pregunta (¿la prevista o otra cosa?) y el registro corto de otra cosa. */
   const [otherForm, setOtherForm] = useState<OtherFormState>({ kind: 'clase', name: '', wod: '', score: NO_FREE_WOD, rpe: 7, minutes: 60, moveTomorrow: true });
   /** El resultado de un WOD escrito por el atleta, al cerrar una sesión suya. */
@@ -1989,6 +1994,7 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
         onChange={(patch) => setOtherForm((prev) => ({ ...prev, ...patch }))}
         onSave={handleConfirmQuickLog}
         onAddLifts={startOtherWithLifts}
+        heart={otherHeart}
         onTime={() => {
           setShowQuickLog(false);
           clockBus.open('other', 'main', otherForm.name.trim() || otherKindInfo(otherForm.kind).label);

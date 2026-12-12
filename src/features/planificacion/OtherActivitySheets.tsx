@@ -4,6 +4,8 @@ import type { FreeWod } from './freeWod';
 import { FreeWodFields } from './FreeWodFields';
 import { DurationStepper, RpePicker } from './SessionFeelFields';
 import { OTHER_KINDS, otherKindInfo, type OtherKind } from './otherActivity';
+import type { WodHeartRecord } from '../../data/athlete/types';
+import { HeartEffortCard } from './HeartEffortCard';
 
 /**
  * La hoja de «Hice otra cosa»: el registro corto (qué fue, el WOD escrito y su tiempo o rondas, cuánto duró, cómo de duro y, si quieres, pasar la
@@ -28,6 +30,7 @@ export function OtherThingModal({
   onSave,
   onAddLifts,
   onTime,
+  heart,
   movePreview,
 }: {
   open: boolean;
@@ -39,6 +42,8 @@ export function OtherThingModal({
   onAddLifts?: () => void;
   /** Cerrar la hoja y abrir el crono para cronometrar esto (pulso y recuperación); al volver, los minutos salen puestos. */
   onTime?: () => void;
+  /** El pulso de lo que se cronometró como otra cosa: sugiere el esfuerzo. */
+  heart?: WodHeartRecord | null;
   /** Lo que cambiaría en la semana si se pasa la sesión prevista a mañana; null = no se puede (o no hay nada que pasar) y el interruptor no sale. */
   movePreview: string[] | null;
 }) {
@@ -95,6 +100,7 @@ export function OtherThingModal({
           <p className="mb-3 text-sm font-medium text-neutral-300">¿Cómo lo has sentido?</p>
           <RpePicker value={form.rpe} onChange={(rpe) => onChange({ rpe })} />
         </div>
+        <HeartEffortCard record={heart ?? null} rpe={form.rpe} onUse={(rpe) => onChange({ rpe })} />
         {onAddLifts && (
           <button onClick={onAddLifts} data-testid="other-add-lifts" className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-brand-neon/60 px-3 py-3 text-sm font-semibold text-brand-neon">
             <Plus size={16} strokeWidth={2.75} aria-hidden /> Añadir ejercicios con series y kilos
