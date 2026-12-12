@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { AthleteProfile, SessionHistoryEntry } from '../../data/athlete/types';
 import { CURVE_SEC, RECOVERY_LABEL, type RecoveryBand } from '../../engine/heartRecovery';
+import { recoveryTrendLine } from '../../engine/recoveryTrend';
 import { HRV_PROVISIONAL_MIN, VS_WORD } from '../../engine/hrv';
 import { addDaysIso } from '../../engine/periodization';
 import { readinessAt } from '../../engine/readinessAt';
@@ -263,6 +264,12 @@ function AfterWod({ body }: { body: RecoveryBody }) {
             {wod.total > wod.drops.length ? `Los últimos ${wod.drops.length} de ${wod.total}. ` : ''}
             {wod.vsUsual ? `El último: ${wod.vsUsual}.` : 'Con unos WOD más te comparo con tu media.'} Cuanto más baja, mejor recuperas.
           </p>
+          {body.trend && (
+            <p className={`mt-1.5 text-[12px] leading-snug ${body.trend.state === 'baja' ? 'text-warn' : 'text-neutral-300'}`} data-testid="scan-rec-trend">
+              {recoveryTrendLine(body.trend)}
+              {body.trend.state === 'baja' ? ' Solo es una pista: el calor, el café o dormir mal también la bajan.' : ''}
+            </p>
+          )}
         </>
       )}
     </section>

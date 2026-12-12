@@ -117,6 +117,7 @@ import { combineAutoregFactors, getAutoregFactor, getAutoregNote, getRpeAutoregF
 import { getReadinessCheckForDate, getReadinessFactor, READINESS_TEST_POSTPONE_NOTE } from './readiness';
 import { soreRoleLevels, soreStrongPatterns } from './morningCheckIn';
 import { legsFatigueFromYesterday, withLegsFatigue } from './legsFatigue';
+import { recoveryTrend, recoveryTrendReason } from './recoveryTrend';
 import { AMBER_MAX_SUPERSETS, AMBER_STRENGTH_SETS, AMBER_WOD_VOLUME, GREEN_WOD_VOLUME, lightReason, resolveDayLight } from './dayLight';
 import { resolveTrainingWeek, DELOAD_REASON_NOTE } from './deload';
 import { resolveOlyPRKey, resolveStrengthPRKey, resolveVariantPR, resolveVariantPRKey } from './prResolution';
@@ -5111,6 +5112,8 @@ function generateDailySessionCore(
   const coachReasons = Array.from(
     new Set([
       ...(legsNote ? [legsNote] : []),
+      // La recuperación del pulso lleva unas medidas por debajo: solo informa, no cambia la dosis.
+      ...(planningPass ? [] : [recoveryTrendReason(recoveryTrend(profile.wodHeartLog, dateIso))].filter((x): x is string => Boolean(x))),
       ...collectReasons(
         levelTestReason,
         lightNote,

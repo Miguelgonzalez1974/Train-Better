@@ -1,4 +1,5 @@
 import type { AthleteProfile, ReadinessCheck, SessionHistoryEntry, SoreZoneId } from '../data/athlete/types';
+import { recoveryTrend, type RecoveryTrend } from './recoveryTrend';
 import { companionTrainedDates } from './companionLoad';
 import { isShortNight, SHORT_NIGHT_HOURS } from './energy';
 import { recoveryAverage, recoveryBand, recoveryVsAverage, type RecoveryBand } from './heartRecovery';
@@ -239,6 +240,8 @@ export interface RecoveryBody {
   pulse: { week: number; before: number | null } | null;
   /** La bajada de pulso en el minuto siguiente a los WOD del periodo; null sin ninguna medida. */
   wod: { drops: RecDrop[]; avg: number; band: RecoveryBand; total: number; vsUsual: string | null } | null;
+  /** Si las últimas bajadas van por debajo (o por encima) de tu media de antes; solo informa. Null sin suficientes medidas. */
+  trend: RecoveryTrend | null;
 }
 
 export function recoveryBody(profile: AthleteProfile, todayIso: string, period: ScanPeriod): RecoveryBody {
@@ -266,7 +269,7 @@ export function recoveryBody(profile: AthleteProfile, todayIso: string, period: 
       vsUsual: recoveryVsAverage(last.recovery as number, recoveryAverage(profile.wodHeartLog, last)),
     };
   }
-  return { hrv: computeHrvStatus(log, todayIso), pulse, wod };
+  return { hrv: computeHrvStatus(log, todayIso), pulse, wod, trend: recoveryTrend(profile.wodHeartLog, todayIso) };
 }
 
 export interface RecoveryRest {
