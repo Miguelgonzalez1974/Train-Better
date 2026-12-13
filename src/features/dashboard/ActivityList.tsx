@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Activity, BedDouble, Bike, Dumbbell, Footprints, PersonStanding, Plus, Users, type LucideIcon } from 'lucide-react';
+import { Activity, BedDouble, Bike, Dumbbell, Footprints, Pencil, PersonStanding, Users, type LucideIcon } from 'lucide-react';
 import type { ActivityKind, EnergyItem } from './dayEnergy';
 import { EnergyPill } from './EnergyPill';
 import { MiniCard, type MiniTone } from './MiniCard';
@@ -75,25 +75,18 @@ function ActivityRow({ item, onOpen, onRemove, pulse }: ActivityEntry) {
 }
 
 /**
- * El día en filas iguales y, al final, «Añadir entreno» como texto gris. Antes de entrenar, a su lado está «Hoy no entreno»; en un día de
- * descanso, entre las filas y el botón va la movilidad propuesta (`suggestion`).
+ * El día en filas iguales y, al final, «Editar el día» como texto gris: abre la hoja del día (añadir, corregir, borrar, descansar). En un día de
+ * descanso, entre las filas y el enlace va la movilidad propuesta (`suggestion`).
  */
-export function ActivityList({ rows, onAdd, onRest, suggestion, pulse, after }: { rows: ActivityEntry[]; onAdd: () => void; onRest?: () => void; suggestion?: ReactNode; pulse?: ReactNode; /** Otras minitarjetas del día (la nutrición) a continuación de las filas. */ after?: ReactNode }) {
+export function ActivityList({ rows, onEdit, suggestion, pulse, after }: { rows: ActivityEntry[]; onEdit: () => void; suggestion?: ReactNode; pulse?: ReactNode; /** Otras minitarjetas que cuelgan de la lista (recuperación, nutrición). */ after?: ReactNode }) {
   const boxed = rows.length > 0 || Boolean(suggestion) || Boolean(pulse) || Boolean(after);
   // Lo secundario va como texto gris, sin caja ni color: el único botón de color del día es «Empezar».
-  const link = 'flex min-h-10 items-center justify-center gap-1.5 px-2 text-[13px] font-medium text-neutral-400 transition-colors hover:text-white';
   const links = (
-    <div className="flex items-center justify-center gap-5">
-      <button type="button" onClick={onAdd} className={link} data-testid="add-workout">
-        <Plus size={14} strokeWidth={2.5} aria-hidden="true" />
-        Añadir entreno
+    <div className="flex items-center justify-center">
+      <button type="button" onClick={onEdit} className="flex min-h-10 items-center justify-center gap-1.5 px-2 text-[13px] font-medium text-neutral-400 transition-colors hover:text-white" data-testid="edit-day">
+        <Pencil size={14} strokeWidth={2.25} aria-hidden="true" />
+        Editar el día
       </button>
-      {onRest && (
-        <button type="button" onClick={onRest} className={link} data-testid="rest-today">
-          <BedDouble size={14} strokeWidth={2.25} aria-hidden="true" />
-          Hoy no entreno
-        </button>
-      )}
     </div>
   );
   if (!boxed) return <div data-testid="activity-list">{links}</div>;

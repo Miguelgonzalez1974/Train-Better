@@ -70,6 +70,7 @@ import { MorningCard, NightCard } from './EnergyCards';
 import { CheckinHero, DayVerdict } from './DayVerdict';
 import { WeekRibbon } from './WeekRibbon';
 import { WeekDayModal } from '../planificacion/WeekDayModal';
+import { DaySheet } from './DaySheet';
 import { WorkoutSheet } from './WorkoutSheet';
 import { explainEnergy } from '../../engine/explainNumbers';
 import { explainDone, explainEffort, explainLoad, explainObjective, explainPlanned, explainReadiness, type ExplainId } from '../../engine/explainNumbers';
@@ -209,6 +210,8 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
   // Se abre en ese día si Planificación manda aquí a mirar uno ya hecho (la tira de la semana): `dia:yyyy-mm-dd`. Un día futuro o mal escrito no vale.
   /** El día de la tira de la semana cuya ventana está abierta (uno que falta o uno pasado sin apuntar). */
   const [weekDay, setWeekDay] = useState<Date | null>(null);
+  /** La hoja del día abierta (sobre el día elegido). */
+  const [daySheet, setDaySheet] = useState(false);
   const [dayIso, setDayIso] = useState(() => {
     const today = toLocalIsoDate(new Date());
     const act = handoff.peek('dash-act');
@@ -355,6 +358,19 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
   function toggleRest() {
     const current = athleteRepository.getProfile();
     saveForTomorrow(restMarked ? withRestUnmarked(current, todayIso) : withRestMarked(current, todayIso));
+  }
+  /** Marca o quita el descanso de cualquier día (hoy o pasado). */
+  function setRestFor(iso: string, on: boolean) {
+    const current = athleteRepository.getProfile();
+    saveForTomorrow(on ? withRestMarked(current, iso) : withRestUnmarked(current, iso));
+  }
+  /** Un día de la tira: hoy y los pasados abren la hoja del día; los que aún no han llegado, su sesión prevista. */
+  function openDay(date: Date) {
+    const iso = toLocalIsoDate(date);
+    if (iso <= todayIso) {
+      setDayIso(iso);
+      setDaySheet(true);
+    } else setWeekDay(date);
   }
   // La revisión de las 4 semanas: al abrir el aviso deja de salir y se lleva a Objetivos → Perfil, donde se da por vista.
   function openEmphasisReview() {
@@ -928,7 +944,7 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
               // Hoy: a la pestaña Sesión. Otro día: uno hecho se mira aquí; uno que falta o sin apuntar abre su ventana (la de la tira).
               if (iso === todayIso) return onNavigateToPlanificacion();
               if (iso < todayIso && history.some((h) => h.date === iso)) return setDayIso(iso);
-              setWeekDay(new Date(`${iso}T12:00:00`));
+              openDay(new Date(`${iso}T12:00:00`));
             }}
             review={
               weekWindow.review
@@ -994,7 +1010,7 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
           todayIso={todayIso}
           dayIso={dayIso}
           onSelectDay={setDayIso}
-          onOpenDay={setWeekDay}
+          onOpenDay={openDay}
           left={<ThemeToggle round />}
         />
       </PartGuard>
@@ -1011,11 +1027,61 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
             setProfile(athleteRepository.getProfile());
           }}
           onRestChange={() => setProfile(athleteRepository.getProfile())}
-          onAddOther={(iso) => {
-            setWeekDay(null);
-            setDayIso(iso);
+        />
+      )}
+      {daySheet && (
+        <DaySheet
+          dayIso={dayIso}
+          todayIso={todayIso}
+          profile={profile}
+          history={history}
+          goals={profile.goals ?? []}
+          entry={history.find((h) => h.date === dayIso)}
+          workouts={(profile.workouts ?? []).filter((w) => w.date === dayIso)}
+          mobility={(profile.mobilityLog ?? []).filter((m) => m.date === dayIso)}
+          restMarked={isRestMarked(profile.restDates, dayIso)}
+          effort={shown.strain.real === null ? null : Math.round(shown.strain.real)}
+          recovery={isToday && recoveryPending ? { skipped: recoverySkipped } : undefined}
+          onClose={() => setDaySheet(false)}
+          onChanged={() => {
+            setHistory(athleteRepository.getHistory());
+            setProfile(athleteRepository.getProfile());
+          }}
+          onStart={() => {
+            setDaySheet(false);
+            onNavigateToPlanificacion();
+          }}
+          onViewDone={() => {
+            setDaySheet(false);
+            setShowDone(true);
+          }}
+          onAddOther={() => {
+            setDaySheet(false);
             setWorkoutSheet({ editing: null });
           }}
+          onEditWorkout={(id) => {
+            setDaySheet(false);
+            setWorkoutSheet({ editing: (profile.workouts ?? []).find((w) => w.id === id) ?? null });
+          }}
+          onDeleteWorkout={deleteWorkout}
+          onEditMobility={(id) => {
+            setDaySheet(false);
+            setWorkoutSheet({ editing: null, mobility: profile.mobilityLog?.find((m) => m.id === id) });
+          }}
+          onDeleteMobility={deleteMobility}
+          onRest={(on) => {
+            setRestFor(dayIso, on);
+            setDaySheet(false);
+          }}
+          onSkipRecovery={recoveryPending ? () => {
+            skipRecovery();
+            setDaySheet(false);
+          } : undefined}
+          onRestoreRecovery={recoveryPending ? () => {
+            writeSkippedSession(null);
+            setSkippedDay(null);
+            setDaySheet(false);
+          } : undefined}
         />
       )}
       {/*
@@ -1054,7 +1120,6 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
         sessionEnergy={dayEnergy.items.find((i) => i.kind === 'sesion')}
         others={dayEnergy.items.filter((i) => i.kind !== 'sesion')}
         resting={resting}
-        onRest={isToday && !restMarked && !trainedOnDay ? toggleRest : undefined}
         onRemoveRest={isToday ? toggleRest : undefined}
         suggestion={resting && !dayEnergy.items.some((i) => i.kind === 'movilidad') ? mobilitySuggestion() : undefined}
         onEditMobility={(id) => setWorkoutSheet({ editing: null, mobility: profile.mobilityLog?.find((m) => m.id === id) })}
@@ -1075,7 +1140,7 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
         }
         onOpenDone={() => setShowDone(true)}
         onNavigateToPlanificacion={onNavigateToPlanificacion}
-        onAddWorkout={() => setWorkoutSheet({ editing: null })}
+        onEditDay={() => setDaySheet(true)}
         onEditWorkout={(id) => setWorkoutSheet({ editing: (profile.workouts ?? []).find((w) => w.id === id) ?? null })}
         pulse={dayHeart(profile.wodHeartLog, dayIso).length > 0 ? { dayIso, records: dayHeart(profile.wodHeartLog, dayIso), labels: dayWodLabels(profile, history, dayIso, isToday ? todaySession : null), results: dayWodResults(history, dayIso) } : undefined}
         sleep={showSleep ? <SleepMini readiness={shown.readiness} source={dayCheck?.hrvSource === 'pulsera' ? 'pulsera' : 'check-in'} onOpen={() => setFormChip('sueno')} /> : null}

@@ -44,8 +44,6 @@ interface WeekDayModalProps {
   onLoggingChange?: (open: boolean) => void;
   /** Se marcó o se quitó un descanso elegido, o se cambió el WOD de ese día: el padre vuelve a leer el perfil. */
   onRestChange?: () => void;
-  /** «Hice otra cosa» en un día pasado sin apuntar: el padre abre «Añadir entreno» para ese día (solo el Dashboard lo ofrece). */
-  onAddOther?: (iso: string) => void;
 }
 
 /**
@@ -53,7 +51,7 @@ interface WeekDayModalProps {
  * y el crono de ese día), uno pasado sin apuntar (registrarlo o marcarlo como descanso) u hoy (marcar el descanso). Es la misma en la tira de Planificación y
  * en la de semana del Dashboard.
  */
-export function WeekDayModal({ profile, history, goals, date, todayIso, onClose, onLoggedDay, onLoggingChange, onRestChange, onAddOther }: WeekDayModalProps) {
+export function WeekDayModal({ profile, history, goals, date, todayIso, onClose, onLoggedDay, onLoggingChange, onRestChange }: WeekDayModalProps) {
   const dateIso = toLocalIsoDate(date);
   const label = DAY_LABELS[getWeekdayIndex(date)];
   /** Las tarjetas de registrar este día pasado abiertas. */
@@ -152,14 +150,6 @@ export function WeekDayModal({ profile, history, goals, date, todayIso, onClose,
                     className="rounded-lg bg-brand-orange px-4 py-2 text-sm font-semibold text-black shadow-md shadow-brand-orange/20 transition-all duration-200 hover:bg-brand-orange-dark"
                   >
                     Registrar este día
-                  </button>
-                )}
-                {onAddOther && (
-                  <button
-                    onClick={() => onAddOther(dateIso)}
-                    className="rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-neutral-200 transition-colors duration-200 hover:bg-white/[0.08]"
-                  >
-                    Hice otra cosa
                   </button>
                 )}
                 <RestButton onClick={() => setRest(dateIso, true)}>Descansé este día</RestButton>

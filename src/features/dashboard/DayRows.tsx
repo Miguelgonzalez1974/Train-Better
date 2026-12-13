@@ -13,7 +13,7 @@ import type { SessionCardModel } from './sessionCardModel';
 
 /**
  * Las filas de «Tu día»: la noche cuando toca, la tarjeta de la sesión mientras está por hacer, una fila por cada cosa del día (entrenos,
- * descanso y movilidad), «Añadir entreno» y «Hoy no entreno», de dónde sales y el Escáner.
+ * descanso y movilidad), «Editar el día», de dónde sales y el Escáner.
  */
 export function DayRows({
   isToday,
@@ -22,7 +22,6 @@ export function DayRows({
   sessionEnergy,
   others,
   resting,
-  onRest,
   onRemoveRest,
   suggestion,
   onEditMobility,
@@ -32,7 +31,7 @@ export function DayRows({
   tomorrow,
   onOpenDone,
   onNavigateToPlanificacion,
-  onAddWorkout,
+  onEditDay,
   onEditWorkout,
   extra,
   pulse,
@@ -53,8 +52,6 @@ export function DayRows({
   others: EnergyItem[];
   /** Hoy está marcado como descanso y no has entrenado: la sesión se aparta. */
   resting: boolean;
-  /** Marcar hoy como descanso; ausente cuando no toca ofrecerlo. */
-  onRest?: () => void;
   /** Quitar la marca de descanso de hoy. */
   onRemoveRest?: () => void;
   /** La movilidad propuesta para un día de descanso. */
@@ -71,7 +68,8 @@ export function DayRows({
   /** Abre la pantalla del entreno hecho: la sesión del macro y la del programa de ese día. */
   onOpenDone: () => void;
   onNavigateToPlanificacion: () => void;
-  onAddWorkout: () => void;
+  /** Abre la hoja del día (añadir, corregir, borrar, descansar). */
+  onEditDay: () => void;
   onEditWorkout: (id: string) => void;
   /** Lo que cierra «Tu día»: el resultado de un test de nivel y la tarjeta «Escáner» (solo hoy). */
   extra?: ReactNode;
@@ -129,7 +127,7 @@ export function DayRows({
       {sleep}
       {checkin}
       {!hideCard && <SessionCard model={card} energy={sessionEnergy} onOpenPlan={onNavigateToPlanificacion} onOpenDone={onOpenDone} quiet={Boolean(checkin)} onSkip={onSkipSession} />}
-      <ActivityList rows={rows} onAdd={onAddWorkout} onRest={onRest} suggestion={suggestion} pulse={loose} after={
+      <ActivityList rows={rows} onEdit={onEditDay} suggestion={suggestion} pulse={loose} after={
           recovery || nutrition ? (
             <>
               {recovery}
