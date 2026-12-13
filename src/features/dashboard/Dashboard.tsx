@@ -535,7 +535,9 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
   // La noche de ayer, como minitarjeta de «Tu día» (su desglose, al tocarla, sustituye a «De anoche a hoy»).
   // Cómo vas de recuperación hoy (solo hoy y solo con alguna medida).
   const recoveryToday = useMemo(() => (isToday ? recoveryNow(profile, history, todayIso) : null), [isToday, profile, history, todayIso]);
-  const showSleep = isToday && todayReadiness !== undefined && readiness.energy?.sleepKnown === true;
+  // La noche del día elegido: también en un día pasado, si ese día hubo check-in con las horas.
+  const dayCheck = isToday ? todayReadiness : getReadinessCheckForDate(profile.readinessLog ?? [], dayIso);
+  const showSleep = dayCheck !== undefined && shown.readiness.energy?.sleepKnown === true;
   // Sin check-in, antes de la noche y sin nada hecho, lo primero del día es el check-in: es el bloque grande y la sesión espera pequeña.
   const needCheckin = isToday && !askNight && todayReadiness === undefined && !restMarked && !dayEnergy.items.some((i) => i.done);
 
@@ -1048,7 +1050,7 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
       <DayRows
         isToday={isToday}
         session={isToday ? todaySession : null}
-        card={buildSessionCard({ isToday, session: isToday ? todaySession : null, entry: shown.entry, strain: shown.strain, profile, history, workLog: athleteRepository.getWorkLog(), dayIso, companionDone: dayCompanion })}
+        card={buildSessionCard({ isToday, session: isToday ? todaySession : null, entry: isToday ? shown.entry : history.find((h) => h.date === dayIso), strain: shown.strain, profile, history, workLog: athleteRepository.getWorkLog(), dayIso, companionDone: dayCompanion })}
         sessionEnergy={dayEnergy.items.find((i) => i.kind === 'sesion')}
         others={dayEnergy.items.filter((i) => i.kind !== 'sesion')}
         resting={resting}
@@ -1076,7 +1078,7 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
         onAddWorkout={() => setWorkoutSheet({ editing: null })}
         onEditWorkout={(id) => setWorkoutSheet({ editing: (profile.workouts ?? []).find((w) => w.id === id) ?? null })}
         pulse={dayHeart(profile.wodHeartLog, dayIso).length > 0 ? { dayIso, records: dayHeart(profile.wodHeartLog, dayIso), labels: dayWodLabels(profile, history, dayIso, isToday ? todaySession : null), results: dayWodResults(history, dayIso) } : undefined}
-        sleep={showSleep ? <SleepMini readiness={readiness} source={todayReadiness?.hrvSource === 'pulsera' ? 'pulsera' : 'check-in'} onOpen={() => setFormChip('sueno')} /> : null}
+        sleep={showSleep ? <SleepMini readiness={shown.readiness} source={dayCheck?.hrvSource === 'pulsera' ? 'pulsera' : 'check-in'} onOpen={() => setFormChip('sueno')} /> : null}
         recovery={recoveryToday ? <RecoveryMini recovery={recoveryToday} onOpenScanner={() => setScanner('recuperacion')} /> : null}
         onSkipSession={recoveryPending ? skipRecovery : undefined}
         sessionSkipped={recoverySkipped}
