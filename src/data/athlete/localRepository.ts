@@ -1,7 +1,7 @@
 import { updatedWodArchive } from '../../engine/wodFacts';
 import { updatedLiftArchive, WORK_LOG_LIMIT } from '../../engine/liftFacts';
 import { mergeHeartLog } from '../../engine/wodHeart';
-import { skillOfEntries, withSkillMiss, withSkillResult } from '../../engine/skillFocus';
+import { skillOfEntries, skillResultKey, withSkillMiss, withSkillResult } from '../../engine/skillFocus';
 import { AthleteProfile, BodyweightEntry, DailySession, DEFAULT_PROFILE, LevelResult, WodScalingEntry, PrLogEntry, ProgressionRecord, ProgressionSettings, ReadinessCheck, SESSION_GEN_VERSION, SessionHistoryEntry, SetFeedbackEntry, WorkSetEntry } from './types';
 
 import { isExcludedMovement } from '../movements/excluded';
@@ -276,7 +276,7 @@ export const localAthleteRepository: AthleteRepository = {
     const skillIds = (profile.sessionCache?.[entry.date]?.blocks ?? []).filter((b) => b.block === 'skill').map((b) => b.movementId);
     const skillSkipped = entry.skipped?.some((p) => p.block === 'skill') ?? false;
     const skillKey = skillOfEntries(skillIds);
-    const skillFocus = withSkillResult(withSkillMiss(profile.skillFocus, entry.date, skillSkipped ? skillKey : null), entry.date, skillKey, skillSkipped ? null : (entry.skillOutcome ?? null));
+    const skillFocus = withSkillResult(withSkillMiss(profile.skillFocus, entry.date, skillSkipped ? skillKey : null), entry.date, skillResultKey(skillIds, profile.goals, entry.date), skillSkipped ? null : (entry.skillOutcome ?? null));
     // El escalado del WOD anotado al cerrar la sesión también va al registro largo (una línea por fecha).
     const wodLog = entry.wodScaling !== undefined && (entry.wodMovementIds?.length ?? 0) > 0
       ? [...(profile.wodLog ?? []).filter((e) => e.date !== entry.date), { date: entry.date, movementIds: entry.wodMovementIds as string[], scaling: entry.wodScaling, ...(entry.wodResult?.capped || entry.wodResult2?.capped ? { capped: true } : {}), ...(entry.wodFeel ? { feel: entry.wodFeel } : {}) }].sort((a, b) => a.date.localeCompare(b.date)).slice(-WOD_LOG_LIMIT)

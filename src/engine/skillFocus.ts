@@ -1,4 +1,6 @@
-import type { SessionBlockResult } from '../data/athlete/types';
+import type { Goal, SessionBlockResult } from '../data/athlete/types';
+import { getSkillProgressionFor, SKILL_PROGRESSIONS } from '../data/movements/skillProgressions';
+import { pickPriorityGoal } from './goalPriority';
 import {
   HANDSTAND_WALK_LADDER,
   MU_LADDERS,
@@ -46,7 +48,8 @@ export interface SkillFocusSettings {
   /** Días en que marcaste que no habías hecho el skill, por habilidad: una semana entera sin hacerla no cuenta y se repite. */
   missed?: { mu?: string[]; hsw?: string[] };
   /** Cómo salió cada día de skill hecho, por habilidad (lo más reciente al final). */
-  results?: { mu?: SkillResult[]; hsw?: SkillResult[] };
+  /** Por clave: `mu`, `hsw` o el movimiento objetivo de un árbol de gimnásticos (`strict-pull-up`, `handstand-push-up`…). */
+  results?: Record<string, SkillResult[]>;
 }
 
 const MISSED_LIMIT = 60;
@@ -76,15 +79,72 @@ export function withSkillMiss(settings: SkillFocusSettings | undefined, dateIso:
   return { ...settings, missed: next };
 }
 
-/** Apunta (o borra, con `outcome` null) cómo salió el skill de `dateIso`. Devuelve lo mismo que había si no cambia nada. */
-export function withSkillResult(settings: SkillFocusSettings | undefined, dateIso: string, skill: SkillFocusKey | null, outcome: SkillOutcome | null): SkillFocusSettings | undefined {
-  const results = settings?.results;
-  const had = Boolean(results?.mu?.some((r) => r.date === dateIso) || results?.hsw?.some((r) => r.date === dateIso));
-  if ((!skill || !outcome) && !had) return settings;
-  const without = (list: SkillResult[] | undefined) => (list ?? []).filter((r) => r.date !== dateIso);
-  const next = { mu: without(results?.mu), hsw: without(results?.hsw) };
-  if (skill && outcome) next[skill] = [...next[skill], { date: dateIso, outcome }].sort((a, b) => (a.date < b.date ? -1 : 1)).slice(-RESULTS_LIMIT);
+/** Apunta (o borra, con `outcome` null) cómo salió el skill de `dateIso` para `key` (`mu`, `hsw` o el objetivo de un árbol). Devuelve lo mismo que había si no cambia nada. */
+export function withSkillResult(settings: SkillFocusSettings | undefined, dateIso: string, key: string | null, outcome: SkillOutcome | null): SkillFocusSettings | undefined {
+  const results = settings?.results ?? {};
+  const had = Object.values(results).some((list) => list.some((r) => r.date === dateIso));
+  if ((!key || !outcome) && !had) return settings;
+  const next: Record<string, SkillResult[]> = {};
+  for (const [k, list] of Object.entries(results)) next[k] = list.filter((r) => r.date !== dateIso);
+  if (key && outcome) next[key] = [...(next[key] ?? []), { date: dateIso, outcome }].sort((a, b) => (a.date < b.date ? -1 : 1)).slice(-RESULTS_LIMIT);
   return { ...settings, results: next };
+}
+
+/** Objetivos de gimnásticos que ya cubre el foco de skill (handstand walk y muscle-up): no los desplaza un árbol. */
+export const SKILL_FOCUS_TARGETS = new Set(['handstand-walk', 'bar-muscle-up', 'ring-muscle-up']);
+
+/** ¿Alguno de estos movimientos es un paso de una escalera con seguimiento (el foco o un árbol de gimnásticos)? Si sí, el cierre pregunta cómo salió. */
+export function isTrackedSkillEntries(movementIds: string[]): boolean {
+  return skillOfEntries(movementIds) !== null || SKILL_PROGRESSIONS.some((p) => p.steps.some((s) => movementIds.includes(s.movementId)));
+}
+
+/**
+ * A qué seguimiento pertenece el resultado de un bloque de skill: `mu` o `hsw` (el foco), o el movimiento objetivo del árbol de gimnásticos que
+ * manda ese día (un objetivo «mejorar gimnásticos» de otra habilidad con árbol, fuera de los jueves, que siempre son del foco). Null si no es de ninguno.
+ */
+export function skillResultKey(movementIds: string[], goals: Goal[] | undefined, dateIso: string): string | null {
+  const goal = pickPriorityGoal(goals ?? [], (g) => g.type === 'mejorar-gimnasticos' && Boolean(g.movementId));
+  const progression = goal?.movementId ? getSkillProgressionFor(goal.movementId) : undefined;
+  const thursday = new Date(`${dateIso}T12:00:00`).getDay() === 4;
+  if (progression && !SKILL_FOCUS_TARGETS.has(progression.targetMovementId) && !thursday) {
+    const ids = new Set([...progression.steps.map((s) => s.movementId), progression.targetMovementId]);
+    if (movementIds.some((id) => ids.has(id))) return progression.targetMovementId;
+  }
+  return skillOfEntries(movementIds);
+}
+
+/**
+ * Lo que cómo salieron las semanas de un árbol de gimnásticos cambia en su escalón: `offset` pasos (tres semanas limpias seguidas suman uno, dos
+ * fallidas seguidas restan uno) y `failed`, los días que no salieron, que no cuentan como sesiones de práctica. Una semana (7 días desde `since`)
+ * es limpia si hubo algún limpio y ningún «no salió», fallida si hubo «no salió» y ningún limpio, y justa en otro caso; la semana en curso no cuenta.
+ */
+export function treeAdjustment(results: SkillResult[] | undefined, since: string, dateIso: string): { offset: number; failed: number } {
+  const list = (results ?? []).filter((r) => r.date >= since && r.date < dateIso);
+  const failed = list.filter((r) => r.outcome === 'no').length;
+  let offset = 0;
+  let good = 0;
+  let fail = 0;
+  const today = dayNumber(dateIso);
+  for (let d = dayNumber(since), guard = 0; d + 7 <= today && guard < 500; d += 7, guard++) {
+    const from = isoOf(d);
+    const to = isoOf(d + 7);
+    const week = list.filter((r) => r.date >= from && r.date < to);
+    if (week.length === 0) continue;
+    const bad = week.some((r) => r.outcome === 'no');
+    const clean = week.some((r) => r.outcome === 'limpio');
+    const score = bad && !clean ? 'fail' : clean && !bad ? 'good' : 'ok';
+    fail = score === 'fail' ? fail + 1 : 0;
+    good = score === 'good' ? good + 1 : 0;
+    if (fail >= SKILL_DEMOTE_WEEKS) {
+      offset -= 1;
+      fail = 0;
+      good = 0;
+    } else if (good >= SKILL_PROMOTE_WEEKS) {
+      offset += 1;
+      good = 0;
+    }
+  }
+  return { offset, failed };
 }
 
 /** Semanas ya pasadas que no cuentan: en las que marcaste como no hechos todos los días de esa habilidad. */

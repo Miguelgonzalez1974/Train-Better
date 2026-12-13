@@ -9,7 +9,7 @@ import {
 } from '../data/movements';
 import { usesExcludedMovement } from '../data/movements/excluded';
 import { getSkillProgressionFor, skillProgressionStepAt, type SkillProgression } from '../data/movements/skillProgressions';
-import { buildSkillFocusEntries, type SkillFocusSettings } from './skillFocus';
+import { buildSkillFocusEntries, SKILL_FOCUS_TARGETS, treeAdjustment, type SkillFocusSettings, type SkillResult } from './skillFocus';
 import { benchmarkHasExplicitScheme } from '../data/movements/benchmarkCompleteness';
 import type {
   AthleteProfile,
@@ -3427,21 +3427,26 @@ function resolveSkillProgression(
   goal: Goal,
   history: SessionHistoryEntry[],
   date: Date,
+  /** Cómo fue saliendo este árbol (ver `treeAdjustment`): lo que no salió no cuenta como práctica y las semanas limpias o fallidas suben o bajan el escalón. */
+  results?: SkillResult[],
 ): { index: number; total: number; rungPhase: number; driver: 'tiempo' | 'sesiones' | 'nivel' } {
   const total = progression.steps.length;
   const treeIds = new Set<string>(progression.steps.map((s) => s.movementId));
   treeIds.add(progression.targetMovementId);
   const dateIso = toLocalIsoDate(date);
-  const sessionsDone = history.filter(
-    (h) => h.date >= goal.createdAt && h.date <= dateIso && h.movementIds.some((id) => treeIds.has(id)),
-  ).length;
+  const adjustment = treeAdjustment(results, goal.createdAt, dateIso);
+  const sessionsDone = Math.max(
+    0,
+    history.filter((h) => h.date >= goal.createdAt && h.date <= dateIso && h.movementIds.some((id) => treeIds.has(id))).length - adjustment.failed,
+  );
 
   const competenceFrac = sessionsDone / (total * SKILL_SESSIONS_PER_RUNG);
   const timeFrac = getGoalProgress(goal, history, date); // objetivos de skill: es progreso puramente temporal
   const levelFrac = Math.min(1, Math.max(0, goal.skillLevel ?? 0));
   const bestFrac = Math.max(competenceFrac, timeFrac, levelFrac);
 
-  const { index } = skillProgressionStepAt(progression, bestFrac);
+  const { index: calendarIndex } = skillProgressionStepAt(progression, bestFrac);
+  const index = Math.min(total - 1, Math.max(0, calendarIndex + adjustment.offset));
   const driver =
     bestFrac === competenceFrac && competenceFrac >= timeFrac && competenceFrac >= levelFrac
       ? 'sesiones'
@@ -3467,7 +3472,6 @@ function resolveSkillProgression(
 const SKILL_REINTRO_MIN_FACTOR = 0.8;
 
 /** Objetivos de gimnasticos que ya cubre el foco de skill (handstand walk y muscle-up): no lo desplazan. */
-const SKILL_FOCUS_TARGETS = new Set(['handstand-walk', 'bar-muscle-up', 'ring-muscle-up']);
 
 function buildSkillBlock(
   history: SessionHistoryEntry[],
@@ -3499,7 +3503,7 @@ function buildSkillBlock(
   if (progressionGoal?.movementId) {
     const progression = getSkillProgressionFor(progressionGoal.movementId);
     if (progression) {
-      const { index, total, rungPhase, driver } = resolveSkillProgression(progression, progressionGoal, history, date);
+      const { index, total, rungPhase, driver } = resolveSkillProgression(progression, progressionGoal, history, date, focus?.settings?.results?.[progression.targetMovementId]);
       const steps = progression.steps;
       const anchor = steps[index];
       const anchorMovement = getMovementById(anchor.movementId);

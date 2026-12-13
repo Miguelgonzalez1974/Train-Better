@@ -351,12 +351,14 @@ function mergeSkillFocus(base: AthleteProfile['skillFocus'], a: AthleteProfile['
   if (!a?.missed && !b?.missed && !a?.results && !b?.results) return base;
   const union = (key: 'mu' | 'hsw') => [...new Set([...(a?.missed?.[key] ?? []), ...(b?.missed?.[key] ?? [])])].sort();
   // Un día con resultado en los dos aparatos se queda con el del último que sincroniza (b, el local).
-  const results = (key: 'mu' | 'hsw') => {
+  const keys = [...new Set([...Object.keys(a?.results ?? {}), ...Object.keys(b?.results ?? {})])];
+  const results: Record<string, { date: string; outcome: 'limpio' | 'justo' | 'no' }[]> = {};
+  for (const key of keys) {
     const byDate = new Map<string, { date: string; outcome: 'limpio' | 'justo' | 'no' }>();
     for (const r of [...(a?.results?.[key] ?? []), ...(b?.results?.[key] ?? [])]) byDate.set(r.date, r);
-    return [...byDate.entries()].sort(([x], [y]) => (x < y ? -1 : 1)).map(([, r]) => r);
-  };
-  return { ...base, missed: { mu: union('mu'), hsw: union('hsw') }, results: { mu: results('mu'), hsw: results('hsw') } };
+    results[key] = [...byDate.entries()].sort(([x], [y]) => (x < y ? -1 : 1)).map(([, r]) => r);
+  }
+  return { ...base, missed: { mu: union('mu'), hsw: union('hsw') }, results };
 }
 
 /**

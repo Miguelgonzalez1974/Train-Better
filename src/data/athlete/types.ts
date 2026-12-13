@@ -511,7 +511,7 @@ export interface AthleteProfile {
     /** Días en que marcaste el skill como no hecho (ver `engine/skillFocus.ts`). */
     missed?: { mu?: string[]; hsw?: string[] };
     /** Cómo salió el skill cada día que se hizo (`limpio`, `justo`, `no`): mueve el paso (ver `engine/skillFocus.ts`). */
-    results?: { mu?: { date: string; outcome: 'limpio' | 'justo' | 'no' }[]; hsw?: { date: string; outcome: 'limpio' | 'justo' | 'no' }[] };
+    results?: Record<string, { date: string; outcome: 'limpio' | 'justo' | 'no' }[]>;
   };
   /**
    * Claves `macroId:semana` de revisiones semanales del macrociclo ya mostradas (confirmadas o

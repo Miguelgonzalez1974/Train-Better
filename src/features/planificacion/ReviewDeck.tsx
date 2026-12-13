@@ -10,7 +10,7 @@ import type { GhostSummary } from '../../engine/wodGhost';
 import type { WodReading } from '../../engine/wodRead';
 import type { WodResultForm } from '../../engine/wodScoring';
 import type { PartKey, Skips } from '../../engine/sessionParts';
-import { skillOfEntries, type SkillOutcome } from '../../engine/skillFocus';
+import { isTrackedSkillEntries, type SkillOutcome } from '../../engine/skillFocus';
 import {
   KG_STEP,
   adjustOnly,
@@ -467,7 +467,7 @@ export function ReviewDeck(p: ReviewDeckProps) {
             ))}
           </ul>
           {skipped && <p className="rounded-full px-3 py-1 text-xs font-bold" style={{ background: 'rgba(255,255,255,0.16)', color: white }}>Marcado como no hecho</p>}
-          {c.block === 'skill' && !skipped && onSkillOutcome && skillOfEntries(c.entries.map((e) => e.entry.movementId)) && (
+          {c.block === 'skill' && !skipped && onSkillOutcome && isTrackedSkillEntries(c.entries.map((e) => e.entry.movementId)) && (
             <div className="mt-2 flex w-full flex-col items-center gap-2" data-testid="skill-outcome">
               <p className="text-sm font-semibold" style={{ color: white }}>¿Cómo salió?</p>
               <div className="flex w-full gap-2">

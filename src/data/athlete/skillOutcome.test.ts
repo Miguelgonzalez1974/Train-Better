@@ -22,6 +22,13 @@ function cacheSkill(date: string) {
   store.set('train-better:profile', JSON.stringify({ ...profile, sessionCache: { ...(profile.sessionCache ?? {}), [date]: session } }));
 }
 
+function cacheTreeSkill(date: string) {
+  const profile = repo.getProfile();
+  const session = { date, blocks: [{ block: 'skill', movementId: 'negative-pull-up', sets: 4, reps: '4' }] };
+  const goals = [{ id: 'g', type: 'mejorar-gimnasticos', emphasis: 'moderado', createdAt: '2026-10-01', movementId: 'strict-pull-up', targetDate: '2026-12-31' }];
+  store.set('train-better:profile', JSON.stringify({ ...profile, goals, sessionCache: { ...(profile.sessionCache ?? {}), [date]: session } }));
+}
+
 describe('cómo salió el skill al cerrar la sesión', () => {
   beforeEach(() => store.clear());
 
@@ -46,5 +53,12 @@ describe('cómo salió el skill al cerrar la sesión', () => {
     repo.deleteHistoryEntry('2026-12-10');
     expect(repo.restoreDay(snapshot)).toBe(true);
     expect(repo.getProfile().skillFocus?.results?.hsw).toEqual([{ date: '2026-12-10', outcome: 'no' }]);
+  });
+
+  it('en un objetivo de gimnásticos con árbol se guarda bajo el movimiento objetivo', () => {
+    cacheTreeSkill('2026-12-08');
+    repo.appendHistoryEntry(entry('2026-12-08', { movementIds: ['negative-pull-up'], skillOutcome: 'justo' }));
+    expect(repo.getProfile().skillFocus?.results?.['strict-pull-up']).toEqual([{ date: '2026-12-08', outcome: 'justo' }]);
+    expect(repo.getProfile().skillFocus?.results?.hsw ?? []).toEqual([]);
   });
 });
