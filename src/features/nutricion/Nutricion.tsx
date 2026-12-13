@@ -6,6 +6,7 @@ import { BodyweightCard } from '../dashboard/BodyweightCard';
 import { Modal } from '../shell/Modal';
 import { DiarioView } from './DiarioView';
 import { ScreenRex } from '../dashboard/ScreenRex';
+import { handoff } from '../../lib/handoff';
 import { rexBus } from '../../lib/rexBus';
 import { computeWeekDays, mondayOf, type WeekDay } from './nutritionData';
 import type { NutritionShared } from './shared';
@@ -22,7 +23,11 @@ export function Nutricion() {
   // RexLab: abrir el peso, o refrescarlo tras apuntarlo desde la caja.
   useEffect(() => rexBus.on('nutri-weight', (p) => (p === 'refresh' ? setBodyweightLog(athleteRepository.getBodyweightLog()) : setShowWeight(true))), []);
   const todayIso = toLocalIsoDate(new Date());
-  const [selectedIso, setSelectedIso] = useState(todayIso);
+  // Desde el Dashboard se puede llegar mirando un día pasado ('dia:yyyy-mm-dd'); el diario recoge después el aviso.
+  const [selectedIso, setSelectedIso] = useState(() => {
+    const act = handoff.peek('nutri-act');
+    return act?.startsWith('dia:') ? act.slice(4) : todayIso;
+  });
 
   const weekCache = useRef(new Map<string, WeekDay[]>());
   const getWeek = useCallback(

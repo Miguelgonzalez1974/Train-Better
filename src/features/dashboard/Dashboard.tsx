@@ -1082,7 +1082,18 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
         recovery={recoveryToday ? <RecoveryMini recovery={recoveryToday} onOpenScanner={() => setScanner('recuperacion')} /> : null}
         onSkipSession={recoveryPending ? skipRecovery : undefined}
         sessionSkipped={recoverySkipped}
-        nutrition={isToday && nutrition ? <NutritionMini nutrition={nutrition} onOpen={onNavigateToNutricion} /> : null}
+        nutrition={
+          nutrition ? (
+            <NutritionMini
+              nutrition={nutrition}
+              onOpen={() => {
+                // Un día pasado abre la Nutrición mirando ese día.
+                if (!isToday) handoff.put('nutri-act', `dia:${dayIso}`);
+                onNavigateToNutricion();
+              }}
+            />
+          ) : null
+        }
         // El Escáner: los informes (con «Tu nivel» dentro), solo hoy.
         extra={
           <>
