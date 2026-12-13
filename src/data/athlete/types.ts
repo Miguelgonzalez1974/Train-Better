@@ -510,6 +510,8 @@ export interface AthleteProfile {
     hsw?: { step: number; since: string };
     /** Días en que marcaste el skill como no hecho (ver `engine/skillFocus.ts`). */
     missed?: { mu?: string[]; hsw?: string[] };
+    /** Cómo salió el skill cada día que se hizo (`limpio`, `justo`, `no`): mueve el paso (ver `engine/skillFocus.ts`). */
+    results?: { mu?: { date: string; outcome: 'limpio' | 'justo' | 'no' }[]; hsw?: { date: string; outcome: 'limpio' | 'justo' | 'no' }[] };
   };
   /**
    * Claves `macroId:semana` de revisiones semanales del macrociclo ya mostradas (confirmadas o
@@ -1331,6 +1333,8 @@ export interface SessionHistoryEntry {
    * ya no incluye esos bloques (movimientos, formato y resultado del WOD…). Ausente = se hizo todo, y en las entradas anteriores a esta función.
    */
   skipped?: SkippedPart[];
+  /** Cómo salió el skill del día, si se hizo y se marcó al cerrar (mueve el paso de su escalera; ver `engine/skillFocus.ts`). */
+  skillOutcome?: 'limpio' | 'justo' | 'no';
 }
 
 /** Por qué no se hizo una parte de la sesión (opcional al marcarla). */

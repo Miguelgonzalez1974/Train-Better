@@ -3,6 +3,7 @@ import type { DailySession, RxOrScaled, SessionBlockResult, SessionHistoryEntry,
 import { athleteRepository } from '../../data/athlete/athleteRepository';
 import { toHistoryEntry, wodMovementsOfSession } from '../../engine/generateSession';
 import type { Skips } from '../../engine/sessionParts';
+import type { SkillOutcome } from '../../engine/skillFocus';
 import { buildWodDetail } from '../../engine/wodMovements';
 import { buildWodResult, EMPTY_WOD_FORM, getWodParts, getWodScoreType, type WodResultForm } from '../../engine/wodScoring';
 import { wodCapFor } from '../../engine/wodCap';
@@ -113,6 +114,7 @@ export function SessionDeck({
 
   const [forms, setForms] = useState<Record<1 | 2, WodResultForm>>({ 1: EMPTY_WOD_FORM, 2: EMPTY_WOD_FORM });
   const [skips, setSkips] = useState<Skips>({});
+  const [skillOutcome, setSkillOutcome] = useState<SkillOutcome | null>(null);
   const [rxOrScaled, setRxOrScaled] = useState<RxOrScaled>('rx');
   const [scaling, setScaling] = useState<WodScalingEntry[]>([]);
   const [feel, setFeel] = useState<WodFeel | undefined>(undefined);
@@ -159,6 +161,7 @@ export function SessionDeck({
         wodParts,
         wodDetail: asked.length > 0 ? buildWodDetail(asked, rxOrScaled, scaling, feel) : undefined,
         closedAt: today ? clockTime(new Date()) : undefined,
+        skillOutcome: skillOutcome ?? undefined,
     });
     saveEntry(added ? withFreeWod(closed, freeWod) : closed);
     recordProgressionFor(session, skips);
@@ -172,6 +175,8 @@ export function SessionDeck({
       session={session}
       todayWorkLog={athleteRepository.getWorkLog().filter((w) => w.date === dateIso)}
       skips={skips}
+      skillOutcome={skillOutcome}
+      onSkillOutcome={setSkillOutcome}
       onSkip={(key, skipped) =>
         setSkips((prev) => {
           const next = { ...prev };

@@ -346,11 +346,17 @@ function mergeSessionCache(
   return pruneByProximityToToday(out, SESSION_CACHE_LIMIT);
 }
 
-/** Los ajustes del skill son del último que sincroniza, pero los días marcados como no hechos se juntan: se pueden marcar en cualquier aparato. */
+/** Los ajustes del skill son del último que sincroniza, pero los días marcados como no hechos y los resultados se juntan: se pueden marcar en cualquier aparato. */
 function mergeSkillFocus(base: AthleteProfile['skillFocus'], a: AthleteProfile['skillFocus'], b: AthleteProfile['skillFocus']): AthleteProfile['skillFocus'] {
-  if (!a?.missed && !b?.missed) return base;
+  if (!a?.missed && !b?.missed && !a?.results && !b?.results) return base;
   const union = (key: 'mu' | 'hsw') => [...new Set([...(a?.missed?.[key] ?? []), ...(b?.missed?.[key] ?? [])])].sort();
-  return { ...base, missed: { mu: union('mu'), hsw: union('hsw') } };
+  // Un día con resultado en los dos aparatos se queda con el del último que sincroniza (b, el local).
+  const results = (key: 'mu' | 'hsw') => {
+    const byDate = new Map<string, { date: string; outcome: 'limpio' | 'justo' | 'no' }>();
+    for (const r of [...(a?.results?.[key] ?? []), ...(b?.results?.[key] ?? [])]) byDate.set(r.date, r);
+    return [...byDate.entries()].sort(([x], [y]) => (x < y ? -1 : 1)).map(([, r]) => r);
+  };
+  return { ...base, missed: { mu: union('mu'), hsw: union('hsw') }, results: { mu: results('mu'), hsw: results('hsw') } };
 }
 
 /**

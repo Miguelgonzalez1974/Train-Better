@@ -10,6 +10,7 @@ import type { GhostSummary } from '../../engine/wodGhost';
 import type { WodReading } from '../../engine/wodRead';
 import type { WodResultForm } from '../../engine/wodScoring';
 import type { PartKey, Skips } from '../../engine/sessionParts';
+import { skillOfEntries, type SkillOutcome } from '../../engine/skillFocus';
 import {
   KG_STEP,
   adjustOnly,
@@ -74,6 +75,12 @@ const THEME: Record<Block | 'end', { bg: string; accent: string; label: string }
   end: { bg: '#1f2a12', accent: '#c8f27a', label: 'Cierre' },
 };
 
+
+const SKILL_OUTCOMES: { value: SkillOutcome; label: string }[] = [
+  { value: 'limpio', label: 'Limpio' },
+  { value: 'justo', label: 'Justo' },
+  { value: 'no', label: 'No salió' },
+];
 
 const BLOCK_ICON = { warmup: Flame, strength: Dumbbell, oly: Dumbbell, wod: Timer, accessory: Activity, skill: CircleDot, cooldown: Flame } as const;
 
@@ -141,6 +148,9 @@ export interface ReviewDeckProps {
   todayWorkLog: WorkSetEntry[];
   skips: Skips;
   onSkip: (key: PartKey, skipped: boolean) => void;
+  /** Cómo salió el skill del día (limpio, justo, no salió) y cómo se marca; sin esto la tarjeta del skill no lo pregunta. */
+  skillOutcome?: SkillOutcome | null;
+  onSkillOutcome?: (outcome: SkillOutcome | null) => void;
   /** El padre llama a esto justo antes de registrar la sesión: guarda las series tal como están en pantalla. En una sesión escrita por el atleta devuelve los ejercicios que añadió, para guardarlos en ella. */
   commitRef: MutableRefObject<(() => SessionBlockResult[] | undefined) | null>;
   /** Una sesión escrita que se abre ya eligiendo el primer ejercicio (se pidió «añadir ejercicios»). */
@@ -183,7 +193,7 @@ export interface ReviewDeckProps {
 }
 
 export function ReviewDeck(p: ReviewDeckProps) {
-  const { todayWorkLog, skips, onSkip, commitRef } = p;
+  const { todayWorkLog, skips, onSkip, commitRef, skillOutcome, onSkillOutcome } = p;
   // Una sesión escrita por el atleta (propia u «otra cosa») no trae nada previsto: los ejercicios los añade él aquí y no se escriben hasta guardar.
   const written = p.session.source === 'custom';
   const [own, setOwn] = useState<SessionBlockResult[]>(() => (written ? p.session.blocks : []));
@@ -457,6 +467,26 @@ export function ReviewDeck(p: ReviewDeckProps) {
             ))}
           </ul>
           {skipped && <p className="rounded-full px-3 py-1 text-xs font-bold" style={{ background: 'rgba(255,255,255,0.16)', color: white }}>Marcado como no hecho</p>}
+          {c.block === 'skill' && !skipped && onSkillOutcome && skillOfEntries(c.entries.map((e) => e.entry.movementId)) && (
+            <div className="mt-2 flex w-full flex-col items-center gap-2" data-testid="skill-outcome">
+              <p className="text-sm font-semibold" style={{ color: white }}>¿Cómo salió?</p>
+              <div className="flex w-full gap-2">
+                {SKILL_OUTCOMES.map((o) => (
+                  <button
+                    key={o.value}
+                    onClick={() => onSkillOutcome(skillOutcome === o.value ? null : o.value)}
+                    aria-pressed={skillOutcome === o.value}
+                    data-testid={`skill-outcome-${o.value}`}
+                    className="h-11 flex-1 rounded-full border-[1.5px] text-[14px] font-bold transition-transform duration-200 active:scale-[0.98]"
+                    style={skillOutcome === o.value ? { background: th.accent, borderColor: th.accent, color: '#06120f' } : { borderColor: 'rgba(255,255,255,0.35)', color: white }}
+                  >
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+              <p className="text-center text-xs" style={{ color: 'rgba(255,255,255,0.6)' }}>Con esto el coach sube, repite o baja el paso.</p>
+            </div>
+          )}
         </div>
         <div className="flex flex-col gap-2 px-5 pb-5 pt-1">
           <Primary onClick={() => goTo(i + 1)} testId="review-next">

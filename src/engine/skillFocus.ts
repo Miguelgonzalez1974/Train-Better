@@ -15,6 +15,9 @@ import {
  * repeticiones que suben y una semana de test). El nivel de partida y el paso actual los marca el atleta en Objetivos → Cómo programa el coach;
  * cambiar el paso lo hace empezar hoy.
  *
+ * El paso también responde a cómo salió (`SkillOutcome`, que se marca al cerrar la sesión): una semana con un «no salió» en el test repite la ola, tres
+ * semanas limpias seguidas suben antes de tiempo y dos semanas seguidas sin salir bajan un paso. Sin resultados anotados manda solo el calendario.
+ *
  * Puro y determinista: el mismo día da el mismo bloque en cualquier dispositivo, sin historial ni azar.
  */
 
@@ -28,15 +31,30 @@ export interface SkillTrack {
   since: string;
 }
 
+/** Cómo salió el skill de un día: limpio (sin fallos), justo (salió con esfuerzo) o no salió. */
+export type SkillOutcome = 'limpio' | 'justo' | 'no';
+
+export interface SkillResult {
+  date: string;
+  outcome: SkillOutcome;
+}
+
 export interface SkillFocusSettings {
   muKind?: MuKind;
   mu?: SkillTrack;
   hsw?: SkillTrack;
   /** Días en que marcaste que no habías hecho el skill, por habilidad: una semana entera sin hacerla no cuenta y se repite. */
   missed?: { mu?: string[]; hsw?: string[] };
+  /** Cómo salió cada día de skill hecho, por habilidad (lo más reciente al final). */
+  results?: { mu?: SkillResult[]; hsw?: SkillResult[] };
 }
 
 const MISSED_LIMIT = 60;
+const RESULTS_LIMIT = 80;
+/** Semanas limpias seguidas que suben un paso antes de acabar la ola. */
+export const SKILL_PROMOTE_WEEKS = 3;
+/** Semanas seguidas sin salir que bajan un paso. */
+export const SKILL_DEMOTE_WEEKS = 2;
 
 /** A qué habilidad pertenecen los movimientos de un bloque de skill (el último manda: es el paso, no el calentamiento), o null si no es del foco. */
 export function skillOfEntries(movementIds: string[]): SkillFocusKey | null {
@@ -56,6 +74,17 @@ export function withSkillMiss(settings: SkillFocusSettings | undefined, dateIso:
   const next = { mu: without(missed?.mu), hsw: without(missed?.hsw) };
   if (skill) next[skill] = [...next[skill], dateIso].sort().slice(-MISSED_LIMIT);
   return { ...settings, missed: next };
+}
+
+/** Apunta (o borra, con `outcome` null) cómo salió el skill de `dateIso`. Devuelve lo mismo que había si no cambia nada. */
+export function withSkillResult(settings: SkillFocusSettings | undefined, dateIso: string, skill: SkillFocusKey | null, outcome: SkillOutcome | null): SkillFocusSettings | undefined {
+  const results = settings?.results;
+  const had = Boolean(results?.mu?.some((r) => r.date === dateIso) || results?.hsw?.some((r) => r.date === dateIso));
+  if ((!skill || !outcome) && !had) return settings;
+  const without = (list: SkillResult[] | undefined) => (list ?? []).filter((r) => r.date !== dateIso);
+  const next = { mu: without(results?.mu), hsw: without(results?.hsw) };
+  if (skill && outcome) next[skill] = [...next[skill], { date: dateIso, outcome }].sort((a, b) => (a.date < b.date ? -1 : 1)).slice(-RESULTS_LIMIT);
+  return { ...settings, results: next };
 }
 
 /** Semanas ya pasadas que no cuentan: en las que marcaste como no hechos todos los días de esa habilidad. */
@@ -119,10 +148,16 @@ export interface SkillPosition {
   nextStepFrom: string | null;
 }
 
-/** Dónde está una habilidad un día dado: el paso base se mantiene 4 semanas y luego sube solo, hasta el último paso, donde la ola se repite. */
-export function skillPosition(settings: SkillFocusSettings | undefined, skill: SkillFocusKey, dateIso: string): SkillPosition {
+const isoOf = (dayNum: number): string => new Date(dayNum * 86400000).toISOString().slice(0, 10);
+
+/** El paso base y desde cuándo cuenta, tal como lo marcó el atleta (o el arranque por defecto). */
+function baseTrack(settings: SkillFocusSettings | undefined, skill: SkillFocusKey): SkillTrack {
+  return (skill === 'hsw' ? settings?.hsw : settings?.mu) ?? { step: 0, since: SKILL_FOCUS_START };
+}
+
+/** Dónde está una habilidad un día dado solo por el calendario: el paso base se mantiene 4 semanas y luego sube solo, hasta el último paso, donde la ola se repite. */
+function calendarPosition(settings: SkillFocusSettings | undefined, skill: SkillFocusKey, track: SkillTrack, dateIso: string): SkillPosition {
   const ladder = skillLadder(skill, settings?.muKind);
-  const track = (skill === 'hsw' ? settings?.hsw : settings?.mu) ?? { step: 0, since: SKILL_FOCUS_START };
   const base = Math.min(ladder.length - 1, Math.max(0, Math.round(track.step)));
   const lost = lostWeeks(settings, skill, track.since, dateIso);
   const weeks = Math.max(0, Math.floor((dayNumber(dateIso) - dayNumber(track.since)) / 7) - lost);
@@ -131,11 +166,54 @@ export function skillPosition(settings: SkillFocusSettings | undefined, skill: S
   const atTop = stepIndex >= ladder.length - 1;
   const waveWeek = weeks % SKILL_WAVE_WEEKS;
   let nextStepFrom: string | null = null;
-  if (!atTop) {
-    const startOfNext = dayNumber(track.since) + ((advance + 1) * SKILL_WAVE_WEEKS + lost) * 7;
-    nextStepFrom = new Date(startOfNext * 86400000).toISOString().slice(0, 10);
-  }
+  if (!atTop) nextStepFrom = isoOf(dayNumber(track.since) + ((advance + 1) * SKILL_WAVE_WEEKS + lost) * 7);
   return { stepIndex, stepCount: ladder.length, waveWeek, nextStepFrom };
+}
+
+/**
+ * El punto de partida que de verdad vale hoy: el que marcó el atleta, movido por cómo fueron saliendo las semanas ya cerradas. Se repasa semana a
+ * semana (7 días desde `since`): una semana es «limpia» si hubo algún limpio y ningún «no salió», «fallida» si hubo «no salió» y ningún limpio, y
+ * «justa» en otro caso; una semana sin resultados no cambia nada. Dos fallidas seguidas bajan un paso; un fallo en la semana de test repite la ola;
+ * tres limpias seguidas suben un paso. Cada cambio reinicia la ola en la semana siguiente. Sin resultados devuelve el punto de partida tal cual.
+ */
+function effectiveTrack(settings: SkillFocusSettings | undefined, skill: SkillFocusKey, dateIso: string): SkillTrack {
+  let track = baseTrack(settings, skill);
+  const results = settings?.results?.[skill];
+  if (!results || results.length === 0) return track;
+  const ladderLength = skillLadder(skill, settings?.muKind).length;
+  const today = dayNumber(dateIso);
+  let d = dayNumber(track.since);
+  let good = 0;
+  let fail = 0;
+  for (let guard = 0; d + 7 <= today && guard < 500; guard++, d += 7) {
+    const from = isoOf(d);
+    const to = isoOf(d + 7);
+    const week = results.filter((r) => r.date >= from && r.date < to);
+    if (week.length === 0) continue;
+    const bad = week.some((r) => r.outcome === 'no');
+    const clean = week.some((r) => r.outcome === 'limpio');
+    const score = bad && !clean ? 'fail' : clean && !bad ? 'good' : 'ok';
+    fail = score === 'fail' ? fail + 1 : 0;
+    good = score === 'good' ? good + 1 : 0;
+    const pos = calendarPosition(settings, skill, track, from);
+    if (fail >= SKILL_DEMOTE_WEEKS && pos.stepIndex > 0) {
+      track = { step: pos.stepIndex - 1, since: to };
+      good = 0;
+      fail = 0;
+    } else if (pos.waveWeek === SKILL_WAVE_WEEKS - 1 && score === 'fail') {
+      track = { step: pos.stepIndex, since: to };
+      good = 0;
+    } else if (good >= SKILL_PROMOTE_WEEKS && pos.stepIndex < ladderLength - 1) {
+      track = { step: pos.stepIndex + 1, since: to };
+      good = 0;
+    }
+  }
+  return track;
+}
+
+/** Dónde está una habilidad un día dado: el calendario de su ola, ajustado por cómo salieron las semanas anteriores (ver `effectiveTrack`). */
+export function skillPosition(settings: SkillFocusSettings | undefined, skill: SkillFocusKey, dateIso: string): SkillPosition {
+  return calendarPosition(settings, skill, effectiveTrack(settings, skill, dateIso), dateIso);
 }
 
 function entriesFor(settings: SkillFocusSettings | undefined, skill: SkillFocusKey, dateIso: string): SessionBlockResult[] {
@@ -152,7 +230,7 @@ function entriesFor(settings: SkillFocusSettings | undefined, skill: SkillFocusK
   const testLine = isTest
     ? atTop
       ? ' Semana de test: anota tu marca; la ola vuelve a empezar la semana que viene con más exigencia.'
-      : ' Semana de test del paso: si lo clavas, la semana que viene empieza el siguiente paso solo; si no, repítelo desde Objetivos → Cómo programa el coach.'
+      : ' Semana de test del paso: si sale, la semana que viene empieza el siguiente paso solo; si no sale, la ola se repite. Marca cómo salió al cerrar la sesión.'
     : '';
   const out: SessionBlockResult[] = [];
   // Un paso por debajo, ligero y primero: prepara el patrón antes de lo difícil.

@@ -63,6 +63,7 @@ import {
   type WodResultForm,
 } from '../../engine/wodScoring';
 import type { Skips } from '../../engine/sessionParts';
+import type { SkillOutcome } from '../../engine/skillFocus';
 import { wodCapFor, wodTimeCapFor, type WodCap } from '../../engine/wodCap';
 import { getActivePainFlags, PAIN_AREA_LABEL, prunePainFlags, resolvePainFlagUntil, type PainDuration } from '../../engine/painFlags';
 import { describeRampStatus, suggestReturnRamp } from '../../engine/intensityRamp';
@@ -323,8 +324,13 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
   const [wodForms, setWodForms] = useState<Record<1 | 2, WodResultForm>>({ 1: EMPTY_WOD_FORM, 2: EMPTY_WOD_FORM });
   // "Qué has hecho" del cierre de sesión: las partes marcadas como no hechas (todo viene hecho). Se limpia al cerrar el panel.
   const [skips, setSkips] = useState<Skips>({});
+  /** Cómo salió el skill del día (se pregunta en su tarjeta al cerrar). */
+  const [skillOutcome, setSkillOutcome] = useState<SkillOutcome | null>(null);
   useEffect(() => {
-    if (!showCompletePanel) setSkips({});
+    if (!showCompletePanel) {
+      setSkips({});
+      setSkillOutcome(null);
+    }
   }, [showCompletePanel]);
   // Partes del WOD cuyo resultado salió prellenado desde el reloj de entreno (ver workoutClockResult).
   const [clockParts, setClockParts] = useState<(1 | 2)[]>([]);
@@ -969,6 +975,7 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
         wodSplits: splitRecordsToday(),
         // La hora de cierre sitúa la sesión en «Tu energía»; al corregirla se conserva la original.
         closedAt: correctionRef.current ? correctionRef.current.snapshot.entry?.closedAt : clockTime(new Date()),
+        skillOutcome: skillOutcome ?? undefined,
     });
     athleteRepository.appendHistoryEntry(added ? withFreeWod(closed, ownWod) : closed);
     recordProgressionFor(session, skips);
@@ -1015,6 +1022,7 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
       correctionPrefill.current = { durationMin: entry.durationMin };
       setRpe(entry.rpe);
       setRxOrScaled(entry.rxOrScaled);
+      setSkillOutcome(entry.skillOutcome ?? null);
       setWodScaling(entry.wodScaling ?? []);
       setWodFeel(entry.wodFeel);
       wodDetailFromCards.current = true;
@@ -1595,6 +1603,8 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
           session={session}
           todayWorkLog={todayWorkLog}
           skips={skips}
+          skillOutcome={skillOutcome}
+          onSkillOutcome={setSkillOutcome}
           onSkip={(key, skipped) =>
             setSkips((prev) => {
               const next = { ...prev };

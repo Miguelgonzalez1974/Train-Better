@@ -1,7 +1,7 @@
 import { updatedWodArchive } from '../../engine/wodFacts';
 import { updatedLiftArchive, WORK_LOG_LIMIT } from '../../engine/liftFacts';
 import { mergeHeartLog } from '../../engine/wodHeart';
-import { skillOfEntries, withSkillMiss } from '../../engine/skillFocus';
+import { skillOfEntries, withSkillMiss, withSkillResult } from '../../engine/skillFocus';
 import { AthleteProfile, BodyweightEntry, DailySession, DEFAULT_PROFILE, LevelResult, WodScalingEntry, PrLogEntry, ProgressionRecord, ProgressionSettings, ReadinessCheck, SESSION_GEN_VERSION, SessionHistoryEntry, SetFeedbackEntry, WorkSetEntry } from './types';
 
 import { isExcludedMovement } from '../movements/excluded';
@@ -274,7 +274,9 @@ export const localAthleteRepository: AthleteRepository = {
     const restDates = profile.restDates?.filter((d) => d !== entry.date);
     // Skill marcado como no hecho: se apunta de qué habilidad era, para que una semana entera sin ella no cuente.
     const skillIds = (profile.sessionCache?.[entry.date]?.blocks ?? []).filter((b) => b.block === 'skill').map((b) => b.movementId);
-    const skillFocus = withSkillMiss(profile.skillFocus, entry.date, entry.skipped?.some((p) => p.block === 'skill') ? skillOfEntries(skillIds) : null);
+    const skillSkipped = entry.skipped?.some((p) => p.block === 'skill') ?? false;
+    const skillKey = skillOfEntries(skillIds);
+    const skillFocus = withSkillResult(withSkillMiss(profile.skillFocus, entry.date, skillSkipped ? skillKey : null), entry.date, skillKey, skillSkipped ? null : (entry.skillOutcome ?? null));
     // El escalado del WOD anotado al cerrar la sesión también va al registro largo (una línea por fecha).
     const wodLog = entry.wodScaling !== undefined && (entry.wodMovementIds?.length ?? 0) > 0
       ? [...(profile.wodLog ?? []).filter((e) => e.date !== entry.date), { date: entry.date, movementIds: entry.wodMovementIds as string[], scaling: entry.wodScaling, ...(entry.wodResult?.capped || entry.wodResult2?.capped ? { capped: true } : {}), ...(entry.wodFeel ? { feel: entry.wodFeel } : {}) }].sort((a, b) => a.date.localeCompare(b.date)).slice(-WOD_LOG_LIMIT)
@@ -324,7 +326,7 @@ export const localAthleteRepository: AthleteRepository = {
 
     const profile = localAthleteRepository.getProfile();
     const trainingDatesLog = (profile.trainingDatesLog ?? []).filter((d) => d !== date);
-    const skillFocus = withSkillMiss(profile.skillFocus, date, null);
+    const skillFocus = withSkillResult(withSkillMiss(profile.skillFocus, date, null), date, null, null);
     const workLog = (profile.workLog ?? []).filter((e) => e.date !== date);
     // Si se deshace la sesion, su resultado de progresion tampoco cuenta.
     const progressionLog = (profile.progressionLog ?? []).filter((e) => e.date !== date);
