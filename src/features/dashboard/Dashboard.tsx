@@ -1009,6 +1009,11 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
             setProfile(athleteRepository.getProfile());
           }}
           onRestChange={() => setProfile(athleteRepository.getProfile())}
+          onAddOther={(iso) => {
+            setWeekDay(null);
+            setDayIso(iso);
+            setWorkoutSheet({ editing: null });
+          }}
         />
       )}
       {/*

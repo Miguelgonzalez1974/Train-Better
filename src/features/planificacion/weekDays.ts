@@ -3,6 +3,7 @@ import type { AthleteProfile, DailySession, DayLightInfo, Goal, LevelTestKey, Se
 import { feltLight } from '../../engine/dayLight';
 import { generateSessionForDate, hasActiveTrainingStructure, isCachedSessionOrphaned, isCachedSessionStale } from '../../engine/generateSession';
 import { getDayPlan, getWeekdayIndex, toLocalIsoDate } from '../../engine/periodization';
+import { withExtraLoad } from '../../engine/companionLoad';
 import { estimatePlannedStrain } from '../../engine/plannedStrain';
 import { isRestMarked } from '../../engine/restDays';
 import { dayStrain } from '../../engine/strain';
@@ -104,7 +105,12 @@ export function buildWeekDays(profile: AthleteProfile, history: SessionHistoryEn
     const bandInfo = band ? { low: band.low, high: band.high, estimated: dateIso > todayIso || band.provisional } : undefined;
     if (entry) return { kind: 'done', strain: dayStrain(entry) ?? 0, band: bandInfo };
     if (dateIso <= todayIso && isRestMarked(profile.restDates, dateIso)) return { kind: 'rest', strain: 0, chosen: true };
-    if (dateIso < todayIso) return { kind: isTrainingDay ? 'missed' : 'rest', strain: 0, band: isTrainingDay ? bandInfo : undefined };
+    // Un día pasado en el que no hubo sesión del macro pero sí un entreno añadido a mano (o el programa de fuerza) cuenta como hecho, no como olvidado.
+    if (dateIso < todayIso) {
+      const extra = withExtraLoad(profile, [], { orphans: true }).find((h) => h.date === dateIso);
+      if (extra) return { kind: 'done', strain: dayStrain(extra) ?? 0, band: bandInfo };
+      return { kind: isTrainingDay ? 'missed' : 'rest', strain: 0, band: isTrainingDay ? bandInfo : undefined };
+    }
     const session = isTrainingDay ? sessionForDate(profile, history, goals, date) : null;
     if (!session || session.isRestDay) return { kind: 'rest', strain: 0 };
     const planned = estimatePlannedStrain(session, history);
