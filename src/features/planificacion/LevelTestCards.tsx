@@ -85,7 +85,7 @@ export function TestPostponed({ profile, testKey, reason, date }: { profile: Ath
 const CATEGORY_OF: Record<LevelTestKey, RefKey> = { fran: 'velocidad', row2k: 'resistencia', run5k: 'largo' };
 
 /** El resultado del test al anotarlo: tu tiempo, tu escalón, la mejora y cuándo se repite. Nada si no hay un tiempo válido. */
-export function TestResultCard({ profile, history, testKey, date }: { profile: AthleteProfile; history: SessionHistoryEntry[]; testKey: LevelTestKey; date: string }) {
+export function TestResultCard({ profile, history, testKey, date, flat = false }: { profile: AthleteProfile; history: SessionHistoryEntry[]; testKey: LevelTestKey; date: string; /** Sin caja propia: va dentro de otra tarjeta. */ flat?: boolean }) {
   const entry = history.find((e) => e.date === date);
   if (!entry) return null;
   // El nivel calculado solo con lo de ese día: así la barra es la de este tiempo y no la de tu mejor marca.
@@ -98,7 +98,7 @@ export function TestResultCard({ profile, history, testKey, date }: { profile: A
   const diff = before && seconds !== undefined ? Math.round(before.seconds - seconds) : null;
   const again = nextTestOfSameKind(date);
   return (
-    <section className={CARD} aria-label="Resultado del test" data-testid="test-result">
+    <section className={flat ? 'flex flex-col gap-1.5' : CARD} aria-label="Resultado del test" data-testid="test-result">
       <p className="flex items-baseline justify-between gap-3">
         <span className={TITLE}>Test: {testName(testKey)}</span>
         <span className="num text-[22px] font-semibold leading-none text-white">{mark.value}</span>

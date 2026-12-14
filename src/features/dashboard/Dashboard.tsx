@@ -46,6 +46,7 @@ import { ScannerCard } from '../scanner/ScannerCard';
 import { SleepMini } from './SleepMini';
 import { NutritionMini } from './NutritionMini';
 import { RecoveryMini } from './RecoveryMini';
+import { TestsMini } from './TestsMini';
 import { recoveryNow } from '../../engine/recoveryNow';
 import { ScannerScreen, type ScanChip } from '../scanner/ScannerScreen';
 import { buildLevelCard } from './myLevelModel';
@@ -1143,7 +1144,7 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
         onEditDay={() => setDaySheet(true)}
         onEditWorkout={(id) => setWorkoutSheet({ editing: (profile.workouts ?? []).find((w) => w.id === id) ?? null })}
         pulse={dayHeart(profile.wodHeartLog, dayIso).length > 0 ? { dayIso, records: dayHeart(profile.wodHeartLog, dayIso), labels: dayWodLabels(profile, history, dayIso, isToday ? todaySession : null), results: dayWodResults(history, dayIso) } : undefined}
-        sleep={showSleep ? <SleepMini readiness={shown.readiness} source={dayCheck?.hrvSource === 'pulsera' ? 'pulsera' : 'check-in'} onOpen={() => setFormChip('sueno')} /> : null}
+        sleep={showSleep ? <SleepMini readiness={shown.readiness} source={dayCheck?.hrvSource === 'pulsera' ? 'pulsera' : 'check-in'} onOpen={() => setFormChip('sueno')} log={profile.readinessLog ?? []} dayIso={dayIso} /> : null}
         recovery={recoveryToday ? <RecoveryMini recovery={recoveryToday} onOpenScanner={() => setScanner('recuperacion')} /> : null}
         onSkipSession={recoveryPending ? skipRecovery : undefined}
         sessionSkipped={recoverySkipped}
@@ -1159,14 +1160,22 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
             />
           ) : null
         }
-        // El Escáner: los informes (con «Tu nivel» dentro), solo hoy.
+        // Los próximos tests, con el resultado del de ese día dentro, y el Escáner (con «Tu nivel» dentro), solo hoy.
+        tests={(() => {
+          const test = (isToday ? athleteRepository.getCachedSession(dayIso) : profile.sessionCache?.[dayIso])?.levelTest;
+          return (
+            <TestsMini
+              profile={profile}
+              history={history}
+              todayIso={todayIso}
+              showUpcoming={isToday}
+              doneKey={test && history.some((h) => h.date === dayIso) ? test.key : undefined}
+              result={test ? <TestResultCard profile={profile} history={history} testKey={test.key} date={dayIso} flat /> : undefined}
+            />
+          );
+        })()}
         extra={
           <>
-            {/* El resultado del test de nivel de ese día, nada más anotarlo. */}
-            {(() => {
-              const test = (isToday ? athleteRepository.getCachedSession(dayIso) : profile.sessionCache?.[dayIso])?.levelTest;
-              return test ? <TestResultCard profile={profile} history={history} testKey={test.key} date={dayIso} /> : null;
-            })()}
             {isToday ? <ScannerCard onOpen={() => setScanner('wod')} headline={scannerHeadline} /> : null}
           </>
         }

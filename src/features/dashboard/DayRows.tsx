@@ -39,6 +39,7 @@ export function DayRows({
   sleep,
   nutrition,
   recovery,
+  tests,
   onSkipSession,
   sessionSkipped = false,
 }: {
@@ -82,6 +83,8 @@ export function DayRows({
   nutrition?: ReactNode;
   /** La minitarjeta de recuperación (cómo vas hoy), antes de la nutrición. */
   recovery?: ReactNode;
+  /** La minitarjeta «Próximos tests», tras la nutrición. */
+  tests?: ReactNode;
   /** «Hoy no la hago» de la sesión de recuperación activa. */
   onSkipSession?: () => void;
   /** La sesión de recuperación de hoy está dejada de lado: su minitarjeta no sale. */
@@ -131,10 +134,11 @@ export function DayRows({
       {checkin}
       {!hideCard && <SessionCard model={card} energy={sessionEnergy} onOpenPlan={onNavigateToPlanificacion} onOpenDone={onOpenDone} quiet={Boolean(checkin)} onSkip={onSkipSession} />}
       <ActivityList rows={rows} onEdit={onEditDay} suggestion={suggestion} pulse={loose} after={
-          recovery || nutrition ? (
+          recovery || nutrition || tests ? (
             <>
               {recovery}
               {nutrition}
+              {tests}
             </>
           ) : undefined
         }
