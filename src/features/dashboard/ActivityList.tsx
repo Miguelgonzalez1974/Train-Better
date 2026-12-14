@@ -50,6 +50,8 @@ function subtitleOf(item: EnergyItem): string | undefined {
 
 /** Una minitarjeta por actividad: el icono de su tipo, el nombre (y debajo minutos, RPE y de qué iba) y lo que resta o suma. Al tocarla se abre lo que hiciste (o se corrige, si lo añadiste a mano). El pulso de ese entreno cuelga dentro. */
 function ActivityRow({ item, onOpen, onRemove, pulse }: ActivityEntry) {
+  // Con pulso grabado, la fila va plegada: el pulso y el paso a lo que hiciste se ven al tocarla.
+  const folded = Boolean(pulse);
   return (
     <MiniCard
       icon={ICON[item.activity]}
@@ -59,7 +61,8 @@ function ActivityRow({ item, onOpen, onRemove, pulse }: ActivityEntry) {
       muted={!item.done}
       testId="activity-row"
       kind={item.kind}
-      onOpen={onOpen}
+      onOpen={folded ? undefined : onOpen}
+      fold={folded}
       chip={<EnergyPill cost={item.cost} gain={item.gain} planned={!item.done} soft small />}
       trailing={
         onRemove ? (
@@ -69,7 +72,16 @@ function ActivityRow({ item, onOpen, onRemove, pulse }: ActivityEntry) {
         ) : undefined
       }
     >
-      {pulse}
+      {pulse && (
+        <div className="flex flex-col gap-2">
+          {pulse}
+          {onOpen && (
+            <button type="button" onClick={onOpen} className="min-h-9 text-center text-[13px] font-medium text-neutral-300 transition-colors hover:text-white" data-testid="activity-open">
+              Ver lo que hiciste
+            </button>
+          )}
+        </div>
+      )}
     </MiniCard>
   );
 }

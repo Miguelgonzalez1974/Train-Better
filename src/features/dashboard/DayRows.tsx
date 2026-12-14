@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Trophy } from 'lucide-react';
+import { HeartPulse, Trophy } from 'lucide-react';
 import type { DailySession, WodHeartRecord } from '../../data/athlete/types';
 import { competitionHeadline } from '../shell/competitionMeta';
 import { PartGuard } from '../shell/PartGuard';
@@ -8,6 +8,7 @@ import { ActivityList, type ActivityEntry } from './ActivityList';
 import { isTraining, type EnergyItem } from './dayEnergy';
 import { assignPulse } from './heartDay';
 import { HeartLines } from './HeartLines';
+import { MiniCard } from './MiniCard';
 import { SessionCard } from './SessionCard';
 import type { SessionCardModel } from './sessionCardModel';
 
@@ -107,7 +108,9 @@ export function DayRows({
   });
   const loose = pulse && pulse.records.some((r) => !owner.has(r.startedAt)) ? (
     <PartGuard name="el pulso del WOD" fallback={null}>
-      <HeartLines key={pulse.dayIso} dayIso={pulse.dayIso} labels={pulse.labels} results={pulse.results} skip={new Set(owner.keys())} />
+      <MiniCard icon={HeartPulse} tone="coach" title="Pulso del día" testId="loose-pulse" fold>
+        <HeartLines key={pulse.dayIso} dayIso={pulse.dayIso} labels={pulse.labels} results={pulse.results} skip={new Set(owner.keys())} flat />
+      </MiniCard>
     </PartGuard>
   ) : undefined;
   // La tarjeta sobra cuando su sesión ya es una fila, en un día de descanso, y en un día sin sesión en el que sí hiciste otra cosa.

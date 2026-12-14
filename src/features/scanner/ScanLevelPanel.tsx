@@ -46,16 +46,46 @@ const comma = (n: number | string) => String(n).replace('.', ',');
 
 const fallback = (what: string) => <p className="rounded-2xl bg-white/[0.04] p-4 text-sm text-neutral-400">{what} no se ha podido mostrar.</p>;
 
-/** El siguiente salto, en una franja: lo que tienes más cerca de subir de escalón. */
-function Step({ step }: { step: NonNullable<LevelCardModel['step']> }) {
+/** Una fila de salto: icono, lo que pide y lo que te frena. */
+function StepRow({ step, testId }: { step: NonNullable<LevelCardModel['step']>; testId?: string }) {
   const Icon = step.tone === 'done' ? CircleCheck : step.timed ? Timer : Dumbbell;
   return (
-    <div className="mt-2.5 flex items-center gap-2.5 rounded-xl bg-white/[0.05] px-2.5 py-2" data-testid="scan-level-step" data-tone={step.tone}>
+    <div className="flex items-center gap-2.5" data-testid={testId} data-tone={step.tone}>
       <Icon size={20} strokeWidth={2.25} className={`shrink-0 ${step.tone === 'hold' ? 'text-neutral-500' : 'text-brand-orange'}`} aria-hidden="true" />
       <p className="min-w-0 flex-1">
         <span className={`num block text-[13px] font-semibold leading-snug ${step.tone === 'today' ? 'text-brand-orange' : 'text-white'}`}>{step.title}</span>
         <span className="mt-px block text-[11px] leading-snug text-neutral-400">{step.text}</span>
       </p>
+    </div>
+  );
+}
+
+/** El siguiente salto, en una franja: lo que tienes más cerca de subir de escalón. Con más saltos detrás, al tocarla se despliegan todos, del más cercano al más lejano. */
+function Step({ step, more }: { step: NonNullable<LevelCardModel['step']>; more: LevelCardModel['more'] }) {
+  const [open, setOpen] = useState(false);
+  if (more.length === 0) {
+    return (
+      <div className="mt-2.5 rounded-xl bg-white/[0.05] px-2.5 py-2">
+        <StepRow step={step} testId="scan-level-step" />
+      </div>
+    );
+  }
+  return (
+    <div className="mt-2.5 rounded-xl bg-white/[0.05]">
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex w-full items-center gap-2 px-2.5 py-2 text-left" data-testid="scan-level-step-toggle">
+        <span className="min-w-0 flex-1">
+          <StepRow step={step} testId="scan-level-step" />
+        </span>
+        <ChevronDown size={15} strokeWidth={2.25} className={`shrink-0 text-neutral-500 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+      </button>
+      {open && (
+        <div className="flex flex-col gap-2.5 border-t border-white/[0.08] px-2.5 py-2.5" data-testid="scan-level-more">
+          <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-neutral-500">Los siguientes</p>
+          {more.map((m) => (
+            <StepRow key={m.title} step={m} testId="scan-level-more-step" />
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -101,7 +131,7 @@ function Summary(props: ScanLevelProps) {
             <CategoryRadar categories={own.categories} labels={false} />
           </div>
         </div>
-        {model?.step && <Step step={model.step} />}
+        {model?.step && <Step step={model.step} more={model.more ?? []} />}
         {model && (
           <p className="mt-2 flex items-center gap-[7px] text-[11px] text-neutral-400" data-testid="scan-level-line">
             <LineIcon size={13} strokeWidth={2.25} className="shrink-0" aria-hidden="true" />

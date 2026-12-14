@@ -72,6 +72,16 @@ describe('la tarjeta frente a otros: escalón, siguiente salto y test', () => {
     expect(make({ sessionOn: () => session() }).step!.text).toBe('Te frena el jerk (clean 85) · toca mañana');
   });
 
+  it('los siguientes saltos, tras el principal y sin repetirlo: el Fran, el más lejano, también sale', () => {
+    const conFran = { ...athlete, levelTests: [{ key: 'fran' as const, date: '2026-11-25', seconds: 461 }] };
+    const c = make({ profile: conFran });
+    expect(c.more.length).toBeGreaterThan(0);
+        expect(c.more.map((m) => m.title)).not.toContain(c.step!.title);
+    for (const m of c.more) expect(m).toMatchObject({ tone: 'normal' });
+    const todos = [c.step!, ...c.more].map((m) => m.title).join(' | ');
+    expect(todos).toContain('Fran');
+  });
+
   it('el día que toca invita a probar, salvo con poca energía o en descarga', () => {
     expect(make({ todayPlan: session() }).step).toMatchObject({ tone: 'today', title: 'Hoy toca C&J: 72,5 kg es Intermedio', text: 'Pruébalo solo si las series salen limpias' });
     expect(make({ todayPlan: session(), readiness: 35 }).step).toMatchObject({ tone: 'hold', title: 'C&J: a 1 kg de Intermedio', text: 'Hoy llegas con poca energía: sin pruebas' });

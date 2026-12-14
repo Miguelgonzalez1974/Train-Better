@@ -43,6 +43,8 @@ export interface LevelCardModel {
   /** Tu último peso apuntado. */
   weightKg: number | null;
   step: LevelCardStep | null;
+  /** Todos los saltos que siguen al principal, del más cercano al más lejano, para verlos al desplegar la franja. */
+  more: LevelCardStep[];
   test: { text: string; when: string } | null;
   line: { text: string; icon: 'trophy' | 'info' };
 }
@@ -111,6 +113,17 @@ function stepReason(profile: AthleteProfile, history: SessionHistoryEntry[], ste
 
 /** Cómo se pide un salto en pocas palabras: «C&J 72,5 kg» o «Fran en 8:08». */
 const askText = (step: NextStep) => (step.kind === 'kg' ? `${midName(step.key)} ${num(step.target)} kg` : `${midName(step.key)} en ${timeText(step.target)}`);
+
+/** Un salto que no es el principal: lo que pide y lo que te frena, sin el aviso de «hoy toca» ni «no toca probar». */
+function buildPlainStep(profile: AthleteProfile, history: SessionHistoryEntry[], step: NextStep, today: Date): LevelCardStep {
+  const timed = !isLiftStep(step.key);
+  return {
+    tone: 'normal',
+    timed,
+    title: timed ? `${STEP_NAME[step.key]}: ${timeText(step.target)} o menos y pasas a ${step.zoneName}` : `${STEP_NAME[step.key]}: ${num(step.target)} kg y pasas a ${step.zoneName}`,
+    text: stepReason(profile, history, step, today),
+  };
+}
 
 function buildStep(input: LevelCardInput, reference: ReferenceLevel, today: Date): LevelCardStep | null {
   const { profile, history, todayIso, todayPlan, sessionOn, readiness } = input;
@@ -213,6 +226,7 @@ export function buildLevelCard(input: LevelCardInput): LevelCardModel {
     improve,
     weightKg: reference.bodyweightKg,
     step: buildStep(input, reference, today),
+    more: nextSteps(reference).slice(1).map((step) => buildPlainStep(profile, history, step, today)),
     test: buildTestLine(input),
     line,
   };
