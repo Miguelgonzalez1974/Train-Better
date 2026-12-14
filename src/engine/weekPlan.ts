@@ -34,6 +34,9 @@ export interface MicrocyclePlan {
   /** `true` en el día de la semana que lleva un complejo de oly: el primer día de cada familia (una vez snatch y una vez clean),
    *  sin contar el día combinado. Ver `engine/olyComplexes.ts`. */
   olyComplex?: boolean[];
+  /** `true` en el día de clean de la semana que lleva el Clean & Jerk completo, también en las semanas técnicas (si no, entre semana casi nunca salía):
+   *  el último día de la familia clean que no lleva complejo. Ver `buildOlyBlock`. */
+  olyJerk?: boolean[];
   /** Sistema energetico del WOD por `trainingDayIndex` — rota alrededor del dominante de la fase para
    *  que dos dias seguidos no repitan estimulo metabolico. Los slots sin WOD (recuperacion de n=6)
    *  llevan el dominante como relleno inocuo. */
@@ -503,6 +506,11 @@ export function buildMicrocyclePlan(input: {
     if (first !== undefined) olyComplex[first] = true;
   }
 
+  // Clean & Jerk completo una vez a la semana: el último día de clean sin complejo (el de complejo ya trabaja el jerk con su propia estructura).
+  const olyJerk: boolean[] = Array.from({ length: n }, () => false);
+  const jerkDay = [...olyDays].reverse().find((idx) => olyFamily[idx] === 'clean' && !olyComplex[idx]);
+  if (jerkDay !== undefined) olyJerk[jerkDay] = true;
+
   // Rotacion de dominios energeticos: la fase fija el sistema dominante y los dias de WOD rotan a su
   // alrededor para no encadenar el mismo estimulo metabolico dos dias seguidos. PRNG propio (ver
   // `planEnergySystems`), independiente del flujo de fuerza/oly.
@@ -514,5 +522,5 @@ export function buildMicrocyclePlan(input: {
   // Dominio que manda en el WOD de cada dia (ver `planWodDomains`).
   const wodDomain = planWodDomains(n, energySystem, Boolean(input.emphasis?.gymnastics));
 
-  return { weekNumber, phase, strengthPattern, olyFamily, olyCombined, olyComplex, energySystem, wodDomain, dayIntensity };
+  return { weekNumber, phase, strengthPattern, olyFamily, olyCombined, olyComplex, olyJerk, energySystem, wodDomain, dayIntensity };
 }

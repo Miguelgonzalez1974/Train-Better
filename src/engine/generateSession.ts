@@ -1328,6 +1328,8 @@ function buildOlyBlock(
   lockedComplexId?: string,
   /** Series extra del levantamiento principal (y del complejo) cuando el atleta ha subido la dureza de hoy (ver `engine/hardness.ts`). */
   extraSets = 0,
+  /** Hoy es el día de Clean & Jerk completo de la semana (ver `MicrocyclePlan.olyJerk`): sale aunque sea una semana técnica y gane el sorteo otra variante. */
+  forceCleanJerk = false,
 ): { blocks: SessionBlockResult[]; reasons: string[] } {
   // El snatch y el clean & jerk cargan hombro y cadera a la vez por naturaleza — no hay una
   // variante "segura" dentro de oly si cualquiera de las dos zonas tiene un aviso activo, asi que
@@ -1459,9 +1461,11 @@ function buildOlyBlock(
       if (preferredMovement && sameFamily) candidates = [...candidates, preferredMovement];
     }
 
-    const picked = pickVariedWithPreference(candidates, recentIds, pref.movementId, pref.preferChance);
+    const cleanJerk = forceCleanJerk && family === 'clean' ? getMovementById('clean-and-jerk') : undefined;
+    const picked = cleanJerk ?? pickVariedWithPreference(candidates, recentIds, pref.movementId, pref.preferChance);
     if (!picked) return { blocks: [], reasons: [] };
     movement = picked;
+    if (cleanJerk) weakPointTag += ' Hoy toca Clean & Jerk completo: una vez a la semana, para no perder el jerk.';
   }
 
   // Desbalance `direction: 'high'`: la variante de potencia de esta familia va demasiado cerca del
@@ -4946,6 +4950,7 @@ function generateDailySessionCore(
       : null,
     weekLock?.olyComplexId,
     hardOlySets,
+    isDoubleSlotToday ? false : microPlan.olyJerk?.[dayPlan.trainingDayIndex] ?? false,
   );
 
   // El accesorio se decide ANTES que el WOD: no depende de el, y asi el WOD (que si es flexible; el
