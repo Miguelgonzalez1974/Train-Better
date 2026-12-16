@@ -1214,6 +1214,10 @@ export interface WodSplitsRecord {
   family?: string;
   /** Qué había que hacer en cada tramo (ver `WodPlan`): sin ello un tiempo por tramo no dice cuántas repeticiones eran. Ausente en los anteriores. */
   plan?: WodPlan;
+  /** Lo que tardó cada movimiento, cronometrado con las tarjetas (un toque por movimiento), sin contar los descansos (ver `engine/wodClockPlan.ts`). */
+  moves?: { movementId?: string; name: string; amount?: string; loadKg?: number; group: number; seconds: number }[];
+  /** Un WOD con descansos o tramos por tiempo: sus parciales no son rondas seguidas. */
+  intervals?: boolean;
   /**
    * Con qué registro de pulso casa: su `startedAt` y cuántos segundos llevaba ya su reloj cuando este cronómetro iba por el cero (casi siempre 0).
    * El pulso del segundo `t` de este WOD está en `during[(t + offsetSec) / 5]`.

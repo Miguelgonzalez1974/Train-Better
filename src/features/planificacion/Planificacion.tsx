@@ -64,7 +64,7 @@ import {
 } from '../../engine/wodScoring';
 import type { Skips } from '../../engine/sessionParts';
 import type { SkillOutcome } from '../../engine/skillFocus';
-import { wodCapFor, wodTimeCapFor, type WodCap } from '../../engine/wodCap';
+import { wodCapFor, type WodCap } from '../../engine/wodCap';
 import { getActivePainFlags, PAIN_AREA_LABEL, prunePainFlags, resolvePainFlagUntil, type PainDuration } from '../../engine/painFlags';
 import { describeRampStatus, suggestReturnRamp } from '../../engine/intensityRamp';
 import { applyMacroReview, buildWeeklyMacroReview, withMacroWeekReviewed } from '../../engine/macroReview';
@@ -129,12 +129,14 @@ import { buildComplexPool } from '../../engine/olyComplexes';
 import { ReviewDeck } from './ReviewDeck';
 import { wodLabelsOf } from './wodHeartLabels';
 import { buildClosedEntry, liftRpeEntry, patchBlock, recordProgressionFor, withLoggedBlocks, type BlockLog } from './sessionClose';
-import { TrainingTimer, type TrackConfig } from './TrainingTimer';
+import { TrainingTimer, type CardsConfig, type TrackConfig } from './TrainingTimer';
+import { recordFromPlan } from '../../engine/wodClockPlan';
+import { clockCardsFor } from './clockProps';
 import { clockBus } from '../../lib/clockState';
 import { otherClockMinutes, readOtherClock } from '../../lib/otherClock';
 import { heartForClock } from '../../engine/heartEffort';
 import { isSoftDay } from './clockProps';
-import { buildSplitsRecord, pickGhost, summarizeGhost, wodTrackInfo, type Ghost, type GhostSummary } from '../../engine/wodGhost';
+import { wodKeyOf, buildSplitsRecord, pickGhost, summarizeGhost, wodTrackInfo, type Ghost, type GhostSummary } from '../../engine/wodGhost';
 import { paceGhost, paceTip } from '../../engine/wodPace';
 import { applyRepeatedWod, listRepeatableWods } from '../../engine/wodRepeat';
 import { RepeatWodModal } from './RepeatWodModal';
@@ -497,11 +499,13 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
     () => ({ 1: session ? wodCapFor(session, 1) : null, 2: session ? wodCapFor(session, 2) : null }),
     [session],
   );
-  // El reloj lleva además el tope sugerido de los WOD por tiempo sin tope propio (solo avisa; no da el WOD por no terminado).
-  const clockCaps = useMemo(
-    () => ({ 1: wodCaps[1] ?? (session ? wodTimeCapFor(session, 1) : null), 2: wodCaps[2] ?? (session ? wodTimeCapFor(session, 2) : null) }),
-    [session, wodCaps],
+  // La tira de tarjetas del reloj (tramos de cada parte, cuando el WOD se entiende) y el tope que le corresponde a cada una.
+  const clock = useMemo(
+    () => (session ? clockCardsFor(session, history, profile.wodGhosts ?? [], wodCaps) : { caps: { 1: null, 2: null }, cards: {} as Partial<Record<1 | 2, CardsConfig | null>> }),
+    [session, history, profile.wodGhosts, wodCaps],
   );
+  const clockCaps = clock.caps;
+  const clockCards = clock.cards;
   // El modo fantasma del reloj: los tramos del WOD de cada parte (solo los WODs por tiempo) y el fantasma contra el que correr. Viene apagado
   // en un día suave (descarga, recuperación, semáforo ámbar o rojo): ahí el coach no empuja a correr contra nadie.
   const trackConfigs = useMemo<Partial<Record<1 | 2, TrackConfig | null>>>(() => {
@@ -529,7 +533,15 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
     for (const part of wodParts) {
       const cfg = trackConfigs[part];
       const stop = pickClockStop(runs, part, wodParts.length);
-      if (!cfg || !stop?.marks || skips[part === 1 ? 'wod1' : 'wod2']) continue;
+      if (skips[part === 1 ? 'wod1' : 'wod2']) continue;
+      const plan = clockCards[part]?.plan ?? null;
+      const key = plan ? wodKeyOf(session, part) : null;
+      if (stop?.events && plan && key) {
+        const fromCards = recordFromPlan({ plan, events: stop.events, date: session.date, part, key, totalSeconds: stop.seconds, rx: rxOrScaled === 'rx', family: cfg?.info.family, basePlan: cfg?.info.plan, heart: stop.heart });
+        if (fromCards) out.push(fromCards);
+        continue;
+      }
+      if (!cfg || !stop?.marks) continue;
       const record = buildSplitsRecord({ date: session.date, info: cfg.info, mode: stop.trackMode ?? cfg.info.defaultMode, marks: stop.marks, totalSeconds: stop.seconds, rx: rxOrScaled === 'rx', capped: stop.capped, heart: stop.heart });
       if (record) out.push(record);
     }
@@ -537,6 +549,13 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
   }
   /** Contra qué corriste hoy: la pauta de Rex si la aceptaste en el reloj, o tu fantasma de siempre. */
   function ghostOfRecord(record: WodSplitsRecord): Ghost | null {
+    // Con las tarjetas, la referencia son tus tiempos por movimiento de la vez anterior (si no corriste contra la pauta de Rex).
+    const previous = record.moves && !record.amrap ? clockCards[record.part]?.previous : null;
+    if (previous && !(session && pickClockStop(readClockRuns(session.date), record.part, wodParts.length)?.paceSeconds)) {
+      return { kind: 'parciales', date: previous.date, durations: previous.seconds, totalSeconds: previous.totalSeconds, rx: null };
+    }
+    // Un WOD con descansos o por bloques no se compara con nada más.
+    if (record.intervals) return null;
     const cfg = trackConfigs[record.part];
     if (!cfg || !session) return null;
     const stop = pickClockStop(readClockRuns(session.date), record.part, wodParts.length);
@@ -1580,7 +1599,7 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
       <Modal open={showReasons} onClose={() => setShowReasons(false)} title="Por qué tu sesión es así hoy">
         <CoachReasonsList reasons={session?.coachReasons ?? []} />
       </Modal>
-      {session && <TrainingTimer caps={clockCaps} track={trackConfigs} heartLabels={wodLabelsOf(session.blocks)} noWod={session.isRestDay || !session.blocks.some((b) => b.block === 'wod')} />}
+      {session && <TrainingTimer caps={clockCaps} track={trackConfigs} cards={clockCards} heartLabels={wodLabelsOf(session.blocks)} noWod={session.isRestDay || !session.blocks.some((b) => b.block === 'wod')} />}
       {otherDraft && (
         <SessionDeck
           today

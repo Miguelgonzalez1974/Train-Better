@@ -213,7 +213,7 @@ export function WeekDayModal({ profile, history, goals, date, todayIso, onClose,
           onRestChange?.();
         }}
       />
-      {previewClock && <TrainingTimer scope="preview" caps={previewClock.caps} track={previewClock.track} />}
+      {previewClock && <TrainingTimer scope="preview" caps={previewClock.caps} track={previewClock.track} cards={previewClock.cards} />}
     </>
   );
 }

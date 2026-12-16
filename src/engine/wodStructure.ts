@@ -343,11 +343,32 @@ export function programmedBlocks(format: string): { minutes: number; restMinutes
   const rest = between ? rests[0].min * (n - 1) : rests.reduce((s, r) => s + r.min, 0);
   return { minutes: work + rest, restMinutes: rest, blocks: n };
 }
+/**
+ * «(2 sets 30/25 cal rest 90s, 3 sets 20/15 cal rest 60s, …)»: cada serie con sus calorías (la cifra de hombres) y su descanso. null si el texto
+ * no es así.
+ */
+export function setsByCalories(format: string): { cal: number; restSeconds: number }[] | null {
+  const groups = [...format.matchAll(/(\d+) sets (\d+)\/\d+ cal rest (\d+)s/gi)];
+  if (groups.length === 0) return null;
+  return groups.flatMap((g) => Array.from({ length: Number(g[1]) }, () => ({ cal: Number(g[2]), restSeconds: Number(g[3]) })));
+}
+
+/** Segundos por caloría para sumar el tiempo de esas series (ver `wodProfile`, que usa 3,3-3,4 en remo y bici). */
+const CAL_SECONDS = 3.35;
+
 /** Un texto cualquiera de benchmark -> estructura. `capMinutes`: tope declarado, si lo hay. */
 export function structureFromBenchmark(format: string, movementIds: string[], capMinutes: number | null): WodStructure {
   const f = format.replace(/\s+/g, ' ').trim();
   const lower = f.toLowerCase();
   const partner = /parejas?|partner|\bteam\b|equipos?/.test(lower);
+  // Series por calorías con su descanso: todas las máquinas en cada serie. Sin esto se leía una sola pasada sin cantidades («2 minutos»).
+  const sets = setsByCalories(f);
+  if (sets && movementIds.length > 0) {
+    const work = sets.flatMap((s) => movementIds.map((id) => ({ movementId: id, label: id, amount: s.cal, unit: 'cal' as const })));
+    const restMinutes = sets.slice(0, -1).reduce((sum, s) => sum + s.restSeconds, 0) / 60;
+    const fixedMinutes = Math.round((work.reduce((sum, l) => sum + l.amount * CAL_SECONDS + 4, 0) / 60 + restMinutes) * 2) / 2;
+    return { kind: 'forTime', fixedMinutes, restMinutes, coverage: 'full', partner, work };
+  }
   let kind: StructureKind = 'forTime';
   let fixedMinutes: number | null = null;
   let rounds = 1;
@@ -379,6 +400,8 @@ export function structureFromBenchmark(format: string, movementIds: string[], ca
     // AMRAP mezclado con partes "for time" o con trabajo de otro tipo: es un AMRAP, pero el tiempo total no se sabe.
     kind = 'amrap';
   } else if (roundsM) rounds = Number(roundsM[1]);
+  // «3 series (descanso 2:00 entre series): …»: el cuerpo se hace entero en cada serie («2 sets: 3 rondas: …», seis veces).
+  const series = kind === 'forTime' ? Number(lower.match(/^(\d+) (?:series|sets)\b/)?.[1] ?? 1) : 1;
   // Cuerpo: lo que va tras los dos puntos de la cabecera; si no hay, el texto entero.
   const colon = f.indexOf(':');
   const hasHeader = colon > 0 && colon < 70 && /for time|amrap|emom|rondas|rounds|reps|escalera|parejas|series|min/i.test(f.slice(0, colon));
@@ -425,12 +448,12 @@ export function structureFromBenchmark(format: string, movementIds: string[], ca
   if (itemLadder && itemLadder.length > 1) {
     for (let s = 0; s < itemLadder.length; s++) work.push(...once(s));
   } else if (kind === 'forTime') {
-    for (let r = 0; r < rounds; r++) work.push(...once());
+    for (let r = 0; r < rounds * series; r++) work.push(...once());
   } else {
     work.push(...once());
   }
-  const restMatch = lower.match(/descans\w*\s*(?:de\s*)?(\d+)\s*min|(\d+)\s*min(?:utos)?\s*de\s*descanso|rest\s*(\d+)\s*min/);
-  const restPer = restMatch ? Number(restMatch[1] ?? restMatch[2] ?? restMatch[3]) : 0;
+  const restMatch = lower.match(/descans\w*\s*(?:de\s*)?(\d+):(\d{2})|descans\w*\s*(?:de\s*)?(\d+)\s*min|(\d+)\s*min(?:utos)?\s*de\s*descanso|rest\s*(\d+)\s*min/);
+  const restPer = restMatch ? (restMatch[1] !== undefined ? clock(restMatch[1], restMatch[2]) : Number(restMatch[3] ?? restMatch[4] ?? restMatch[5])) : 0;
   void capMinutes;
-  return { kind, fixedMinutes, restMinutes: blockRest ?? restPer * Math.max(0, rounds - 1), coverage, partner, work };
+  return { kind, fixedMinutes, restMinutes: blockRest ?? restPer * Math.max(0, (series > 1 ? series : rounds) - 1), coverage, partner, work };
 }

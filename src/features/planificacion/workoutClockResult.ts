@@ -1,4 +1,5 @@
 import type { WodScoreType } from '../../data/athlete/types';
+import type { ClockEvent } from '../../engine/wodClockPlan';
 import type { WodResultForm } from '../../engine/wodScoring';
 
 /**
@@ -18,6 +19,8 @@ export interface ClockStop {
   /** Modo fantasma: los segundos del cronómetro en que se cerró cada tramo, y si eran rondas o movimientos (ver `engine/wodGhost.ts`). */
   marks?: number[];
   trackMode?: 'ronda' | 'movimiento';
+  /** Con la tira de tarjetas: cada toque (movimiento hecho o descanso saltado), ver `engine/wodClockPlan.ts`. */
+  events?: ClockEvent[];
   /** Corriste contra la pauta de ritmo de Rex (segundos por ronda): el resumen del WOD compara contra ella y no contra tu mejor marca. */
   paceSeconds?: number;
   /** El registro de pulso de esta tanda (ver `WodSplitsRecord.heart`). */

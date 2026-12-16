@@ -287,7 +287,8 @@ export function pickGhost(args: {
   const bestRecord = (match: (r: WodSplitsRecord) => boolean) => {
     let best: { durations: number[]; record: WodSplitsRecord } | null = null;
     for (const r of byId.values()) {
-      if (!match(r) || r.date >= todayIso || r.capped) continue;
+      // Los de un WOD con descansos o por bloques no son rondas seguidas: solo se comparan consigo mismos (ver `wodClockPlan`).
+      if (!match(r) || r.date >= todayIso || r.capped || r.intervals) continue;
       const durations = durationsFor(r, info, mode);
       if (!durations || sum(durations) <= 0) continue;
       const better = !best || (amrap ? durations.length > best.durations.length || (durations.length === best.durations.length && sum(durations) < sum(best.durations)) : sum(durations) < sum(best.durations));

@@ -5,6 +5,7 @@ import { originalWodTextOf } from './wodExplain';
 import { wodIntervalsOf } from './wodIntervals';
 import { getWodProfile } from './wodProfile';
 import { getWodScoreType } from './wodScoring';
+import { setsByCalories } from './wodStructure';
 
 /**
  * El límite de tiempo de un WOD, para el reloj de entreno. Hay dos clases:
@@ -85,6 +86,8 @@ export function wodTimeCapFor(session: DailySession, part: 1 | 2 = 1): WodCap | 
   const entries = partEntries(session, part);
   const first = entries[0];
   if (!first || getWodScoreType(session, part) !== 'time' || wodIntervalsOf(first.format, first.notes)) return null;
+  // Con descansos entre series, un tope sugerido para el conjunto no dice nada.
+  if (setsByCalories(first.format ?? '')) return null;
   const target = entries.find((b) => b.wodTarget?.unit === 'seconds' && b.wodTarget.high > 0)?.wodTarget;
   const catalogId = catalogIdOf(entries);
   const expected = catalogId ? getWodProfile(catalogId)?.expectedMin : null;

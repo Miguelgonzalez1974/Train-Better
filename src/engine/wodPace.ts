@@ -68,7 +68,7 @@ export function paceTip(args: { info: WodTrackInfo; todayIso: string; history: S
   const byId = new Map<string, WodSplitsRecord>();
   for (const r of [...ghosts, ...history.flatMap((h) => h.wodSplits ?? [])]) byId.set(`${r.date}|${r.part}`, r);
   const similar = [...byId.values()]
-    .filter((r) => r.date < todayIso && !r.capped && !r.amrap)
+    .filter((r) => r.date < todayIso && !r.capped && !r.amrap && !r.intervals)
     .map((record) => ({ record, times: roundTimes(record, rounds) }))
     .filter((s): s is { record: WodSplitsRecord; times: number[] } => s.times !== null && s.times.every((t) => t > 0))
     .sort((a, b) => (a.record.date < b.record.date ? 1 : a.record.date > b.record.date ? -1 : 0))

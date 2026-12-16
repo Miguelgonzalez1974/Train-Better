@@ -12,6 +12,8 @@ import { HeartRatePanel, StripBpm, useShownBpm } from './HeartRate';
 import { WodHeartCard } from './WodHeartCard';
 import { wodHeart } from '../../lib/wodHeartRecorder';
 import { CurveNotice } from '../shell/CurveNotice';
+import { planSeconds, planSimple, planSingleAmrap, planState, planTap, planHasRest, type ClockEvent, type ClockPlan, type PlanState } from '../../engine/wodClockPlan';
+import { WodCards } from './WodCards';
 import { amrapDeltaText, amrapStanding, deltaText, ghostPosition, liveDelta, marksToSegments, trackTotal, withReps, type Ghost, type TrackMode, type WodTrackInfo } from '../../engine/wodGhost';
 import { paceGhost, type PaceTip } from '../../engine/wodPace';
 
@@ -25,6 +27,12 @@ export interface TrackConfig {
   ghostDefaultOff: boolean;
   /** La pauta de ritmo de Rex para este WOD (ver `engine/wodPace.ts`), o null si no tiene nada que decir. */
   paceFor?: () => PaceTip | null;
+}
+
+/** La tira de tarjetas de una parte del WOD (ver `engine/wodClockPlan.ts`): los tramos y tus tiempos por movimiento de la vez anterior. */
+export interface CardsConfig {
+  plan: ClockPlan;
+  previous: { date: string; seconds: number[]; totalSeconds: number } | null;
 }
 
 /** Cuántas casillas de ronda caben en la cinta de un AMRAP (si haces más, la cinta se desplaza). */
@@ -662,12 +670,15 @@ function TabataConfigRow({
 export function TrainingTimer({
   caps,
   track,
+  cards,
   heartLabels,
   noWod = false,
   scope = 'main',
 }: {
   caps?: Partial<Record<1 | 2, WodCap | null>>;
   track?: Partial<Record<1 | 2, TrackConfig | null>>;
+  /** La tira de tarjetas de cada parte: un toque por movimiento y los descansos como tramos. */
+  cards?: Partial<Record<1 | 2, CardsConfig | null>>;
   /** De qué entreno es el pulso que se graba, por parte del WOD (ver `wodLabelsOf`). */
   heartLabels?: Partial<Record<1 | 2, string>>;
   /** El día no tiene WOD (descanso, o sin WOD): el cronómetro de entreno es siempre «otra cosa». */
@@ -764,7 +775,7 @@ export function TrainingTimer({
   useEffect(() => {
     if (noWod) setOther((o) => o ?? CLOCK_OTHER_DEFAULT);
   }, [noWod]);
-  const runPart: 1 | 2 = workoutRunRef.current >= 1 && caps?.[2] ? 2 : 1;
+  const runPart: 1 | 2 = workoutRunRef.current >= 1 && (caps?.[2] || cards?.[2]) ? 2 : 1;
   const suggestedCap = other !== null ? null : (caps?.[runPart] ?? null);
   const effectiveCap: WodCap | null =
     other !== null || capOverride === null ? null : typeof capOverride === 'number' ? { seconds: capOverride, kind: suggestedCap?.kind ?? 'cap', soft: suggestedCap?.soft } : suggestedCap;
@@ -778,16 +789,33 @@ export function TrainingTimer({
   const [trackModeSel, setTrackModeSel] = useState<TrackMode | null>(null);
   const [ghostSel, setGhostSel] = useState<boolean | null>(null);
   const [marks, setMarks] = useState<number[]>([]);
-  const trackOn = trackCfg !== null && !trackOff;
-  const trackMode: TrackMode = trackCfg ? (trackModeSel && trackCfg.info.modes.includes(trackModeSel) ? trackModeSel : trackCfg.info.defaultMode) : 'ronda';
+  // La tira de tarjetas: manda sobre la cinta, salvo que en un WOD sin descansos se elija «Por rondas».
+  const cardsCfg = other !== null ? null : (cards?.[runPart] ?? null);
+  const [events, setEvents] = useState<ClockEvent[]>([]);
+  const cardsPlain = cardsCfg !== null && (planSimple(cardsCfg.plan) || planSingleAmrap(cardsCfg.plan));
+  const cardsOn = cardsCfg !== null && !trackOff && !(cardsPlain && trackCfg !== null && trackModeSel === 'ronda');
+  const trackOn = trackCfg !== null && !trackOff && !cardsOn;
+  const trackMode: TrackMode = trackCfg
+    ? cardsOn
+      ? 'movimiento'
+      : trackModeSel && trackCfg.info.modes.includes(trackModeSel)
+        ? trackModeSel
+        : trackCfg.info.defaultMode
+    : 'ronda';
+  // Con qué se compara (fantasma o pauta): la cinta, o las tarjetas de un WOD de principio a fin.
+  const ghostCfg = trackCfg !== null && !trackOff && (!cardsOn || cardsPlain) ? trackCfg : null;
   const trackSegments = trackCfg ? trackTotal(trackCfg.info, trackMode) : 0;
   const cycleLen = trackCfg && trackMode === 'movimiento' ? trackCfg.info.movements.length : 1;
-  const ghostEnabled = ghostSel === null ? Boolean(trackCfg) && !trackCfg!.ghostDefaultOff : ghostSel;
+  const ghostEnabled = ghostSel === null ? !trackCfg?.ghostDefaultOff : ghostSel;
   // La pauta de Rex (solo con la cinta puesta, sin empezar, y no en un día suave: ahí no se empuja): si la aceptas, es el fantasma de hoy.
   const [paceSel, setPaceSel] = useState<'on' | 'off' | null>(null);
-  const paceTip = trackOn && trackCfg && !trackCfg.ghostDefaultOff ? (trackCfg.paceFor?.() ?? null) : null;
+  const paceTip = ghostCfg && !ghostCfg.ghostDefaultOff ? (ghostCfg.paceFor?.() ?? null) : null;
   const paceOn = paceSel === 'on' && paceTip !== null;
-  const ghostAvailable = trackOn && trackCfg ? (paceOn ? paceGhost(paceTip!.pace, trackCfg.info, trackMode) : trackCfg.ghostFor(trackMode)) : null;
+    // Con las tarjetas, la mejor referencia son tus propios tiempos por movimiento la vez que hiciste este WOD (salvo en un AMRAP, que va por rondas).
+  const ownGhost: Ghost | null =
+    cardsOn && !paceOn && !planSingleAmrap(cardsCfg!.plan) && cardsCfg!.previous ? { kind: 'parciales', date: cardsCfg!.previous.date, durations: cardsCfg!.previous.seconds, totalSeconds: cardsCfg!.previous.totalSeconds, rx: null } : null;
+  const ghostMode: TrackMode = cardsOn && trackCfg?.info.kind === 'amrap' ? 'ronda' : trackMode;
+  const ghostAvailable = ownGhost ?? (ghostCfg ? (paceOn ? paceGhost(paceTip!.pace, ghostCfg.info, ghostMode) : ghostCfg.ghostFor(ghostMode)) : null);
   const ghost = ghostEnabled ? ghostAvailable : null;
   const trackFinished = trackOn && marks.length >= trackSegments && trackSegments > 0;
   const roundsRef = useRef(0);
@@ -847,10 +875,14 @@ export function TrainingTimer({
     const heart = mark ? { heart: { startedAt: mark.startedAt, offsetSec: Math.max(0, Math.round(mark.activeSec - workoutElapsed)) } } : {};
     recordClockStop(
       workoutRunRef.current,
-      trackOn && marks.length > 0 ? { ...stop, ...heart, marks, trackMode, ...(paceOn && ghostEnabled ? { paceSeconds: paceTip!.pace } : {}) } : { ...stop, ...heart },
+      cardsOn && events.length > 0
+        ? { ...stop, ...heart, events, trackMode: 'movimiento', ...(paceOn && ghostEnabled ? { paceSeconds: paceTip!.pace } : {}) }
+        : trackOn && marks.length > 0
+          ? { ...stop, ...heart, marks, trackMode, ...(paceOn && ghostEnabled ? { paceSeconds: paceTip!.pace } : {}) }
+          : { ...stop, ...heart },
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [workoutRunning, workoutElapsed, rounds, capContinued, marks]);
+  }, [workoutRunning, workoutElapsed, rounds, capContinued, marks, events]);
 
   // Mientras corre, se anota cada pocos segundos hasta dónde marca: si luego se cierra el reloj sin parar (o se sigue tras una pausa), el cierre de la
   // sesión sabe que el tiempo del WOD pudo ser mayor que el de la última parada y lo avisa.
@@ -900,6 +932,7 @@ export function TrainingTimer({
     warnedRef.current = false;
     capSnapshotRef.current = null;
     setMarks([]);
+    setEvents([]);
     setCapHit(false);
     setCapContinued(false);
     // El cap de la tanda nueva vuelve a ser el de su WOD (la parte 2 de un doble WOD puede tener otro).
@@ -937,6 +970,112 @@ export function TrainingTimer({
       if (screenLockOn) wakeLock.request();
     }
   };
+  // -------------------------------------------------------------------------------------------
+  // La tira de tarjetas
+  // -------------------------------------------------------------------------------------------
+  const cardsPlan = cardsOn ? cardsCfg!.plan : null;
+  const cardsState = cardsPlan ? planState(cardsPlan, events, workoutElapsed) : null;
+  /** Rondas para el resultado: las vueltas dadas en un AMRAP; en lo demás, los tramos de trabajo terminados. */
+  const roundsOfState = (plan: ClockPlan, state: PlanState) =>
+    plan.phases.reduce((sum, p, i) => sum + (p.kind !== 'work' ? 0 : p.loop ? Math.floor(state.splits.filter((x) => x.phase === i).length / p.moves.length) : i < state.phase ? 1 : 0), 0);
+  const tapCard = () => {
+    if (!cardsPlan || !workoutRunning) return;
+    const elapsed = workoutStartRef.current != null ? (Date.now() - workoutStartRef.current) / 1000 : workoutElapsed;
+    const at = Math.round(elapsed * 10) / 10;
+    const type = planTap(cardsPlan, planState(cardsPlan, events, at));
+    if (!type) return;
+    const next = [...events, { at, type }];
+    const after = planState(cardsPlan, next, at);
+    setEvents(next);
+    setRounds(roundsOfState(cardsPlan, after));
+    if (after.finished) {
+      workoutStartRef.current = null;
+      setWorkoutElapsed(at);
+      setWorkoutRunning(false);
+      wakeLock.release();
+      beep(660, 700);
+      navigator.vibrate?.([200, 100, 200]);
+    } else navigator.vibrate?.(40);
+  };
+  const undoCard = () => {
+    if (!cardsPlan || events.length === 0) return;
+    const wasFinished = Boolean(cardsState?.finished) && planSeconds(cardsPlan) === null;
+    const next = events.slice(0, -1);
+    setEvents(next);
+    setRounds(roundsOfState(cardsPlan, planState(cardsPlan, next, workoutElapsed)));
+    if (wasFinished) {
+      setWorkoutRunning(true);
+      if (screenLockOn) wakeLock.request();
+    }
+  };
+  const cardPhase = cardsPlan && cardsState ? (cardsPlan.phases[cardsState.phase] ?? null) : null;
+  const phaseLeft = cardPhase?.seconds !== undefined ? Math.max(0, cardsState!.phaseStart + cardPhase.seconds - workoutElapsed) : null;
+  // Al cambiar de tramo suena distinto según toque parar o volver; en los últimos 3 segundos de un tramo, un pitido corto.
+  const phaseRef = useRef(0);
+  useEffect(() => {
+    const now = cardsState?.phase ?? 0;
+    const previous = cardsPlan?.phases[phaseRef.current];
+    const changed = now !== phaseRef.current;
+    phaseRef.current = now;
+    if (!changed || !workoutRunning || !cardPhase) return;
+    if (cardPhase.kind === 'rest') beep(520, 600);
+    else if (previous?.kind === 'rest' || previous?.seconds !== undefined) beep(880, 700);
+    else return;
+    navigator.vibrate?.([250, 100, 250]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cardsState?.phase]);
+  // Un AMRAP de un solo tramo ya avisa con su último minuto y su final.
+  const countdown = workoutRunning && phaseLeft !== null && cardsPlan !== null && !planSingleAmrap(cardsPlan) ? Math.ceil(phaseLeft) : null;
+  useEffect(() => {
+    if (countdown !== null && countdown > 0 && countdown <= 3) {
+      beep(880, 150);
+      navigator.vibrate?.(60);
+    }
+  }, [countdown]);
+
+  const cardsView = (() => {
+    if (!cardsPlan || !cardsState) return null;
+    const single = planSingleAmrap(cardsPlan);
+    const resting = cardPhase?.kind === 'rest';
+    // Lo que enseña la cifra grande en vez del total: el descanso que queda, o lo que queda del bloque.
+    const block = !single && phaseLeft !== null && workoutElapsed >= 1;
+    const intervals = !planSimple(cardsPlan) && !single;
+    const durations = ghost?.durations ?? null;
+    const workMoves = cardsPlan.phases.reduce((n, p) => n + p.moves.length, 0);
+    const perMove = durations && !single && durations.length === workMoves ? durations : null;
+    let delta: number | null = null;
+    let deltaLabel: string | null = null;
+    if (single && durations && cardsState.lap > 0) {
+      const size = cardsPlan.phases[0].moves.length;
+      const laps = cardsState.splits.reduce<number[]>((acc, _x, i) => (i % size === size - 1 ? [...acc, (acc[acc.length - 1] ?? 0) + cardsState.splits.slice(i - size + 1, i + 1).reduce((t, y) => t + y.seconds, 0)] : acc), []);
+      const standing = amrapStanding(durations, laps, workoutElapsed);
+      delta = standing.extraRounds > 0 ? 1 : standing.delta;
+      deltaLabel = amrapDeltaText(standing);
+    } else if (perMove && cardsState.splits.length > 0) {
+      delta = perMove.slice(0, cardsState.splits.length).reduce((t, v) => t + v, 0) - cardsState.splits.reduce((t, x) => t + x.seconds, 0);
+      deltaLabel = deltaText(delta);
+    }
+    const group = cardPhase?.group ?? cardsPlan.groups - 1;
+    const groupTime = cardsState.splits.filter((x) => cardsPlan.phases[x.phase].group === group).reduce((t, x) => t + x.seconds, 0) + (cardPhase?.kind === 'work' && !single ? workoutElapsed - cardsState.moveStart : 0);
+    const roundLine = single ? `Ronda ${cardsState.lap + 1}` : cardsPlan.groups > 1 ? `${cardsPlan.word} ${group + 1} de ${cardsPlan.groups} · ${mmss(groupTime)}` : `${cardsState.splits.length} de ${workMoves}`;
+    const tap = cardsState.finished ? null : planTap(cardsPlan, cardsState);
+    const move = cardPhase?.kind === 'work' ? cardPhase.moves[cardsState.move] : null;
+    return {
+      roundLine,
+      delta,
+      deltaText: deltaLabel,
+      neutral: Boolean(trackCfg?.ghostDefaultOff),
+      resting,
+      intervals,
+      label: cardsState.finished ? 'WOD terminado' : resting ? 'Descansa' : intervals && workoutElapsed >= 1 ? 'Trabaja' : null,
+      time: resting || block ? mmss(Math.ceil(phaseLeft ?? 0)) : null,
+      total: resting || block ? `Total ${mmss(workoutElapsed)}` : null,
+      buttonLabel: cardsState.finished ? 'WOD terminado' : tap === 'skip' ? 'Saltar descanso' : tap === 'done' ? `${move!.name} hecho` : 'Sigue hasta que acabe',
+      canTap: workoutRunning && tap !== null,
+      previous: ghost && perMove ? perMove : null,
+    };
+  })();
+
   const setScreenLock = (on: boolean) => {
     setScreenLockOn(on);
     try {
@@ -1207,7 +1346,9 @@ export function TrainingTimer({
   const view = capView(workoutElapsed, effectiveCap, capHit);
   const capLeft = view ? view.left : null;
   const lastMinute = Boolean(view?.lastMinute);
-  const capWord = effectiveCap?.kind === 'amrap' ? 'Fin del AMRAP' : 'CAP';
+    const byIntervals = cardsCfg !== null && planHasRest(cardsCfg.plan) && planSeconds(cardsCfg.plan) !== null;
+  const capWord = byIntervals ? 'WOD terminado' : effectiveCap?.kind === 'amrap' ? 'Fin del AMRAP' : 'CAP';
+  const capName = byIntervals ? 'total' : effectiveCap?.kind === 'amrap' ? 'AMRAP' : effectiveCap?.soft ? 'sugerido' : 'cap';
   const capProgress = view?.progress ?? 0;
   const overCap = view?.over ?? 0;
 
@@ -1378,21 +1519,23 @@ export function TrainingTimer({
       return (
         <FullscreenClock
           {...common}
-          label={capHit ? capWord : lastMinute ? 'Último minuto' : (other ?? 'Entreno')}
+          label={capHit ? capWord : (cardsView?.label ?? (lastMinute ? 'Último minuto' : (other ?? 'Entreno')))}
           sub={
-            effectiveCap
+            cardsView?.total
+              ? cardsView.total
+              : effectiveCap
               ? capHit
                 ? overCap > 0
                   ? `+${mmss(overCap)} sobre el límite`
                   : 'Reloj parado'
                 : effectiveCap.soft && (capLeft ?? 0) <= 0
                   ? `Pasado el tope sugerido (${mmss(effectiveCap.seconds)})`
-                  : `Quedan ${mmss(capLeft ?? 0)} · ${effectiveCap.kind === 'amrap' ? 'AMRAP' : effectiveCap.soft ? 'sugerido' : 'cap'} ${mmss(effectiveCap.seconds)}`
+                  : `Quedan ${mmss(capLeft ?? 0)} · ${capName} ${mmss(effectiveCap.seconds)}`
               : undefined
           }
-          time={mmss(workoutElapsed)}
-          tone={capHit || lastMinute ? 'orange' : 'neon'}
-          tint={capHit}
+          time={cardsView?.time ?? mmss(workoutElapsed)}
+          tone={cardsView?.resting ? 'gold' : capHit || lastMinute ? 'orange' : 'neon'}
+          tint={capHit || Boolean(cardsView?.resting)}
           progress={effectiveCap ? { value: capProgress, warn: capHit || lastMinute } : undefined}
           primary={{
             label: workoutRunning ? 'Pausa' : capHit ? 'Seguir cronometrando' : workoutElapsed > 0 ? 'Reanudar' : 'Empezar',
@@ -1400,9 +1543,23 @@ export function TrainingTimer({
             onClick: handleWorkoutButton,
           }}
           onReset={resetWorkout}
-          rounds={trackView ? undefined : { value: rounds, onAdd: () => setRounds((r) => r + 1), onSub: () => setRounds((r) => Math.max(0, r - 1)) }}
+          rounds={trackView || cardsView ? undefined : { value: rounds, onAdd: () => setRounds((r) => r + 1), onSub: () => setRounds((r) => Math.max(0, r - 1)) }}
           track={
-            trackView
+            cardsView
+              ? {
+                  ribbon: <WodCards big plan={cardsPlan!} state={cardsState!} elapsed={workoutElapsed} previous={cardsView.previous} onTapActive={cardsView.canTap ? tapCard : undefined} />,
+                  ribbonWide: <WodCards big wide plan={cardsPlan!} state={cardsState!} elapsed={workoutElapsed} previous={cardsView.previous} onTapActive={cardsView.canTap ? tapCard : undefined} />,
+                  roundLine: cardsView.roundLine,
+                  delta: cardsView.deltaText,
+                  deltaGood: (cardsView.delta ?? 0) >= 0,
+                  neutral: cardsView.neutral,
+                  buttonLabel: cardsView.buttonLabel,
+                  finished: !cardsView.canTap,
+                  canUndo: events.length > 0,
+                  onTap: tapCard,
+                  onUndo: undoCard,
+                }
+              : trackView
               ? {
                   ribbon: <WodRibbon big labels={trackView.labels} widths={trackView.widths} doneCount={trackView.doneCount} deltas={trackView.deltas} ghostAt={trackView.ghostAt} activeDetail={trackView.activeDetail} onTapActive={workoutRunning ? closeSegment : undefined} />,
                   ribbonWide: <WodRibbon big wide roundStrip={trackView.roundStrip} labels={trackView.labels} widths={trackView.widths} doneCount={trackView.doneCount} deltas={trackView.deltas} ghostAt={trackView.ghostAt} activeDetail={trackView.activeDetail} onTapActive={workoutRunning ? closeSegment : undefined} />,
@@ -1486,9 +1643,9 @@ export function TrainingTimer({
       };
     } else if (workoutRunning) {
       strip = {
-        label: lastMinute ? 'Último minuto' : (other ?? 'Entreno'),
-        time: mmss(workoutElapsed),
-        sub: [trackView?.deltaText, effectiveCap ? `${effectiveCap.kind === 'amrap' ? 'AMRAP' : effectiveCap.soft ? 'sugerido' : 'cap'} ${mmss(effectiveCap.seconds)}` : null].filter(Boolean).join(' · ') || undefined,
+        label: cardsView?.label ?? (lastMinute ? 'Último minuto' : (other ?? 'Entreno')),
+        time: cardsView?.time ?? mmss(workoutElapsed),
+        sub: [cardsView?.total ?? cardsView?.deltaText ?? trackView?.deltaText, effectiveCap ? `${capName} ${mmss(effectiveCap.seconds)}` : null].filter(Boolean).join(' · ') || undefined,
         tone: lastMinute ? 'orange' : 'neon',
         mode: 'workout',
         running: true,
@@ -1693,7 +1850,9 @@ export function TrainingTimer({
             onChange={setCapOverride}
           />
           )}
-          <PanelClock time={mmss(workoutElapsed)} orange={capHit || lastMinute} small={Boolean(trackView && trackView.labels.length > 6)} />
+          {cardsView?.label && <p className={`text-center text-sm font-bold uppercase tracking-[0.14em] ${cardsView.resting ? 'text-sky-400' : 'text-brand-orange'}`}>{cardsView.label}</p>}
+          <PanelClock time={cardsView?.time ?? mmss(workoutElapsed)} orange={capHit || lastMinute} small={Boolean(cardsView || (trackView && trackView.labels.length > 6))} />
+          {cardsView?.total && <p className="mb-1 text-center text-xs text-neutral-400">{cardsView.total}</p>}
           {effectiveCap && (
             <div className="mb-2">
               <div className="h-2.5 overflow-hidden rounded-full bg-white/10" role="progressbar" aria-label="Avance hasta el límite de tiempo" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(capProgress * 100)}>
@@ -1718,8 +1877,9 @@ export function TrainingTimer({
 
           {trackCfg && !workoutRunning && workoutElapsed < 1 && (
             <TrackSetup
-              cfg={trackCfg}
-              on={trackOn}
+              // Con descansos o bloques no hay «por rondas»: solo la tira.
+              cfg={cardsCfg && !cardsPlain ? { ...trackCfg, info: { ...trackCfg.info, modes: ['movimiento'] } } : trackCfg}
+              on={trackOn || cardsOn}
               onOn={(v) => setTrackOff(!v)}
               mode={trackMode}
               onMode={setTrackModeSel}
@@ -1728,13 +1888,21 @@ export function TrainingTimer({
               onGhostOn={setGhostSel}
             />
           )}
+          {!trackCfg && cardsCfg && !workoutRunning && workoutElapsed < 1 && (
+            <div className="mb-2 flex items-center justify-between rounded-lg bg-white/5 px-3 py-2">
+              <span className="text-xs font-semibold text-neutral-300">Cronometrar por tramos</span>
+              <button role="switch" aria-checked={cardsOn} aria-label="Cronometrar por tramos" onClick={() => setTrackOff(cardsOn)} className={`relative h-5 w-9 shrink-0 rounded-full transition-colors duration-200 ${cardsOn ? 'bg-brand-neon' : 'bg-white/15'}`}>
+                <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-black/80 transition-transform duration-200 ${cardsOn ? 'translate-x-4' : 'translate-x-0.5'}`} />
+              </button>
+            </div>
+          )}
 
           {trackCfg && !workoutRunning && workoutElapsed < 1 && paceTip && paceSel !== 'off' && (
             <RexPaceCard tip={paceTip} active={paceOn} onUse={() => setPaceSel('on')} onDismiss={() => setPaceSel('off')} onRemove={() => setPaceSel('off')} />
           )}
 
           {/* Con la cinta en marcha el panel necesita la altura para el reloj, la cinta y el botón: la pantalla ya está activa y no hace falta repetirlo. */}
-          {!(trackView && workoutRunning) && (
+          {!((trackView || cardsView) && workoutRunning) && (
             <>
               <ScreenLockToggle screenLockOn={screenLockOn} supported={wakeLock.supported} onChange={setScreenLock} />
               <WakeLockStatusLine supported={wakeLock.supported} screenLockOn={screenLockOn} running={workoutRunning} held={wakeLock.held} />
@@ -1742,6 +1910,27 @@ export function TrainingTimer({
           )}
 
           {/* Modo fantasma: la cinta de tramos y un botón grande que cierra el tramo activo (sustituyen al contador de rondas). */}
+          {cardsView && (
+            <div className="my-2.5 flex min-w-0 flex-col gap-2" aria-live="polite">
+              <div className="flex items-baseline justify-between gap-2">
+                <p className={`text-lg font-bold tabular-nums ${cardsView.deltaText === null || cardsView.neutral ? 'text-neutral-300' : (cardsView.delta ?? 0) >= 0 ? 'text-brand-neon' : 'text-brand-orange'}`}>{cardsView.deltaText ?? ''}</p>
+                <p className="text-xs tabular-nums text-neutral-400">{cardsView.roundLine}</p>
+              </div>
+              <WodCards plan={cardsPlan!} state={cardsState!} elapsed={workoutElapsed} previous={cardsView.previous} onTapActive={cardsView.canTap ? tapCard : undefined} />
+              <div className="flex gap-1.5">
+                <button
+                  onClick={tapCard}
+                  disabled={!cardsView.canTap}
+                  className={`flex min-h-[3.5rem] flex-1 items-center justify-center rounded-xl px-3 text-base font-bold transition-colors active:opacity-80 disabled:opacity-40 ${cardsView.resting ? 'bg-sky-400/20 text-sky-400' : 'bg-brand-neon text-black'}`}
+                >
+                  {cardsView.buttonLabel}
+                </button>
+                <button onClick={undoCard} disabled={events.length === 0} className="rounded-xl bg-white/5 px-4 text-xs font-semibold text-neutral-300 transition-colors hover:bg-white/10 disabled:opacity-30">
+                  Deshacer
+                </button>
+              </div>
+            </div>
+          )}
           {trackView && (
             <div className="my-2.5 flex flex-col gap-2" aria-live="polite">
               <div className="flex items-baseline justify-between gap-2">
@@ -1772,7 +1961,7 @@ export function TrainingTimer({
 
           {/* Contador de rondas pensado para tocarlo en pleno WOD: cifra enorme y un "+1" grande (no hace
               falta apuntar); el "−" queda pequeño y aparte, solo para corregir un toque de más. */}
-          {!trackView && other === null && (
+          {!trackView && !cardsView && other === null && (
           <div className="my-2.5 flex gap-2">
             <button
               onClick={() => setRounds((r) => Math.max(0, r - 1))}
