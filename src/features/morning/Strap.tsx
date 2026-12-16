@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { Clock, Link2, Lock, RefreshCw, Unlink, Watch } from 'lucide-react';
+import { Link2, Lock, Watch } from 'lucide-react';
 import type { StrapNight } from '../../engine/strapNights';
+import { hoursText } from '../../engine/energy';
 import { addDaysIso } from '../../engine/periodization';
 import { clearIntervals, fetchNights, IntervalsError, isStrapMuted, loadIntervals, muteStrap, saveIntervals, type IntervalsCredentials, type IntervalsProblem } from '../../lib/intervals';
 
@@ -103,48 +104,61 @@ export function StrapTag() {
   );
 }
 
-/** Lo que pasa con la noche de hoy cuando no está: buscando, aún no ha llegado o ha fallado. Nada si ya ha llegado o no hay pulsera. */
-export function StrapNotice({ strap }: { strap: Strap }) {
+const DOT = { ok: 'bg-good', loading: 'bg-neutral-500', wait: 'bg-warn', off: 'bg-bad' };
+const LINE = 'flex items-center gap-2.5 rounded-xl bg-white/[0.05] px-3 py-2';
+const ACTION = 'shrink-0 rounded-lg bg-brand-orange px-2.5 py-1.5 text-[12px] font-semibold text-black';
+
+/** Lo que ha llegado de la noche, en pocas palabras: las horas; sin ellas, la HRV. */
+function arrived(night: StrapNight): string {
+  if (night.sleepHours !== undefined) return `noche recibida: ${hoursText(night.sleepHours)}`;
+  return night.hrv !== undefined ? `noche recibida: HRV ${Math.round(night.hrv)} ms` : 'noche recibida';
+}
+
+function Dot({ tone }: { tone: keyof typeof DOT }) {
+  return <span className={`h-2 w-2 shrink-0 rounded-full ${DOT[tone]}`} aria-hidden="true" />;
+}
+
+/**
+ * La línea de arriba del check-in: si la pulsera está conectada y si tu noche ha llegado, antes de contestar nada. «Conectada» solo dice que la clave
+ * está en este móvil; «recibida», que Zepp ya la ha mandado. Sin pulsera (y sin haberla usado nunca) no sale.
+ */
+export function StrapStatus({ strap }: { strap: Strap }) {
   const { state } = strap;
   if (strap.lost) {
     return (
       <div className="flex flex-col gap-2" data-testid="strap-lost">
-        <section className={BOX} aria-label="Pulsera desconectada">
-          <p className="flex items-center gap-2 text-[13px] font-semibold text-white">
-            <Unlink size={15} className="shrink-0 text-warn" aria-hidden="true" />
+        <div className={LINE} role="status">
+          <Dot tone="off" />
+          <p className="min-w-0 flex-1 text-[13px] leading-snug text-neutral-200">
             Pulsera desconectada en este móvil
+            <button type="button" onClick={strap.mute} className="block text-[12px] text-neutral-500 underline underline-offset-2 hover:text-white" data-testid="strap-mute">
+              No volver a avisar
+            </button>
           </p>
-          <p className="mt-1 text-[12px] leading-snug text-neutral-400">Tus horas, HRV y pulso no se están rellenando. Lo que ves en gris no es un dato tuyo.</p>
-          <button type="button" onClick={strap.mute} className="mt-1.5 py-1 text-[12px] text-neutral-500 underline underline-offset-2 hover:text-white" data-testid="strap-mute">
-            No volver a avisar
-          </button>
-        </section>
+        </div>
         <StrapConnection strap={strap} prominent />
       </div>
     );
   }
-  if (state.status === 'off' || state.status === 'ok') return null;
-  if (state.status === 'loading') {
-    return (
-      <p className="px-1 text-[12px] text-neutral-500" role="status" data-testid="strap-loading">
-        Buscando tu noche en la pulsera…
-      </p>
-    );
-  }
+  if (!strap.connected) return null;
+  const view =
+    state.status === 'ok'
+      ? { tone: 'ok' as const, testId: 'strap-ok', text: `Pulsera conectada · ${arrived(state.night)}` }
+      : state.status === 'pending'
+        ? { tone: 'wait' as const, testId: 'strap-notice', text: 'Pulsera conectada · tu noche no ha llegado, abre Zepp' }
+        : state.status === 'error'
+          ? { tone: 'wait' as const, testId: 'strap-notice', text: `Pulsera conectada, pero no puedo leerla. ${PROBLEM[state.problem]}` }
+          : { tone: 'loading' as const, testId: 'strap-loading', text: 'Pulsera conectada, buscando tu noche…' };
   return (
-    <section className={BOX} aria-label="Datos de la pulsera" data-testid="strap-notice">
-      <p className="flex items-center gap-2 text-[13px] font-semibold text-white">
-        <Clock size={15} className="shrink-0 text-brand-orange" aria-hidden="true" />
-        {state.status === 'pending' ? 'Aún no tengo tu noche' : 'No he podido leer tu noche'}
-      </p>
-      <p className="mt-1 text-[12px] leading-snug text-neutral-400">
-        {state.status === 'pending' ? 'Abre Zepp para sincronizar la pulsera y vuelve a probar. Mientras, puedes rellenarlo como siempre.' : PROBLEM[state.problem]}
-      </p>
-      <button type="button" onClick={strap.retry} className="mt-2 flex h-9 w-full items-center justify-center gap-1.5 rounded-xl bg-brand-orange text-[13px] font-semibold text-black">
-        <RefreshCw size={14} aria-hidden="true" />
-        Reintentar
-      </button>
-    </section>
+    <div className={LINE} role="status" data-testid={view.testId}>
+      <Dot tone={view.tone} />
+      <p className="min-w-0 flex-1 text-[13px] leading-snug text-neutral-200">{view.text}</p>
+      {view.tone === 'wait' && (
+        <button type="button" onClick={strap.retry} className={ACTION} data-testid="strap-retry">
+          Reintentar
+        </button>
+      )}
+    </div>
   );
 }
 

@@ -13,7 +13,7 @@ import { recoveryColor } from '../dashboard/RecoveryCard';
 import { ACCENT as EFFORT } from '../dashboard/StrainRing';
 import { BodyMap, SORE_COLOR } from './BodyMap';
 import { HrvInputs } from './HrvInputs';
-import { StrapConnection, StrapNotice, StrapTag, useStrap } from './Strap';
+import { StrapConnection, StrapStatus, StrapTag, useStrap } from './Strap';
 import { fillFromNight, usedStrap, withStrapNights, type StrapNight } from '../../engine/strapNights';
 import { hrvLogWith } from '../../engine/hrv';
 import type { HrvHistoryEntry } from '../../data/athlete/types';
@@ -304,6 +304,8 @@ export function MorningCard({ mode, onClose }: MorningCardProps) {
               </div>
             </div>
 
+            <StrapStatus strap={strap} />
+
             <div className="sticky top-0 z-10 -mx-1 flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-brand-bg/95 px-3 py-2 backdrop-blur" data-testid="morning-live" aria-live="polite">
               {preview && preview.readiness !== null ? (
                 <>
@@ -384,8 +386,6 @@ export function MorningCard({ mode, onClose }: MorningCardProps) {
                 </div>
               </section>
             ))}
-
-            <StrapNotice strap={strap} />
 
             <Section icon={<Moon size={13} aria-hidden="true" />} label="Sueño" color={SLEEP} aside={answers.hours === undefined ? undefined : night && answers.hours === night.sleepHours ? <StrapTag /> : answers.hours >= SLEEP_OK_FROM ? 'Ideal' : `Menos de ${SLEEP_OK_FROM} h`}>
               <div className="flex items-center justify-between gap-2">

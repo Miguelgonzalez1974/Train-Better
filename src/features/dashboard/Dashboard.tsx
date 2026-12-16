@@ -47,6 +47,7 @@ import { SleepMini } from './SleepMini';
 import { NutritionMini } from './NutritionMini';
 import { RecoveryMini } from './RecoveryMini';
 import { TestsMini } from './TestsMini';
+import { strapLink } from '../morning/strapLink';
 import { recoveryNow } from '../../engine/recoveryNow';
 import { ScannerScreen, type ScanChip } from '../scanner/ScannerScreen';
 import { buildLevelCard } from './myLevelModel';
@@ -1129,7 +1130,7 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
             <NightCard energy={dayEnergy} onPick={saveNight} />
           ) : null
         }
-        checkin={needCheckin ? <CheckinHero onOpen={onOpenMorning} /> : null}
+        checkin={needCheckin ? <CheckinHero onOpen={onOpenMorning} strap={strapLink(profile)} /> : null}
         // Antes de entrenar, de dónde sales, debajo de la sesión.
         morning={showMorning && !showSleep ? <MorningCard readiness={readiness} /> : null}
         tomorrow={

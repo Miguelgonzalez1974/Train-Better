@@ -37,7 +37,7 @@ export function MiniCard({
   icon: LucideIcon;
   tone: MiniTone;
   title: string;
-  subtitle?: string;
+  subtitle?: ReactNode;
   chip?: ReactNode;
   /** Algo más a la derecha del chip (un «Quitar», una flecha). */
   trailing?: ReactNode;
