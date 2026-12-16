@@ -12,7 +12,7 @@ import { HeartRatePanel, StripBpm, useShownBpm } from './HeartRate';
 import { WodHeartCard } from './WodHeartCard';
 import { wodHeart } from '../../lib/wodHeartRecorder';
 import { CurveNotice } from '../shell/CurveNotice';
-import { planSeconds, planSimple, planSingleAmrap, planState, planTap, planHasRest, type ClockEvent, type ClockPlan, type PlanState } from '../../engine/wodClockPlan';
+import { planSeconds, planSimple, planSingleAmrap, planState, ghostMark, planTap, planHasRest, type ClockEvent, type ClockPlan, type PlanState } from '../../engine/wodClockPlan';
 import { WodCards } from './WodCards';
 import { amrapDeltaText, amrapStanding, deltaText, ghostPosition, liveDelta, marksToSegments, trackTotal, withReps, type Ghost, type TrackMode, type WodTrackInfo } from '../../engine/wodGhost';
 import { paceGhost, type PaceTip } from '../../engine/wodPace';
@@ -1094,6 +1094,7 @@ export function TrainingTimer({
       buttonLabel: cardsState.finished ? 'WOD terminado' : tap === 'skip' ? 'Saltar descanso' : tap === 'done' ? `${move!.name} hecho` : 'Sigue hasta que acabe',
       canTap: workoutRunning && tap !== null,
       previous: ghost && perMove ? perMove : null,
+      ghost: durations ? ghostMark(cardsPlan, cardsState, workoutElapsed, durations) : null,
     };
   })();
 
@@ -1570,8 +1571,8 @@ export function TrainingTimer({
           track={
             cardsView
               ? {
-                  ribbon: <WodCards big plan={cardsPlan!} state={cardsState!} elapsed={workoutElapsed} previous={cardsView.previous} onTapActive={cardsView.canTap ? tapCard : undefined} />,
-                  ribbonWide: <WodCards big wide plan={cardsPlan!} state={cardsState!} elapsed={workoutElapsed} previous={cardsView.previous} onTapActive={cardsView.canTap ? tapCard : undefined} />,
+                  ribbon: <WodCards big plan={cardsPlan!} state={cardsState!} elapsed={workoutElapsed} previous={cardsView.previous} ghost={cardsView.ghost} gap={cardsView.delta} onTapActive={cardsView.canTap ? tapCard : undefined} />,
+                  ribbonWide: <WodCards big wide plan={cardsPlan!} state={cardsState!} elapsed={workoutElapsed} previous={cardsView.previous} ghost={cardsView.ghost} gap={cardsView.delta} onTapActive={cardsView.canTap ? tapCard : undefined} />,
                   roundLine: cardsView.roundLine,
                   delta: cardsView.deltaText,
                   deltaGood: (cardsView.delta ?? 0) >= 0,
@@ -1940,7 +1941,7 @@ export function TrainingTimer({
                 <p className={`text-lg font-bold tabular-nums ${cardsView.deltaText === null || cardsView.neutral ? 'text-neutral-300' : (cardsView.delta ?? 0) >= 0 ? 'text-brand-neon' : 'text-brand-orange'}`}>{cardsView.deltaText ?? ''}</p>
                 <p className="text-xs tabular-nums text-neutral-400">{cardsView.roundLine}</p>
               </div>
-              <WodCards plan={cardsPlan!} state={cardsState!} elapsed={workoutElapsed} previous={cardsView.previous} onTapActive={cardsView.canTap ? tapCard : undefined} />
+              <WodCards plan={cardsPlan!} state={cardsState!} elapsed={workoutElapsed} previous={cardsView.previous} ghost={cardsView.ghost} gap={cardsView.delta} onTapActive={cardsView.canTap ? tapCard : undefined} />
               <div className="flex gap-1.5">
                 <button
                   onClick={tapCard}

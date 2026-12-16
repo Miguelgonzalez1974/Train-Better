@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { AthleteProfile, DailySession } from '../data/athlete/types';
 import { serveCatalogWodBlocks } from './generateSession';
 import { wodTimeCapFor } from './wodCap';
-import { clockPlanFor, planHasRest, planSeconds, planState, planTap, previousMoveTimes, recordFromPlan, type ClockEvent, type ClockPlan } from './wodClockPlan';
+import { clockPlanFor, ghostMark, planHasRest, planSeconds, planState, planTap, previousMoveTimes, recordFromPlan, type ClockEvent, type ClockPlan } from './wodClockPlan';
 import { getWodProfile } from './wodProfile';
 
 const profile = { prs: {}, trainingDaysPerWeek: 5, macrocycles: [], goals: [], strengthPrograms: [], painFlags: [], readinessLog: [] } as unknown as AthleteProfile;
@@ -64,6 +64,37 @@ describe('la escalera de series por calorías (Invictus 27)', () => {
     expect(r.capped).toBeUndefined();
     expect(previousMoveTimes(plan, 'bm:x', [r], '2026-12-16')!.seconds).toHaveLength(18);
     expect(previousMoveTimes(plan, 'bm:otro', [r], '2026-12-16')).toBeNull();
+  });
+});
+
+describe('la raya del fantasma', () => {
+  const at = (plan: ClockPlan, events: ClockEvent[], elapsed: number, durations: number[]) => ghostMark(plan, planState(plan, events, elapsed), elapsed, durations);
+
+  it('en un WOD por tiempo está en la tarjeta que él hacía a esa hora', () => {
+    const fran = planOf('bm:fran')!;
+    const before = [60, 50, 40, 40, 30, 30];
+    expect(at(fran, [], 30, before)).toEqual({ card: 0, frac: 0.5, laps: 0 });
+    // Tú aún en la primera; él ya va por la mitad de la segunda.
+    expect(at(fran, [], 85, before)).toEqual({ card: 1, frac: 0.5, laps: 0 });
+    expect(at(fran, [], 900, before)).toEqual({ card: 5, frac: 1, laps: 0 });
+    // Sin un tiempo por tarjeta no hay raya.
+    expect(at(fran, [], 30, [100, 100, 100])).toBeNull();
+  });
+
+  it('en los descansos espera contigo', () => {
+    const plan = planOf('bm:invictus-27')!;
+    const before = Array.from({ length: 18 }, () => 60);
+    const events = [done(50), done(100)];
+    expect(at(plan, events, 100, before)).toEqual(at(plan, events, 160, before));
+  });
+
+  it('en un AMRAP aparece al acabar tu primera ronda y dice las rondas que os separan', () => {
+    const cindy = planOf('bm:cindy')!;
+    const rounds = [30, 30, 30, 30];
+    expect(at(cindy, [done(10)], 20, rounds)).toBeNull();
+    const events = [done(10), done(25), done(45)];
+    expect(at(cindy, events, 50, rounds)).toMatchObject({ laps: 0 });
+    expect(at(cindy, events, 100, rounds)!.laps).toBe(2);
   });
 });
 

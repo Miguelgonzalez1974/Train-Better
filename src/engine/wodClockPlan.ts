@@ -130,6 +130,47 @@ export function planTap(plan: ClockPlan, state: PlanState): ClockEvent['type'] |
   return 'done';
 }
 
+/** Por dónde va el fantasma sobre las tarjetas. */
+export interface GhostMark {
+  /** La tarjeta: el movimiento entre todos (WOD por tiempo) o dentro de la ronda (AMRAP). */
+  card: number;
+  /** Cuánto de ella lleva recorrido (0..1). */
+  frac: number;
+  /** En un AMRAP, las rondas que te saca (negativo: se las sacas tú); 0 si vais en la misma. */
+  laps: number;
+}
+
+/**
+ * Dónde estaría ahora el fantasma. `durations` son sus segundos por movimiento (WOD por tiempo) o por ronda (AMRAP). Se mide en tiempo de
+ * trabajo, así que en los descansos espera contigo, igual que la diferencia en segundos. Dentro de un movimiento avanza a ritmo constante. En
+ * un AMRAP el reparto de su ronda entre los movimientos sale de tu última ronda, así que aparece al acabar la primera. null si no se puede saber.
+ */
+export function ghostMark(plan: ClockPlan, state: PlanState, elapsed: number, durations: number[]): GhostMark | null {
+  const loop = planSingleAmrap(plan);
+  if (!loop && plan.phases.some((p) => p.kind === 'work' && p.seconds !== undefined)) return null;
+  const moving = plan.phases[state.phase]?.kind === 'work' ? Math.max(0, elapsed - state.moveStart) : 0;
+  const time = state.splits.reduce((s, x) => s + x.seconds, 0) + moving;
+  let before = 0;
+  let i = 0;
+  while (i < durations.length && before + durations[i] <= time) before += durations[i++];
+  const into = i < durations.length ? (time - before) / durations[i] : 0;
+
+  if (!loop) {
+    const cards = plan.phases.reduce((n, p) => n + p.moves.length, 0);
+    if (durations.length !== cards) return null;
+    return i < cards ? { card: i, frac: into, laps: 0 } : { card: cards - 1, frac: 1, laps: 0 };
+  }
+  const size = plan.phases[0].moves.length;
+  if (state.lap === 0) return null;
+  const last = state.splits.filter((x) => x.lap === state.lap - 1);
+  const total = last.reduce((s, x) => s + x.seconds, 0);
+  if (last.length !== size || !(total > 0)) return null;
+  let left = into * total;
+  let card = 0;
+  while (card < size - 1 && left >= last[card].seconds) left -= last[card++].seconds;
+  return { card, frac: Math.min(1, last[card].seconds > 0 ? left / last[card].seconds : 0), laps: i - state.lap };
+}
+
 // ---------------------------------------------------------------------------------------------
 // Construcción del plan
 // ---------------------------------------------------------------------------------------------
