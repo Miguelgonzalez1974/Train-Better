@@ -157,6 +157,14 @@ export function hasAnyAnswer(a: CardAnswers): boolean {
 type Sleep = ReadinessCheck['sleep'];
 const SLEEP_RANK: Record<Sleep, number> = { mal: 0, regular: 1, bien: 2 };
 
+/** El eje «sueño» del check-in a partir de las horas y la calidad: manda la peor de las dos; null si no hay ninguna. */
+export function sleepLevelOf(hours: number | undefined, quality: number | undefined): ReadinessCheck['sleep'] | null {
+  const candidates: Sleep[] = [];
+  if (hours !== undefined) candidates.push(hours < 6 ? 'mal' : hours < 7 ? 'regular' : 'bien');
+  if (quality !== undefined) candidates.push(quality <= 2 ? 'mal' : quality === 3 ? 'regular' : 'bien');
+  return candidates.length > 0 ? candidates.reduce((worst, s) => (SLEEP_RANK[s] < SLEEP_RANK[worst] ? s : worst)) : null;
+}
+
 /**
  * Convierte las respuestas de la tarjeta en el check-in de 4 ejes que ya usa el motor. Lo que contestas manda; lo que dejas
  * sin contestar sale del "Bien / Normal / Mal" de arriba y, sin él, queda neutro (ni suma ni resta). Atajo: solo "Bien" =
@@ -169,10 +177,7 @@ export function checkFromCard(dateIso: string, a: CardAnswers): ReadinessCheck {
   const base = a.overall ? checkFromQuickAnswer(dateIso, a.overall, []) : null;
   const zones = Object.entries(a.soreZones ?? {}).filter(([, level]) => level) as [SoreZoneId, SoreLevelNum][];
 
-  const candidates: Sleep[] = [];
-  if (a.hours !== undefined) candidates.push(a.hours < 6 ? 'mal' : a.hours < 7 ? 'regular' : 'bien');
-  if (a.quality !== undefined) candidates.push(a.quality <= 2 ? 'mal' : a.quality === 3 ? 'regular' : 'bien');
-  const sleep: Sleep = candidates.length > 0 ? candidates.reduce((worst, s) => (SLEEP_RANK[s] < SLEEP_RANK[worst] ? s : worst)) : (base?.sleep ?? 'regular');
+  const sleep: Sleep = sleepLevelOf(a.hours, a.quality) ?? base?.sleep ?? 'regular';
 
   const soreness: ReadinessCheck['soreness'] =
     zones.length > 0

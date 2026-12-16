@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { Clock, Link2, Lock, RefreshCw, Watch } from 'lucide-react';
+import { Clock, Link2, Lock, RefreshCw, Unlink, Watch } from 'lucide-react';
 import type { StrapNight } from '../../engine/strapNights';
 import { addDaysIso } from '../../engine/periodization';
-import { clearIntervals, fetchNights, IntervalsError, loadIntervals, saveIntervals, type IntervalsCredentials, type IntervalsProblem } from '../../lib/intervals';
+import { clearIntervals, fetchNights, IntervalsError, isStrapMuted, loadIntervals, muteStrap, saveIntervals, type IntervalsCredentials, type IntervalsProblem } from '../../lib/intervals';
 
 /** Cuántos días de noches anteriores se traen (para el rango de HRV). */
 const DAYS_BACK = 29;
@@ -12,7 +12,8 @@ export type StrapState = { status: 'off' } | { status: 'loading' } | { status: '
 /**
  * La conexión de la pulsera en la tarjeta de la mañana: al abrirla pide las noches a Intervals y se las pasa a `onNights`.
  */
-export function useStrap(todayIso: string, onNights: (nights: StrapNight[]) => void) {
+export function useStrap(todayIso: string, onNights: (nights: StrapNight[]) => void, /** Ya ha recibido datos de la pulsera alguna vez (ver `usedStrap`). */ expected = false) {
+  const [muted, setMuted] = useState(() => isStrapMuted());
   const [credentials, setCredentials] = useState<IntervalsCredentials | null>(() => loadIntervals());
   const [state, setState] = useState<StrapState>(() => ({ status: loadIntervals() ? 'loading' : 'off' }));
   const deliver = useRef(onNights);
@@ -49,6 +50,13 @@ export function useStrap(todayIso: string, onNights: (nights: StrapNight[]) => v
   return {
     state,
     connected: credentials !== null,
+    /** La usaba y en este móvil ya no está conectada (se perdió al cerrar sesión o reinstalar), sin que él la quitara. */
+    lost: expected && credentials === null && !muted,
+    /** No volver a avisar en este móvil. */
+    mute() {
+      muteStrap();
+      setMuted(true);
+    },
     retry: () => {
       if (credentials) void read(credentials);
     },
@@ -60,6 +68,7 @@ export function useStrap(todayIso: string, onNights: (nights: StrapNight[]) => v
         return error instanceof IntervalsError ? error.problem : 'red';
       }
       saveIntervals(next);
+      setMuted(false);
       setCredentials(next);
       void read(next);
       return null;
@@ -67,6 +76,9 @@ export function useStrap(todayIso: string, onNights: (nights: StrapNight[]) => v
     disconnect() {
       turn.current++;
       clearIntervals();
+      // Quitarla a mano es una decisión: no se le recuerda.
+      muteStrap();
+      setMuted(true);
       setCredentials(null);
       setState({ status: 'off' });
     },
@@ -94,6 +106,23 @@ export function StrapTag() {
 /** Lo que pasa con la noche de hoy cuando no está: buscando, aún no ha llegado o ha fallado. Nada si ya ha llegado o no hay pulsera. */
 export function StrapNotice({ strap }: { strap: Strap }) {
   const { state } = strap;
+  if (strap.lost) {
+    return (
+      <div className="flex flex-col gap-2" data-testid="strap-lost">
+        <section className={BOX} aria-label="Pulsera desconectada">
+          <p className="flex items-center gap-2 text-[13px] font-semibold text-white">
+            <Unlink size={15} className="shrink-0 text-warn" aria-hidden="true" />
+            Pulsera desconectada en este móvil
+          </p>
+          <p className="mt-1 text-[12px] leading-snug text-neutral-400">Tus horas, HRV y pulso no se están rellenando. Lo que ves en gris no es un dato tuyo.</p>
+          <button type="button" onClick={strap.mute} className="mt-1.5 py-1 text-[12px] text-neutral-500 underline underline-offset-2 hover:text-white" data-testid="strap-mute">
+            No volver a avisar
+          </button>
+        </section>
+        <StrapConnection strap={strap} prominent />
+      </div>
+    );
+  }
   if (state.status === 'off' || state.status === 'ok') return null;
   if (state.status === 'loading') {
     return (
@@ -122,7 +151,7 @@ export function StrapNotice({ strap }: { strap: Strap }) {
 const FIELD = 'h-10 w-full rounded-lg border border-brand-border bg-brand-bg px-3 text-[15px] text-white focus:border-brand-orange focus:outline-none';
 
 /** Conectar (una vez) o desconectar la pulsera. */
-export function StrapConnection({ strap }: { strap: Strap }) {
+export function StrapConnection({ strap, prominent = false }: { strap: Strap; /** Como botón grande (para reconectar desde el aviso). */ prominent?: boolean }) {
   const [open, setOpen] = useState(false);
   const [athleteId, setAthleteId] = useState('');
   const [apiKey, setApiKey] = useState('');
@@ -141,6 +170,15 @@ export function StrapConnection({ strap }: { strap: Strap }) {
       setOpen(false);
       setApiKey('');
     }
+  }
+
+  if (!open && prominent) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-brand-orange text-[13px] font-semibold text-black" data-testid="strap-reconnect">
+        <Link2 size={14} aria-hidden="true" />
+        Reconectar la pulsera
+      </button>
+    );
   }
 
   if (!open) {

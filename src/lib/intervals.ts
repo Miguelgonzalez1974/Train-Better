@@ -23,6 +23,8 @@ export class IntervalsError extends Error {
 }
 
 const STORAGE_KEY = 'train-better:intervals';
+/** El atleta desconectó la pulsera a propósito (o pidió no avisar): no se le recuerda. Cerrar sesión no la pone. */
+const MUTED_KEY = 'train-better:intervals-off';
 const TIMEOUT_MS = 15_000;
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -40,10 +42,23 @@ export function loadIntervals(store: Store | null = deviceStore()): IntervalsCre
 
 export function saveIntervals(credentials: IntervalsCredentials, store: Store | null = deviceStore()): void {
   store?.setItem(STORAGE_KEY, JSON.stringify(credentials));
+  store?.removeItem(MUTED_KEY);
 }
 
 export function clearIntervals(store: Store | null = deviceStore()): void {
   store?.removeItem(STORAGE_KEY);
+}
+
+export function isStrapMuted(store: Store | null = deviceStore()): boolean {
+  try {
+    return store?.getItem(MUTED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function muteStrap(store: Store | null = deviceStore()): void {
+  store?.setItem(MUTED_KEY, '1');
 }
 
 const within = (v: unknown, lo: number, hi: number): number | undefined => (typeof v === 'number' && v >= lo && v <= hi ? v : undefined);

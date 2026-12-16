@@ -1,4 +1,4 @@
-import type { HrvHistoryEntry } from '../data/athlete/types';
+import type { AthleteProfile, HrvHistoryEntry } from '../data/athlete/types';
 import type { CardAnswers } from './morningCheckIn';
 
 /** Lo que mide la pulsera de una noche (fechada el día en que te levantas). */
@@ -44,4 +44,12 @@ export function withStrapNights(history: HrvHistoryEntry[] | undefined, nights: 
     changed = true;
   }
   return changed ? [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date)) : history;
+}
+
+/**
+ * Si el atleta ha llegado a recibir datos de la pulsera (en cualquiera de sus aparatos: esto sí se sincroniza, la clave no). Sirve para avisar cuando en
+ * este móvil la conexión se ha perdido, en vez de callarse y dejar el check-in sin rellenar.
+ */
+export function usedStrap(profile: Pick<AthleteProfile, 'readinessLog' | 'hrvHistory'>): boolean {
+  return (profile.readinessLog ?? []).some((c) => c.hrvSource === 'pulsera') || (profile.hrvHistory ?? []).some((h) => h.source === 'pulsera');
 }

@@ -14,7 +14,7 @@ import { ACCENT as EFFORT } from '../dashboard/StrainRing';
 import { BodyMap, SORE_COLOR } from './BodyMap';
 import { HrvInputs } from './HrvInputs';
 import { StrapConnection, StrapNotice, StrapTag, useStrap } from './Strap';
-import { fillFromNight, withStrapNights, type StrapNight } from '../../engine/strapNights';
+import { fillFromNight, usedStrap, withStrapNights, type StrapNight } from '../../engine/strapNights';
 import { hrvLogWith } from '../../engine/hrv';
 import type { HrvHistoryEntry } from '../../data/athlete/types';
 import { DayLightPill } from '../shell/DayLightPill';
@@ -193,7 +193,7 @@ export function MorningCard({ mode, onClose }: MorningCardProps) {
   const patch = (p: Partial<CardAnswers>) => setAnswers((a) => ({ ...a, ...p }));
   /** Las veces que la pulsera ha rellenado la tarjeta: los campos de HRV se vuelven a montar con lo nuevo. */
   const [fills, setFills] = useState(0);
-  const strap = useStrap(todayIso, applyNights);
+  const strap = useStrap(todayIso, applyNights, usedStrap(profile));
   const night = strap.state.status === 'ok' ? strap.state.night : null;
   /** Rellena lo que falte con la noche de hoy y guarda las anteriores para el rango de HRV. */
   function applyNights(nights: StrapNight[]) {
@@ -436,7 +436,7 @@ export function MorningCard({ mode, onClose }: MorningCardProps) {
                 fromStrap={night !== null && night.hrv !== undefined && answers.hrv === night.hrv}
               />
             </section>
-            <StrapConnection strap={strap} />
+            {!strap.lost && <StrapConnection strap={strap} />}
 
             {sorePicks.length > 0 && (
               <section className="rounded-2xl border border-white/[0.07] bg-white/[0.03] px-3 py-2.5" aria-label="Agujetas sugeridas" data-testid="sore-picks">

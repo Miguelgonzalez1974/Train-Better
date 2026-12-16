@@ -13,11 +13,21 @@ describe('completar el check-in con lo que llega tarde', () => {
     expect(toppedUpCheck(profile(saved), [], night)).toEqual({ ...saved, restingHr: 48 });
   });
 
-  it('si se guardó sin ninguna medida, añade las dos pero no las horas de sueño', () => {
-    const saved = check({ sleepHours: undefined, sleep: 'mal' });
+  it('si la noche llegó tarde, añade las horas de sueño, la HRV y el pulso, y rehace el eje sueño', () => {
+    const saved = check({ sleepHours: undefined, sleep: 'bien' });
+    expect(toppedUpCheck(profile(saved), [], night)).toMatchObject({ sleepHours: 4.9, sleep: 'mal', hrv: 45, restingHr: 48, hrvSource: 'pulsera' });
+  });
+
+  it('las horas que escribiste tú no se pisan nunca', () => {
+    const saved = check({ sleepHours: 8 });
+    expect(toppedUpCheck(profile(saved), [], night)!.sleepHours).toBe(8);
+  });
+
+  it('con una medición tuya de otro método, solo entran las horas que faltaban', () => {
+    const saved = check({ sleepHours: undefined, hrv: 60, restingHr: 55 });
     const next = toppedUpCheck(profile(saved), [], night)!;
-    expect(next).toMatchObject({ hrv: 45, restingHr: 48, hrvSource: 'pulsera', sleep: 'mal' });
-    expect(next.sleepHours).toBeUndefined();
+    expect(next).toMatchObject({ sleepHours: 4.9, hrv: 60, restingHr: 55 });
+    expect(next.hrvSource).toBeUndefined();
   });
 
   it('no pisa lo que hay ni mezcla con una medición tuya', () => {
