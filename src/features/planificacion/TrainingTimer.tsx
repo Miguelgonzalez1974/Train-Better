@@ -289,20 +289,33 @@ function FullscreenClock({ label, sub, time, tone, tint, primary, onReset, extra
   // Apaisado (el móvil tumbado, poca altura): el título y el cierre van encima del reloj, sin fila propia, y los botones en la columna de la
   // derecha, bajo las rondas o el botón del tramo. Así el arco ocupa casi toda la altura y nada se solapa. Vertical no cambia.
   const sideTop = progress ? 'landscape:pt-14' : 'landscape:pt-12';
+  // Con el botón del tramo en pantalla, «Pausa» queda pequeña y gris: con fatiga se pulsaba en vez de «hecho». Parado, el botón vuelve a ser grande.
+  const quiet = Boolean(track) && primary.running;
   const controls = (
-    <div className="flex items-stretch gap-2">
+    <div className={`flex items-stretch gap-2 ${quiet ? 'justify-between' : ''}`}>
       {extras?.map((e) => (
         <button key={e.label} onClick={e.onClick} className="rounded-2xl border-2 border-white/30 px-6 py-4 text-lg font-bold text-white active:bg-white/20 landscape:px-4 landscape:py-2.5 landscape:text-base">
           {e.label}
         </button>
       ))}
-      <button onClick={primary.onClick} className={`flex flex-1 items-center justify-center gap-2 rounded-2xl py-4 text-2xl font-extrabold text-black active:opacity-80 landscape:py-2.5 landscape:text-xl ${TONE_BG[tone]}`}>
-        {primary.running ? <Pause size={26} strokeWidth={3} /> : <Play size={26} strokeWidth={3} />}
+      <button
+        onClick={primary.onClick}
+        className={
+          quiet
+            ? 'flex items-center justify-center gap-1.5 rounded-xl bg-white/10 px-6 py-2.5 text-sm font-bold text-neutral-300 active:bg-white/25'
+            : `flex flex-1 items-center justify-center gap-2 rounded-2xl py-4 text-2xl font-extrabold text-black active:opacity-80 landscape:py-2.5 landscape:text-xl ${TONE_BG[tone]}`
+        }
+      >
+        {primary.running ? <Pause size={quiet ? 16 : 26} strokeWidth={3} /> : <Play size={26} strokeWidth={3} />}
         {primary.label}
       </button>
       {onReset && (
-        <button onClick={onReset} aria-label="Reiniciar" className="rounded-2xl border-2 border-white/30 px-5 py-4 text-white active:bg-white/20 landscape:px-4 landscape:py-2.5">
-          <RotateCcw size={24} strokeWidth={2.5} />
+        <button
+          onClick={onReset}
+          aria-label="Reiniciar"
+          className={quiet ? 'rounded-xl bg-white/10 px-4 py-2.5 text-neutral-300 active:bg-white/25' : 'rounded-2xl border-2 border-white/30 px-5 py-4 text-white active:bg-white/20 landscape:px-4 landscape:py-2.5'}
+        >
+          <RotateCcw size={quiet ? 18 : 24} strokeWidth={2.5} />
         </button>
       )}
     </div>
@@ -376,7 +389,10 @@ function FullscreenClock({ label, sub, time, tone, tint, primary, onReset, extra
                 <button onClick={track.onUndo} disabled={!track.canUndo} className="rounded-xl border-2 border-white/30 px-3 py-2.5 text-sm font-bold text-white active:bg-white/20 disabled:opacity-30">
                   Deshacer
                 </button>
-                <button onClick={primary.onClick} className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2.5 text-base font-extrabold text-black active:opacity-80 ${TONE_BG[tone]}`}>
+                <button
+                  onClick={primary.onClick}
+                  className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2.5 active:opacity-80 ${primary.running ? 'bg-white/10 text-sm font-bold text-neutral-300' : `text-base font-extrabold text-black ${TONE_BG[tone]}`}`}
+                >
                   {primary.running ? <Pause size={18} strokeWidth={3} /> : <Play size={18} strokeWidth={3} />}
                   {primary.label}
                 </button>
