@@ -330,9 +330,10 @@ function FullscreenClock({ label, sub, time, tone, tint, primary, onReset, extra
       )}
       {/* Vertical: el título arriba, en su fila. Apaisado: flotando sobre la esquina del reloj (a la derecha, la ronda, la diferencia con el fantasma y el cierre). */}
       <div className={`relative z-10 order-first flex items-center justify-between gap-3 landscape:pointer-events-none landscape:absolute landscape:inset-x-4 landscape:z-20 ${progress ? 'landscape:top-9' : 'landscape:top-3'}`}>
-        <div className="min-w-0 landscape:max-w-[22%]">
-          <p className={`truncate font-extrabold uppercase tracking-[0.12em] text-2xl landscape:text-xl ${TONE_TEXT[tone]}`}>{label}</p>
-          {sub && <p className="truncate text-lg font-semibold text-white landscape:whitespace-normal landscape:text-base landscape:leading-tight">{sub}</p>}
+        {/* Apaisado, en una sola línea y a lo ancho del reloj: apilado y estrecho, el texto de abajo quedaba tapado por la cifra. */}
+        <div className="min-w-0 landscape:flex landscape:max-w-[60%] landscape:items-baseline landscape:gap-3">
+          <p className={`truncate font-extrabold uppercase tracking-[0.12em] text-2xl landscape:shrink-0 landscape:text-xl ${TONE_TEXT[tone]}`}>{label}</p>
+          {sub && <p className="truncate text-lg font-semibold text-white landscape:text-base">{sub}</p>}
         </div>
         {track && (
           <div className="ml-auto hidden shrink-0 items-baseline gap-3 landscape:flex" aria-live="polite">
@@ -348,13 +349,14 @@ function FullscreenClock({ label, sub, time, tone, tint, primary, onReset, extra
       </div>
 
       <div className="relative z-10 flex min-h-0 flex-1 flex-col items-stretch gap-3 landscape:flex-row">
-        <div className="relative flex min-h-0 flex-1 items-center justify-center">
+        {/* Apaisado, con texto bajo el título: el reloj empieza por debajo de esa línea. */}
+        <div className={`relative flex min-h-0 flex-1 items-center justify-center ${sub ? 'landscape:mt-9' : ''}`}>
           {/* Con la pulsera conectada, el tiempo va dentro del arco de zonas de pulso; sin ella, como siempre. */}
           {connected ? (
             <ClockGauge time={time} />
           ) : (
             <p
-              className={`font-black leading-none tabular-nums text-white ${track ? '[font-size:min(30vh,15vw)] landscape:[font-size:min(46vh,22vw)]' : ''}`}
+              className={`font-black leading-none tabular-nums text-white ${track ? '[font-size:min(30vh,15vw)] landscape:[font-size:min(40vh,20vw)]' : ''}`}
               style={track ? undefined : { fontSize: 'min(48vh, 27vw)' }}
               aria-live="off"
             >
