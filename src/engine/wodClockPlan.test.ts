@@ -67,6 +67,25 @@ describe('la escalera de series por calorías (Invictus 27)', () => {
   });
 });
 
+describe('la recuperación activa', () => {
+  const wod = (movementId: string, reps: string) => ({ block: 'wod', movementId, reps, title: 'Recuperación activa', format: 'RPE 2 · 45 min total', notes: 'Cada 2000m de bici, para y haz 40m Waiter\u2019s Carry + 20m Sled Push.' });
+  const session = { date: '2026-12-17', isRestDay: false, blocks: [wod('air-bike', '45 min total'), wod('waiters-carry', '40m'), wod('sled-push', '20m')] } as unknown as DailySession;
+  const plan = clockPlanFor(session, 1)!;
+
+  it('son rondas de bici y cortes durante 45 minutos, no un movimiento de 45 minutos', () => {
+    expect(phases(plan)).toEqual(['Assault/Air Bike 2000 m + Waiter\u2019s Carry 40 m + Sled Push 20 m'.replace('\u2019', "'")]);
+    expect(planSeconds(plan)).toBe(45 * 60);
+    const s = planState(plan, [done(300), done(340), done(380), done(700)], 710);
+    expect([s.lap, s.move]).toEqual([1, 1]);
+  });
+
+  it('cada ronda se guarda como antes, con lo que tardó cada parte', () => {
+    const r = record(plan, [done(300), done(340), done(380)], 2700);
+    expect(r).toMatchObject({ mode: 'ronda', amrap: true, segments: [380] });
+    expect(r.moves!.map((m) => m.amount)).toEqual(['2000 m', '40 m', '20 m']);
+  });
+});
+
 describe('otros formatos', () => {
   it('AMRAP con descansos: el reloj cuenta los tres bloques y no solo el primero', () => {
     const plan = planOf('lib:pj-2026-02-09-117')!;

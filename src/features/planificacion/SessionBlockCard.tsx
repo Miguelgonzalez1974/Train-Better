@@ -1,5 +1,6 @@
 import { Fragment, useState, type ReactNode } from 'react';
 import { Brain, ArrowLeftRight, Link2, History, Hourglass, Info, ChevronDown, ChevronRight, Plus, Trash2, Search, Timer, Trophy, Check, X } from 'lucide-react';
+import { recoveryRounds } from '../../engine/energyBonus';
 import { prescribedRestSeconds, restLabel } from '../../engine/restPrescription';
 import type { Block } from '../../data/movements/types';
 import {
@@ -512,6 +513,8 @@ function CustomWodCard({
   const target = entries[0]?.wodTarget;
   const roundLabel = entries[0]?.wodKind ? ROUND_LABEL_BY_KIND[entries[0].wodKind] : undefined;
   const roundSize = 2; // par movimiento-principal + movimiento-fijo, ver `ROUND_LABEL_BY_KIND`.
+  // La recuperación activa se hace por rondas: la bici hasta sus metros, los cortes, y vuelta a empezar.
+  const recovery = recoveryRounds(entries);
   // Un WOD real trae su texto original en la nota: de ahí salen la explicación, los tramos y los pesos que cambian de una ronda a otra.
   const original = originalWodTextOf(entries[0]?.notes);
   const explain = original ? explainWod(original) : null;
@@ -560,7 +563,7 @@ function CustomWodCard({
               </div>
               {entry.reps && (
                 <span className="num ml-auto max-w-full text-right text-sm text-neutral-300 [overflow-wrap:anywhere]">
-                  {explain && entry.reps === 'máx' ? 'las que puedas' : entry.reps}
+                  {recovery ? (idx === 0 ? `${recovery.meters} m` : entry.reps.replace(/(\d)m$/, '$1 m')) : explain && entry.reps === 'máx' ? 'las que puedas' : entry.reps}
                   {rowLoad(entry, idx)}
                 </span>
               )}
@@ -582,6 +585,11 @@ function CustomWodCard({
       {title && <p className={`mb-1 ${NAME_HEADLINE}`}>"{title}"</p>}
       {format && <FormatBadge format={explain ? format.split(':')[0] : format} />}
       {explain ? <WodExplainBox explain={explain} listSegments={!aligned} cap={cap} /> : cap && <div className="mb-2"><WodCapLine cap={cap} /></div>}
+      {recovery && (
+        <p className="mb-2 text-sm leading-snug text-neutral-300" data-testid="recovery-rounds">
+          <span className="font-bold text-white">Por rondas, {recovery.minutes} min en total.</span> Haz los {entries.length} en este orden y vuelve a empezar, suave.
+        </p>
+      )}
       {/* Pizarra: un movimiento por línea, reps y carga alineados a la derecha con cifra tabular. */}
       <div className="flex flex-col divide-y divide-white/5 border-y border-white/5">
         {grouped

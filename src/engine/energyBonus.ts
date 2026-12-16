@@ -35,6 +35,18 @@ export const mobilityPoints = (minutes: number): number => Math.min(MOBILITY_BON
 /** El WOD de un día de recuperación activa. */
 export const isRecoveryBlock = (b: Pick<SessionBlockResult, 'title' | 'format'>): boolean => b.title === 'Recuperación activa' || /^RPE 2\b/.test(b.format ?? '');
 
+/**
+ * La receta de la recuperación activa («Cada 2000m de bici, para y haz… · 45 min total»): cuántos metros de bici abren cada ronda y cuánto dura.
+ * null si no es recuperación o no lo dice. Se lee de la propia sesión, así vale para las ya preparadas.
+ */
+export function recoveryRounds(blocks: readonly Pick<SessionBlockResult, 'title' | 'format' | 'notes'>[]): { meters: number; minutes: number } | null {
+  const first = blocks[0];
+  if (!first || !isRecoveryBlock(first)) return null;
+  const meters = Number(/cada (\d+) ?m de bici/i.exec(first.notes ?? '')?.[1] ?? 0);
+  const minutes = Number(/(\d+) min total/i.exec(first.format ?? '')?.[1] ?? 0);
+  return meters > 0 && minutes > 0 ? { meters, minutes } : null;
+}
+
 export type BonusProfile = Pick<AthleteProfile, 'restDates' | 'mobilityLog' | 'workouts' | 'companionLog' | 'sessionCache'>;
 
 /**

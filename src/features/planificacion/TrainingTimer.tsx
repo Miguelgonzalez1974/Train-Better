@@ -480,13 +480,16 @@ function CapRow({
   suggested,
   editable,
   onChange,
+  steady,
 }: {
+  /** El límite es lo que dura la sesión (recuperación activa). */
+  steady?: boolean;
   cap: WodCap | null;
   suggested: WodCap | null;
   editable: boolean;
   onChange: (next: number | null | undefined) => void;
 }) {
-  const word = cap?.kind === 'amrap' ? 'AMRAP' : cap?.soft ? 'Sugerido' : 'Time cap';
+  const word = steady ? 'Duración' : cap?.kind === 'amrap' ? 'AMRAP' : cap?.soft ? 'Sugerido' : 'Time cap';
   if (!cap) {
     if (!editable) return null;
     return (
@@ -1364,7 +1367,9 @@ export function TrainingTimer({
   const view = capView(workoutElapsed, effectiveCap, capHit);
   const capLeft = view ? view.left : null;
   const lastMinute = Boolean(view?.lastMinute);
-    const byIntervals = cardsCfg !== null && planHasRest(cardsCfg.plan) && planSeconds(cardsCfg.plan) !== null;
+  // Con los tramos puestos por el propio WOD (descansos, o la recuperación activa), el límite es el total, no un AMRAP.
+  const steady = cardsCfg !== null && Boolean(cardsCfg.plan.easy);
+  const byIntervals = cardsCfg !== null && (steady || (planHasRest(cardsCfg.plan) && planSeconds(cardsCfg.plan) !== null));
   const capWord = byIntervals ? 'WOD terminado' : effectiveCap?.kind === 'amrap' ? 'Fin del AMRAP' : 'CAP';
   const capName = byIntervals ? 'total' : effectiveCap?.kind === 'amrap' ? 'AMRAP' : effectiveCap?.soft ? 'sugerido' : 'cap';
   const capProgress = view?.progress ?? 0;
@@ -1862,6 +1867,7 @@ export function TrainingTimer({
           {!workoutRunning && workoutElapsed < 1 && !preview && <ClockWhatPicker value={other} onChange={setOther} noWod={noWod} />}
           {other === null && (
           <CapRow
+            steady={steady}
             cap={effectiveCap}
             suggested={suggestedCap}
             editable={!workoutRunning && !capHit}

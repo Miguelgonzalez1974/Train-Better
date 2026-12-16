@@ -1,5 +1,6 @@
 import type { DailySession, SessionBlockResult, WodSplitsRecord } from '../data/athlete/types';
 import { benchmarkWorkouts, getMovementById } from '../data/movements';
+import { isRecoveryBlock, recoveryRounds } from './energyBonus';
 import { wodMovementsOfSession } from './generateSession';
 import { wodCapFor } from './wodCap';
 import { explainWod, originalWodTextOf } from './wodExplain';
@@ -37,6 +38,8 @@ export interface ClockPlan {
   word: 'Serie' | 'Ronda' | 'Bloque';
   groups: number;
   phases: ClockPhase[];
+  /** Trabajo suave (recuperación activa): sus minutos son lo que dura la sesión, no el límite de un AMRAP. */
+  easy?: boolean;
 }
 
 export interface ClockEvent {
@@ -476,6 +479,14 @@ export function clockPlanFor(session: DailySession, part: 1 | 2 = 1): ClockPlan 
   const blocks = partBlocks(session, part);
   const entries = entriesOf(session, part);
   if (blocks.length === 0 || entries.length === 0) return null;
+  // La recuperación activa: bici hasta los metros, los cortes, y vuelta a empezar hasta que se acaba el tiempo.
+  if (isRecoveryBlock(blocks[0])) {
+    const recipe = recoveryRounds(blocks);
+    if (!recipe) return null;
+    const moves = entries.map((e, i) => moveOf(e, i === 0 ? `${recipe.meters} m` : (e.reps ?? '').replace(/(\d)m$/, '$1 m')));
+    const plan = checked('Ronda', [work(0, moves, { seconds: recipe.minutes * 60, loop: true })]);
+    return plan && { ...plan, easy: true };
+  }
   const format = blocks[0].format ?? '';
   const bench = blocks.find((b) => b.movementId.startsWith('benchmark:'));
   const benchmark = bench ? benchmarkWorkouts.find((w) => w.id === bench.movementId.slice('benchmark:'.length)) : undefined;
