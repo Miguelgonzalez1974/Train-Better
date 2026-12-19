@@ -24,7 +24,7 @@ export const SCAN_DIMENSIONS: { id: ScanDimension; label: string }[] = [
   { id: 'load', label: 'Carga' },
 ];
 
-interface ScanType {
+export interface ScanType {
   id: string;
   /** Como título de su detalle. */
   label: string;
@@ -35,7 +35,8 @@ interface ScanType {
   note?: string;
 }
 
-const TYPES: Record<ScanDimension, ScanType[]> = {
+/** Los tipos de cada clasificación, en su orden, para dibujar también los que aún no tienes. */
+export const SCAN_TYPES: Record<ScanDimension, ScanType[]> = {
   modality: [
     { id: 'M', label: 'Cardio', short: 'Cardio', name: 'WODs de cardio' },
     { id: 'G', label: 'Gimnasia', short: 'Gimnasia', name: 'WODs de gimnasia' },
@@ -205,6 +206,14 @@ export interface ScanWeakness {
   title: string;
 }
 
+/** La frase de cada clasificación: dónde flojeas o, si en ninguna, dónde vas bien. Null si ninguna destaca. */
+export function scanReading(rows: ScanRow[]): { tone: 'bad' | 'good'; text: string } | null {
+  const worst = rows.filter((r) => r.verdict === 'bajas').sort((a, b) => b.count - a.count)[0];
+  if (worst) return { tone: 'bad', text: `Flojeas: ${worst.short}` };
+  const best = rows.filter((r) => r.verdict === 'bien').sort((a, b) => b.count - a.count)[0];
+  return best ? { tone: 'good', text: `Bien: ${best.short}` } : null;
+}
+
 /** Un movimiento en el que escalas el peso. */
 export interface RxWeight {
   id: string;
@@ -355,7 +364,7 @@ export function buildWodScan(facts: WodFact[], todayIso: string, period: ScanPer
   for (const { id: dim } of SCAN_DIMENSIONS) {
     unknown[dim] = list.filter((j) => typeOfFact(j.fact, dim) === null).length;
     rows[dim] = [];
-    for (const type of TYPES[dim]) {
+    for (const type of SCAN_TYPES[dim]) {
       const mine = list.filter((j) => typeOfFact(j.fact, dim) === type.id);
       if (mine.length === 0) continue;
       const v = verdictOf(mine);
@@ -433,7 +442,7 @@ const ADVICE: Record<ScanCause, string> = {
 };
 
 export function wodScanDetail(facts: WodFact[], todayIso: string, period: ScanPeriod, dimension: ScanDimension, type: string): ScanDetail | null {
-  const info = TYPES[dimension].find((t) => t.id === type);
+  const info = SCAN_TYPES[dimension].find((t) => t.id === type);
   const mine = judgedInPeriod(facts, todayIso, period).filter((j) => typeOfFact(j.fact, dimension) === type);
   if (!info || mine.length === 0) return null;
   const v = verdictOf(mine);

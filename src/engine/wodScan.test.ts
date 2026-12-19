@@ -3,7 +3,7 @@ import { DEFAULT_PROFILE } from '../data/athlete/types';
 import type { AthleteProfile, SessionBlockResult, SessionHistoryEntry, WodFact } from '../data/athlete/types';
 import { allWodFacts, updatedWodArchive, WOD_ARCHIVE_LIMIT, wodFactsOfEntry } from './wodFacts';
 import { addDaysIso } from './periodization';
-import { buildWodScan, wodScanDetail } from './wodScan';
+import { buildWodScan, SCAN_TYPES, scanReading, wodScanDetail, type ScanRow } from './wodScan';
 
 const TODAY = '2026-12-05';
 const profile = (extra: Partial<AthleteProfile> = {}): AthleteProfile => ({ ...(JSON.parse(JSON.stringify(DEFAULT_PROFILE)) as AthleteProfile), ...extra });
@@ -167,5 +167,24 @@ describe('el informe de WOD', () => {
     const detail = wodScanDetail(facts, TODAY, '3m', 'scheme', '2')!;
     expect(detail.verdict).toBe('bien');
     expect(detail.advice).toContain('acabas mucho más lento');
+  });
+});
+
+describe('la frase de cada clasificación', () => {
+  const row = (id: string, verdict: ScanRow['verdict'], count: number): ScanRow => ({ id, label: id, short: id, count, share: 10, verdict, judged: count, missing: 0 });
+
+  it('dice dónde flojeas primero y, si no, dónde vas bien', () => {
+    expect(scanReading([row('a', 'bien', 5), row('b', 'bajas', 2)])).toEqual({ tone: 'bad', text: 'Flojeas: b' });
+    expect(scanReading([row('a', 'bien', 5), row('c', 'bien', 7), row('d', 'objetivo', 9)])).toEqual({ tone: 'good', text: 'Bien: c' });
+  });
+
+  it('calla si ninguno destaca', () => {
+    expect(scanReading([row('a', 'objetivo', 5), row('b', 'faltan', 2)])).toBeNull();
+    expect(scanReading([])).toBeNull();
+  });
+
+  it('cada clasificación tiene sus tipos para dibujarlos aunque no los hayas hecho', () => {
+    expect(SCAN_TYPES.duration.map((t) => t.id)).toEqual(['sprint', 'corto', 'medio', 'largo']);
+    expect(SCAN_TYPES.load.map((t) => t.id)).toEqual(['sin', 'ligero', 'pesado']);
   });
 });

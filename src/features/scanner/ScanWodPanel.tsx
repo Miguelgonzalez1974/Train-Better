@@ -3,9 +3,10 @@ import { ArrowLeft, ChevronRight } from 'lucide-react';
 import type { AthleteProfile, SessionHistoryEntry } from '../../data/athlete/types';
 import { addDaysIso } from '../../engine/periodization';
 import { allWodFacts } from '../../engine/wodFacts';
-import { buildWodScan, SCAN_DIMENSIONS, SCAN_PERIODS, wodScanDetail, type ScanDetail, type ScanDimension, type ScanPeriod, type ScanRow, type ScanVerdict } from '../../engine/wodScan';
+import { buildWodScan, SCAN_DIMENSIONS, SCAN_PERIODS, wodScanDetail, type ScanDetail, type ScanDimension, type ScanPeriod, type ScanVerdict } from '../../engine/wodScan';
 import { RxCard } from './RxCard';
 import { Choice, Counter, shortDate, Square } from './shared';
+import { WodChart } from './WodCharts';
 
 const VERDICT: Record<ScanVerdict, { text: string; className: string }> = {
   bien: { text: 'Rindes bien', className: 'bg-good/15 text-good' },
@@ -34,39 +35,6 @@ const KEY: { verdict: ScanVerdict; text: string }[] = [
 ];
 
 const VerdictSquare = ({ verdict }: { verdict: ScanVerdict }) => <Square className={FILL[verdict]} />;
-
-/** Una clasificación en una barra: el ancho de cada trozo es cuánto lo entrenas y el color, cómo rindes. Debajo, cada tipo con su parte; al tocarlo, su detalle. */
-function Bar({ title, rows, unknown, onOpen, dimension }: { title: string; rows: ScanRow[]; unknown: number; onOpen: (type: string) => void; dimension: ScanDimension }) {
-  return (
-    <section className="rounded-2xl bg-white/[0.04] px-3 py-3" aria-label={title} data-testid={`scan-bar-${dimension}`}>
-      <p className="flex items-baseline justify-between gap-2">
-        <span className="text-[13px] font-bold text-white">{title}</span>
-        {unknown > 0 && <span className="text-[11px] text-neutral-500">{unknown} WOD sin clasificar</span>}
-      </p>
-      {rows.length === 0 ? (
-        <p className="mt-1.5 text-[11px] text-neutral-500">Sin datos para clasificarlos así.</p>
-      ) : (
-        <>
-          <div className="mt-2 flex h-[22px] gap-0.5 overflow-hidden rounded-[7px]" aria-hidden="true">
-            {rows.map((row) => (
-              <span key={row.id} className={`min-w-[3px] ${FILL[row.verdict]}`} style={{ flexGrow: row.count, flexBasis: 0 }} />
-            ))}
-          </div>
-          <div className="mt-1 flex flex-wrap gap-x-3">
-            {rows.map((row) => (
-              <button key={row.id} type="button" onClick={() => onOpen(row.id)} className="inline-flex min-h-8 items-center gap-1.5 whitespace-nowrap text-[11px] text-neutral-300" data-testid={`scan-row-${row.id}`} data-verdict={row.verdict}>
-                <VerdictSquare verdict={row.verdict} />
-                {row.short}
-                <b className="num font-bold text-white">{row.share} %</b>
-                <span className="sr-only">: {row.verdict === 'faltan' ? `faltan ${row.missing} WOD con datos` : VERDICT[row.verdict].text}</span>
-              </button>
-            ))}
-          </div>
-        </>
-      )}
-    </section>
-  );
-}
 
 function Figure({ value, label, tone }: { value: string; label: string; tone?: 'bad' | 'good' }) {
   return (
@@ -236,10 +204,10 @@ export function ScanWodPanel({ profile, history, todayIso, extra }: { profile: A
               </span>
             ))}
           </div>
-          {SCAN_DIMENSIONS.map(({ id, label }) => (
-            <Bar key={id} dimension={id} title={label} rows={scan.rows[id]} unknown={scan.unknown[id]} onOpen={(type) => setOpen({ dimension: id, type })} />
+          {SCAN_DIMENSIONS.map(({ id }) => (
+            <WodChart key={id} dimension={id} rows={scan.rows[id]} unknown={scan.unknown[id]} onOpen={(type) => setOpen({ dimension: id, type })} />
           ))}
-          <p className="text-[11px] leading-snug text-neutral-500">El ancho es cuánto lo entrenas; el color, cómo rindes. Toca un nombre para ver por qué. Los WOD escritos a mano no entran.</p>
+          <p className="text-[11px] leading-snug text-neutral-500">El color es cómo rindes; el tamaño, cuánto lo entrenas. Toca un tipo para ver por qué. Los WOD escritos a mano no entran.</p>
         </>
       )}
       {extra}
