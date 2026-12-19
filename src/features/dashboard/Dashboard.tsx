@@ -41,7 +41,7 @@ import { BodyPanel } from './BodyPanel';
 import { MarksContent } from './MarksContent';
 import { LiftExtras, WodExtras } from '../scanner/extras';
 import { ScanLevelPanel } from '../scanner/ScanLevelPanel';
-import { scanHeadline } from '../../engine/scanHeadline';
+import { scanStatus } from '../../engine/scanStatus';
 import { ScannerCard } from '../scanner/ScannerCard';
 import { SleepMini } from './SleepMini';
 import { NutritionMini } from './NutritionMini';
@@ -240,7 +240,7 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
   const acwrTrend = useMemo(() => getAcwrTrend(engineLoad), [engineLoad]);
   const todayIso = toLocalIsoDate(new Date());
   // Lo primero que ve el Escáner en ti, para la frase de su tarjeta.
-  const scannerHeadline = useMemo(() => scanHeadline(profile, history, todayIso), [profile, history, todayIso]);
+  const scannerStatus = useMemo(() => scanStatus(profile, history, todayIso), [profile, history, todayIso]);
   const imbalanceGroups = useMemo(() => computeImbalances(profile.prs, profile.variantPrs, history), [profile.prs, profile.variantPrs, history]);
   const weekCount = useMemo(() => computeWeekCount(profile, history, new Date()), [profile, history]);
   const yearConsistency = useMemo(() => computeYearConsistency(profile, history, new Date()), [profile, history]);
@@ -1177,7 +1177,7 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
         })()}
         extra={
           <>
-            {isToday ? <ScannerCard onOpen={() => setScanner('wod')} headline={scannerHeadline} /> : null}
+            {isToday ? <ScannerCard onOpen={setScanner} status={scannerStatus} /> : null}
           </>
         }
       />
