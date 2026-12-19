@@ -1,10 +1,15 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState } from 'react';
 import { ArrowLeft, ChevronRight } from 'lucide-react';
-import type { AthleteProfile, SessionHistoryEntry } from '../../data/athlete/types';
+import type { AthleteProfile, Goal, SessionHistoryEntry } from '../../data/athlete/types';
 import { addDaysIso } from '../../engine/periodization';
 import { allWodFacts } from '../../engine/wodFacts';
 import { buildWodScan, SCAN_DIMENSIONS, SCAN_PERIODS, wodScanDetail, type ScanDetail, type ScanDimension, type ScanPeriod, type ScanVerdict } from '../../engine/wodScan';
-import { RxCard } from './RxCard';
+import { WodPacingCard } from '../dashboard/WodPacingCard';
+import { WodZonesCard } from '../dashboard/WodZonesCard';
+import { Fold } from '../shell/Fold';
+import { PartGuard } from '../shell/PartGuard';
+import { Energy, RecentList } from './extras';
+import { RxDetails, RxSummary } from './RxCard';
 import { Choice, Counter, shortDate, Square } from './shared';
 import { WodChart } from './WodCharts';
 
@@ -149,9 +154,43 @@ function Detail({ detail, periodLabel, onBack }: { detail: ScanDetail; periodLab
   );
 }
 
-/** El chip «WOD» del Escáner: cuánto entrenas cada tipo de WOD y en cuál bajas, una barra por clasificación; al tocar un tipo, por qué. */
-export function ScanWodPanel({ profile, history, todayIso, extra }: { profile: AthleteProfile; history: SessionHistoryEntry[]; todayIso: string; extra?: ReactNode }) {
+type WodTab = 'tipos' | 'rx' | 'ritmo' | 'recientes';
+
+const TABS: { id: WodTab; label: string }[] = [
+  { id: 'tipos', label: 'Tipos' },
+  { id: 'rx', label: 'Rx y zonas' },
+  { id: 'ritmo', label: 'Ritmo' },
+  { id: 'recientes', label: 'Recientes' },
+];
+
+/** Las cuatro vistas del chip, una por tema: pastillas blancas, como los filtros del resto de la app. */
+function Tabs({ active, onChange }: { active: WodTab; onChange: (tab: WodTab) => void }) {
+  return (
+    <div className="grid grid-cols-4 gap-1.5" role="tablist" aria-label="Vistas del informe de WOD" data-testid="scan-wod-tabs">
+      {TABS.map((t) => (
+        <button
+          key={t.id}
+          type="button"
+          role="tab"
+          aria-selected={active === t.id}
+          onClick={() => onChange(t.id)}
+          className={`min-h-9 whitespace-nowrap rounded-full px-1 text-xs font-semibold transition-colors ${active === t.id ? 'bg-white text-black' : 'bg-white/[0.06] text-neutral-400 hover:text-neutral-100'}`}
+          data-testid={`scan-wod-tab-${t.id}`}
+        >
+          {t.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * El chip «WOD» del Escáner, en cuatro vistas con un solo periodo para todas: «Tipos» (dónde flojeas y los cinco dibujos), «Rx y zonas» (cómo escalas),
+ * «Ritmo» (cómo repartes el esfuerzo) y «Recientes» (tus últimos resultados y los dominios energéticos). Al tocar un tipo, por qué.
+ */
+export function ScanWodPanel({ profile, history, todayIso, onCreateWorkGoal }: { profile: AthleteProfile; history: SessionHistoryEntry[]; todayIso: string; onCreateWorkGoal: (goal: Goal) => void }) {
   const [period, setPeriod] = useState<ScanPeriod>('3m');
+  const [tab, setTab] = useState<WodTab>('tipos');
 
   const [open, setOpen] = useState<{ dimension: ScanDimension; type: string } | null>(null);
   const facts = useMemo(() => allWodFacts(profile, history), [profile, history]);
@@ -164,53 +203,76 @@ export function ScanWodPanel({ profile, history, todayIso, extra }: { profile: A
 
   if (detail) return <Detail detail={detail} periodLabel={periodLabel} onBack={() => setOpen(null)} />;
 
+  const empty = (
+    <p className="rounded-2xl bg-white/[0.04] p-4 text-[13px] leading-relaxed text-neutral-400" data-testid="scan-empty">
+      Todavía no hay WODs en este periodo. Cuando cierres una sesión con WOD, aparecerá aquí.
+    </p>
+  );
+
   return (
     <div className="flex flex-col gap-3" data-testid="scan-wod">
       <Choice items={SCAN_PERIODS} active={period} onChange={setPeriod} label="Periodo" />
-      {scan.total === 0 ? (
-        <p className="rounded-2xl bg-white/[0.04] p-4 text-[13px] leading-relaxed text-neutral-400" data-testid="scan-empty">
-          Todavía no hay WODs en este periodo. Cuando cierres una sesión con WOD, aparecerá aquí.
-        </p>
-      ) : (
-        <>
-          <div className="grid grid-cols-4 gap-2 py-1" data-testid="scan-counters">
-            <Counter value={scan.total} label="WOD" />
-            <Counter value={scan.reference} label="Referencia" />
-            <Counter value={scan.repeated} label="Repetidos" />
-            <Counter value={scan.records} label="Marcas" />
-          </div>
-          {shortData && <p className="-mt-1 text-center text-[11px] text-neutral-500">Con datos desde el {shortDate(scan.since!)}.</p>}
-          {scan.weakest ? (
-            <button type="button" onClick={() => setOpen({ dimension: scan.weakest!.dimension, type: scan.weakest!.type })} className="flex w-full items-center gap-3 rounded-2xl bg-bad/10 p-3.5 text-left" data-testid="scan-weakest">
-              <span className="min-w-0 flex-1">
-                <span className="block text-[11px] font-semibold text-bad">Donde más flojeas</span>
-                <span className="block text-sm font-semibold leading-snug text-white">{scan.weakest.title}</span>
-              </span>
-              <ChevronRight size={16} className="shrink-0 text-bad" aria-hidden="true" />
-            </button>
+      <Tabs active={tab} onChange={setTab} />
+      <PartGuard key={tab} name={`la vista ${tab} del informe de WOD`} fallback={<p className="rounded-2xl bg-white/[0.04] p-4 text-sm text-neutral-400">Esta vista no se ha podido mostrar. Prueba con otra.</p>}>
+        {tab === 'tipos' ? (
+          scan.total === 0 ? (
+            empty
           ) : (
-            <p className="rounded-2xl bg-white/[0.04] p-3.5 text-[13px] leading-snug text-neutral-300" data-testid="scan-reading">
-              {scan.judged < 3
-                ? `Todavía te estoy leyendo: ${scan.judged === 0 ? 'ningún WOD tiene' : `solo ${scan.judged} WOD ${scan.judged === 1 ? 'tiene' : 'tienen'}`} datos para juzgar (resultado con objetivo, repetido, escalado o parciales).`
-                : 'Ningún tipo de WOD destaca como flojo en este periodo.'}
-            </p>
-          )}
-          <RxCard rx={scan.rx} period={period} />
-          <div className="flex flex-wrap gap-x-3 gap-y-1 px-1" data-testid="scan-key">
-            {KEY.map((k) => (
-              <span key={k.verdict} className="inline-flex items-center gap-1.5 text-[11px] text-neutral-400">
-                <VerdictSquare verdict={k.verdict} />
-                {k.text}
-              </span>
-            ))}
-          </div>
-          {SCAN_DIMENSIONS.map(({ id }) => (
-            <WodChart key={id} dimension={id} rows={scan.rows[id]} unknown={scan.unknown[id]} onOpen={(type) => setOpen({ dimension: id, type })} />
-          ))}
-          <p className="text-[11px] leading-snug text-neutral-500">El color es cómo rindes; el tamaño, cuánto lo entrenas. Toca un tipo para ver por qué. Los WOD escritos a mano no entran.</p>
-        </>
-      )}
-      {extra}
+            <>
+              <div className="grid grid-cols-4 gap-2 py-1" data-testid="scan-counters">
+                <Counter value={scan.total} label="WOD" />
+                <Counter value={scan.reference} label="Referencia" />
+                <Counter value={scan.repeated} label="Repetidos" />
+                <Counter value={scan.records} label="Marcas" />
+              </div>
+              {shortData && <p className="-mt-1 text-center text-[11px] text-neutral-500">Con datos desde el {shortDate(scan.since!)}.</p>}
+              {scan.weakest ? (
+                <button type="button" onClick={() => setOpen({ dimension: scan.weakest!.dimension, type: scan.weakest!.type })} className="flex w-full items-center gap-3 rounded-2xl bg-bad/10 p-3.5 text-left" data-testid="scan-weakest">
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[11px] font-semibold text-bad">Donde más flojeas</span>
+                    <span className="block text-sm font-semibold leading-snug text-white">{scan.weakest.title}</span>
+                  </span>
+                  <ChevronRight size={16} className="shrink-0 text-bad" aria-hidden="true" />
+                </button>
+              ) : (
+                <p className="rounded-2xl bg-white/[0.04] p-3.5 text-[13px] leading-snug text-neutral-300" data-testid="scan-reading">
+                  {scan.judged < 3
+                    ? `Todavía te estoy leyendo: ${scan.judged === 0 ? 'ningún WOD tiene' : `solo ${scan.judged} WOD ${scan.judged === 1 ? 'tiene' : 'tienen'}`} datos para juzgar (resultado con objetivo, repetido, escalado o parciales).`
+                    : 'Ningún tipo de WOD destaca como flojo en este periodo.'}
+                </p>
+              )}
+              <RxSummary rx={scan.rx} period={period} onMore={() => setTab('rx')} />
+              <div className="flex flex-wrap gap-x-3 gap-y-1 px-1" data-testid="scan-key">
+                {KEY.map((k) => (
+                  <span key={k.verdict} className="inline-flex items-center gap-1.5 text-[11px] text-neutral-400">
+                    <VerdictSquare verdict={k.verdict} />
+                    {k.text}
+                  </span>
+                ))}
+              </div>
+              {SCAN_DIMENSIONS.map(({ id }) => (
+                <WodChart key={id} dimension={id} rows={scan.rows[id]} unknown={scan.unknown[id]} onOpen={(type) => setOpen({ dimension: id, type })} />
+              ))}
+              <p className="text-[11px] leading-snug text-neutral-500">El color es cómo rindes; el tamaño, cuánto lo entrenas. Toca un tipo para ver por qué. Los WOD escritos a mano no entran.</p>
+            </>
+          )
+        ) : tab === 'rx' ? (
+          <>
+            {scan.total > 0 && <RxSummary rx={scan.rx} period={period} />}
+            <WodZonesCard profile={profile} history={history} todayIso={todayIso} onCreateWorkGoal={onCreateWorkGoal} scanPeriod={period} />
+            {scan.total > 0 && <RxDetails rx={scan.rx} />}
+          </>
+        ) : tab === 'ritmo' ? (
+          <WodPacingCard profile={profile} history={history} todayIso={todayIso} onCreateWorkGoal={onCreateWorkGoal} scanPeriod={period} />
+        ) : (
+          <>
+            <Fold title="Resultados recientes" defaultOpen>
+              <RecentList history={history} />
+            </Fold>
+            <Energy profile={profile} history={history} />
+          </>
+        )}
+      </PartGuard>
     </div>
   );
 }

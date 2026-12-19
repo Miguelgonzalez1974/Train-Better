@@ -16,6 +16,11 @@ export const SCAN_PERIODS: { id: ScanPeriod; label: string; days: number }[] = [
 ];
 
 export type ScanDimension = 'modality' | 'scheme' | 'duration' | 'reps' | 'load';
+/** El periodo del Escáner en semanas, para las tarjetas que cuentan por semanas (zonas y ritmo). */
+export const SCAN_WEEKS: Record<ScanPeriod, number> = { '4s': 4, '3m': 13, '1a': 52 };
+/** Cómo se dice el periodo en una frase: «Últimos 3 meses». */
+export const SCAN_PERIOD_SAYS: Record<ScanPeriod, string> = { '4s': 'Últimas 4 semanas', '3m': 'Últimos 3 meses', '1a': 'El último año' };
+
 export const SCAN_DIMENSIONS: { id: ScanDimension; label: string }[] = [
   { id: 'modality', label: 'Modalidad' },
   { id: 'scheme', label: 'Esquema' },

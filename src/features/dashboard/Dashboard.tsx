@@ -39,7 +39,7 @@ import { summarizeCompanionEntry } from '../../engine/companionSummary';
 import { resolveMovementDisplayName } from '../../data/movements';
 import { BodyPanel } from './BodyPanel';
 import { MarksContent } from './MarksContent';
-import { LiftExtras, WodExtras } from '../scanner/extras';
+import { LiftExtras } from '../scanner/extras';
 import { ScanLevelPanel } from '../scanner/ScanLevelPanel';
 import { scanStatus } from '../../engine/scanStatus';
 import { ScannerCard } from '../scanner/ScannerCard';
@@ -1340,7 +1340,6 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
             profile={profile}
             history={history}
             todayIso={todayIso}
-            wodExtra={<WodExtras profile={profile} history={history} todayIso={todayIso} onCreateWorkGoal={createWorkGoal} />}
             onCreateWorkGoal={createWorkGoal}
             liftExtra={<LiftExtras profile={profile} history={history} todayIso={todayIso} bodyweightLog={bodyweightLog} imbalanceGroups={imbalanceGroups} />}
             level={

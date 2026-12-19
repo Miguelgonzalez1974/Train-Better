@@ -1,4 +1,5 @@
 import type { ScanPeriod, RxMove, RxReport, RxWeight } from '../../engine/wodScan';
+import { Fold } from '../shell/Fold';
 import { Square } from './shared';
 
 const BEFORE: Record<ScanPeriod, string> = { '4s': 'las 4 semanas anteriores', '3m': 'los 3 meses anteriores', '1a': 'el año anterior' };
@@ -78,20 +79,22 @@ function Move({ m }: { m: RxMove }) {
   );
 }
 
-function Section({ title, square, children }: { title: string; square: string; children: React.ReactNode }) {
-  return (
-    <div className="mt-3 border-t border-white/10 pt-2.5">
-      <p className="flex items-center gap-1.5 text-xs font-bold text-white">
-        <Square className={square} />
-        {title}
-      </p>
-      <ul className="divide-y divide-white/[0.06]">{children}</ul>
-    </div>
-  );
-}
-
-/** Cuántos WODs haces en Rx y, cuando no, qué te falta: kilos en el peso, y los movimientos que cambias. */
-export function RxCard({ rx, period }: { rx: RxReport; period: ScanPeriod }) {
+/** Cuántos WODs haces en Rx y, cuando no, cómo lo cambias. Con `onMore`, una sola línea con el paso al detalle. */
+export function RxSummary({ rx, period, onMore }: { rx: RxReport; period: ScanPeriod; onMore?: () => void }) {
+  if (onMore) {
+    return (
+      <button type="button" onClick={onMore} className="flex w-full items-center gap-2.5 rounded-2xl bg-white/[0.04] px-3.5 py-3 text-left" data-testid="scan-rx">
+        <span className="num text-[26px] font-extrabold leading-none text-white">{rx.pct} %</span>
+        <span className="text-[13px] font-semibold text-white">en Rx</span>
+        {rx.delta !== null && rx.delta !== 0 && (
+          <b className={`text-[11px] ${rx.delta > 0 ? 'text-good' : 'text-warn'}`}>
+            {rx.delta > 0 ? '▲' : '▼'} {Math.abs(rx.delta)} {Math.abs(rx.delta) === 1 ? 'punto' : 'puntos'}
+          </b>
+        )}
+        <span className="flex-1 text-right text-[11px] text-neutral-400">Ver detalle ›</span>
+      </button>
+    );
+  }
   const parts = [
     { id: 'rx', label: 'Rx', n: rx.rx },
     { id: 'weight', label: 'Peso', n: rx.split.weight },
@@ -130,20 +133,6 @@ export function RxCard({ rx, period }: { rx: RxReport; period: ScanPeriod }) {
           ))}
         </div>
       )}
-      {rx.weights.length > 0 && (
-        <Section title="Peso que te falta para Rx" square={PART.weight}>
-          {rx.weights.map((w) => (
-            <Weight key={w.id} w={w} />
-          ))}
-        </Section>
-      )}
-      {rx.moves.length > 0 && (
-        <Section title="Gimnasia que cambias" square={PART.movement}>
-          {rx.moves.map((m) => (
-            <Move key={m.id} m={m} />
-          ))}
-        </Section>
-      )}
       {unknown > 0 && (
         <p className="mt-2.5 text-[11px] leading-snug text-neutral-400" data-testid="scan-rx-unknown">
           {unknown === 1 ? '1 WOD escalado' : `${unknown} WOD escalados`} sin decir qué: marca «El peso» o «Un movimiento» al anotar y {unknown === 1 ? 'saldrá' : 'saldrán'} aquí.
@@ -158,5 +147,32 @@ export function RxCard({ rx, period }: { rx: RxReport; period: ScanPeriod }) {
         </p>
       )}
     </section>
+  );
+}
+
+/** Lo que cambias cuando no haces Rx: los kilos que te faltan y los movimientos que sustituyes, cada uno plegado. */
+export function RxDetails({ rx }: { rx: RxReport }) {
+  if (rx.weights.length === 0 && rx.moves.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-3" data-testid="scan-rx-details">
+      {rx.weights.length > 0 && (
+        <Fold title="Peso que te falta para Rx">
+          <ul className="divide-y divide-white/[0.06]">
+            {rx.weights.map((w) => (
+              <Weight key={w.id} w={w} />
+            ))}
+          </ul>
+        </Fold>
+      )}
+      {rx.moves.length > 0 && (
+        <Fold title="Gimnasia que cambias">
+          <ul className="divide-y divide-white/[0.06]">
+            {rx.moves.map((m) => (
+              <Move key={m.id} m={m} />
+            ))}
+          </ul>
+        </Fold>
+      )}
+    </div>
   );
 }

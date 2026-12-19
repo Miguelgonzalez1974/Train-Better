@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Gauge } from 'lucide-react';
 import type { AthleteProfile, Goal, SessionHistoryEntry } from '../../data/athlete/types';
+import { SCAN_PERIOD_SAYS, SCAN_WEEKS, type ScanPeriod } from '../../engine/wodScan';
 import { listRepeatableWods } from '../../engine/wodRepeat';
 import { buildWorkGoal, workGoalFor } from '../../engine/wodMovements';
 import { PACING_MIN_WODS, allSplits, pacingReport, patternSentence, patternTip, trendSentence, weakSentence, type WeakMovement } from '../../engine/wodPacingReport';
@@ -54,8 +55,10 @@ function WeakRow({ w, onWork }: { w: WeakMovement; onWork: (movementId: string) 
   );
 }
 
-export function WodPacingCard({ profile, history, todayIso, onCreateWorkGoal }: { profile: AthleteProfile; history: SessionHistoryEntry[]; todayIso: string; onCreateWorkGoal?: (goal: Goal) => void }) {
-  const [weeks, setWeeks] = useState<number | null>(8);
+/** Con `scanPeriod` el periodo lo manda el Escáner (y la tarjeta no enseña el suyo); sin él, el suyo de 4 semanas, 8 semanas o todo. */
+export function WodPacingCard({ profile, history, todayIso, onCreateWorkGoal, scanPeriod }: { profile: AthleteProfile; history: SessionHistoryEntry[]; todayIso: string; onCreateWorkGoal?: (goal: Goal) => void; scanPeriod?: ScanPeriod }) {
+  const [ownWeeks, setWeeks] = useState<number | null>(8);
+  const weeks = scanPeriod ? SCAN_WEEKS[scanPeriod] : ownWeeks;
   const ghosts = useMemo(() => profile.wodGhosts ?? [], [profile.wodGhosts]);
   const report = useMemo(() => pacingReport({ history, ghosts, todayIso, weeks }), [history, ghosts, todayIso, weeks]);
   // Para poner nombre a los WODs repetidos y proponer cuáles repetir (los que tienen parciales y solo se han hecho una vez).
@@ -63,7 +66,8 @@ export function WodPacingCard({ profile, history, todayIso, onCreateWorkGoal }: 
   const titleOf = (key: string) => repeatable.find((w) => w.key === key)?.title ?? 'WOD repetido';
   const toRepeat = repeatable.filter((w) => w.withSplits && w.times === 1).slice(0, 2);
   const total = useMemo(() => allSplits(history, ghosts).length, [history, ghosts]);
-  const period = PERIODS.find((p) => p.weeks === weeks) ?? PERIODS[1];
+  const own = PERIODS.find((p) => p.weeks === weeks) ?? PERIODS[1];
+  const period = { weeks, said: scanPeriod ? SCAN_PERIOD_SAYS[scanPeriod] : own.weeks === null ? 'Todo el historial' : `Últimas ${own.label}` };
 
   function work(movementId: string): Goal | null {
     const goal = buildWorkGoal(movementId, todayIso);
@@ -84,22 +88,24 @@ export function WodPacingCard({ profile, history, todayIso, onCreateWorkGoal }: 
             Tu ritmo en los WODs
           </p>
           <p className="mt-1 text-xs text-neutral-400">
-            {report.wods === 0 ? 'Aún sin WODs cronometrados por tramos' : `${period.weeks === null ? 'Todo el historial' : `Últimas ${period.label}`} · ${report.wods} ${report.wods === 1 ? 'WOD' : 'WODs'} con parciales`}
+            {report.wods === 0 ? 'Aún sin WODs cronometrados por tramos' : `${period.said} · ${report.wods} ${report.wods === 1 ? 'WOD' : 'WODs'} con parciales`}
           </p>
         </div>
-        <div className="flex overflow-hidden rounded-lg bg-white/5" role="radiogroup" aria-label="Periodo del ritmo">
-          {PERIODS.map((o) => (
-            <button
-              key={o.label}
-              role="radio"
-              aria-checked={o.weeks === weeks}
-              onClick={() => setWeeks(o.weeks)}
-              className={`whitespace-nowrap px-3 py-1.5 text-xs font-semibold transition-colors ${o.weeks === weeks ? 'bg-white/10 text-white' : 'text-neutral-500 hover:text-neutral-200'}`}
-            >
-              {o.label}
-            </button>
-          ))}
-        </div>
+        {!scanPeriod && (
+          <div className="flex overflow-hidden rounded-lg bg-white/5" role="radiogroup" aria-label="Periodo del ritmo">
+            {PERIODS.map((o) => (
+              <button
+                key={o.label}
+                role="radio"
+                aria-checked={o.weeks === weeks}
+                onClick={() => setWeeks(o.weeks)}
+                className={`whitespace-nowrap px-3 py-1.5 text-xs font-semibold transition-colors ${o.weeks === weeks ? 'bg-white/10 text-white' : 'text-neutral-500 hover:text-neutral-200'}`}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {!p ? (

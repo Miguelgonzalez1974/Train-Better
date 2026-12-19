@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Flame } from 'lucide-react';
 import type { AthleteProfile, Goal, SessionHistoryEntry } from '../../data/athlete/types';
+import { SCAN_PERIOD_SAYS, SCAN_WEEKS, type ScanPeriod } from '../../engine/wodScan';
 import { analyzeWodMovements, buildWorkGoal, workGoalFor, type MovementFlag, type ZoneStat } from '../../engine/wodMovements';
 
 /**
@@ -89,10 +90,13 @@ function FlagRow({ f, onWork }: { f: MovementFlag; onWork: (movementId: string) 
   );
 }
 
-export function WodZonesCard({ profile, history, todayIso, onCreateWorkGoal }: { profile: AthleteProfile; history: SessionHistoryEntry[]; todayIso: string; onCreateWorkGoal?: (goal: Goal) => void }) {
-  const [weeks, setWeeks] = useState<number | null>(8);
+/** Con `scanPeriod` el periodo lo manda el Escáner (y la tarjeta no enseña el suyo); sin él, el suyo de 4 semanas, 8 semanas o todo. */
+export function WodZonesCard({ profile, history, todayIso, onCreateWorkGoal, scanPeriod }: { profile: AthleteProfile; history: SessionHistoryEntry[]; todayIso: string; onCreateWorkGoal?: (goal: Goal) => void; scanPeriod?: ScanPeriod }) {
+  const [ownWeeks, setWeeks] = useState<number | null>(8);
+  const weeks = scanPeriod ? SCAN_WEEKS[scanPeriod] : ownWeeks;
   const report = useMemo(() => analyzeWodMovements(history, todayIso, weeks, profile.wodLog ?? []), [history, todayIso, weeks, profile.wodLog]);
-  const period = PERIODS.find((p) => p.weeks === weeks) ?? PERIODS[1];
+  const own = PERIODS.find((p) => p.weeks === weeks) ?? PERIODS[1];
+  const period = { weeks, said: scanPeriod ? SCAN_PERIOD_SAYS[scanPeriod] : own.weeks === null ? 'Todo el historial' : `Últimas ${own.label}` };
 
   function work(movementId: string): Goal | null {
     const goal = buildWorkGoal(movementId, todayIso);
@@ -110,22 +114,24 @@ export function WodZonesCard({ profile, history, todayIso, onCreateWorkGoal }: {
             Tu WOD por zonas
           </p>
           <p className="mt-1 text-xs text-neutral-400">
-            {report.wods === 0 ? 'Aún sin WODs anotados' : `${period.weeks === null ? 'Todo el historial' : `Últimas ${period.label}`} · ${report.wods} ${report.wods === 1 ? 'WOD' : 'WODs'}`}
+            {report.wods === 0 ? 'Aún sin WODs anotados' : `${period.said} · ${report.wods} ${report.wods === 1 ? 'WOD' : 'WODs'}`}
           </p>
         </div>
-        <div className="flex overflow-hidden rounded-lg bg-white/5" role="radiogroup" aria-label="Periodo">
-          {PERIODS.map((p) => (
-            <button
-              key={p.label}
-              role="radio"
-              aria-checked={p.weeks === weeks}
-              onClick={() => setWeeks(p.weeks)}
-              className={`whitespace-nowrap px-3 py-1.5 text-xs font-semibold transition-colors ${p.weeks === weeks ? 'bg-white/10 text-white' : 'text-neutral-500 hover:text-neutral-200'}`}
-            >
-              {p.label}
-            </button>
-          ))}
-        </div>
+        {!scanPeriod && (
+          <div className="flex overflow-hidden rounded-lg bg-white/5" role="radiogroup" aria-label="Periodo">
+            {PERIODS.map((p) => (
+              <button
+                key={p.label}
+                role="radio"
+                aria-checked={p.weeks === weeks}
+                onClick={() => setWeeks(p.weeks)}
+                className={`whitespace-nowrap px-3 py-1.5 text-xs font-semibold transition-colors ${p.weeks === weeks ? 'bg-white/10 text-white' : 'text-neutral-500 hover:text-neutral-200'}`}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {report.wods === 0 ? (

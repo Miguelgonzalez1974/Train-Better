@@ -24,7 +24,6 @@ export function ScannerScreen({
   profile,
   history,
   todayIso,
-  wodExtra,
   liftExtra,
   level,
   onCreateWorkGoal,
@@ -34,8 +33,7 @@ export function ScannerScreen({
   profile: AthleteProfile;
   history: SessionHistoryEntry[];
   todayIso: string;
-  /** Lo que va plegado al final de «WOD» y de «Fuerza». */
-  wodExtra: ReactNode;
+  /** Lo que va plegado al final de «Fuerza». */
   liftExtra: ReactNode;
   level: ReactNode;
   /** «Trabajarlo» en el detalle de un movimiento. */
@@ -46,7 +44,7 @@ export function ScannerScreen({
       <ChipTabs items={CHIPS} active={chip} onChange={onChip} label="Informes del Escáner" twoRows />
       <PartGuard key={chip} name={`el informe ${chip} del Escáner`} fallback={<p className="rounded-2xl bg-white/[0.03] p-4 text-sm text-neutral-400">Este informe no se ha podido mostrar. Prueba con otro.</p>}>
         {chip === 'wod' ? (
-          <ScanWodPanel profile={profile} history={history} todayIso={todayIso} extra={wodExtra} />
+          <ScanWodPanel profile={profile} history={history} todayIso={todayIso} onCreateWorkGoal={onCreateWorkGoal} />
         ) : chip === 'movimientos' ? (
           <ScanMovePanel profile={profile} history={history} todayIso={todayIso} onCreateWorkGoal={onCreateWorkGoal} />
         ) : chip === 'fuerza' ? (
