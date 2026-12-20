@@ -57,15 +57,25 @@ function Response({ profile, history, todayIso, bodyweightLog }: { profile: Athl
   return <ResponseProfileCard history={history} prLog={profile.prLog ?? []} setFeedbackLog={profile.setFeedbackLog ?? []} bodyweightLog={bodyweightLog} workLog={profile.workLog ?? []} prs={profile.prs} defaultOpen hardness={hardness} />;
 }
 
-/** Al final del chip «Fuerza»: el equilibrio entre levantamientos, cómo respondes a las cargas, si el coach acierta y el volumen. */
-export function LiftExtras({ profile, history, todayIso, bodyweightLog, imbalanceGroups }: { profile: AthleteProfile; history: SessionHistoryEntry[]; todayIso: string; bodyweightLog: BodyweightEntry[]; imbalanceGroups: ImbalanceGroup[] }) {
+/** «Equilibrio» del chip «Fuerza»: los grupos de levantamientos desviados. */
+export function LiftBalanceExtras({ imbalanceGroups }: { imbalanceGroups: ImbalanceGroup[] }) {
   const off = imbalanceGroups.filter((g) => g.status === 'desbalance').length;
   return (
-    <PartGuard name="los plegados del chip Fuerza" fallback={fallback}>
-      <div className="flex flex-col gap-3" data-testid="scan-lift-extras">
+    <PartGuard name="el equilibrio del chip Fuerza" fallback={fallback}>
+      <div data-testid="scan-lift-balance-extras">
         <Fold title="Equilibrio entre levantamientos" summary={off > 0 ? <span className="text-warn">{off} desviado{off === 1 ? '' : 's'}</span> : undefined}>
           <Imbalances groups={imbalanceGroups} />
         </Fold>
+      </div>
+    </PartGuard>
+  );
+}
+
+/** «Respuesta» del chip «Fuerza»: cómo respondes a las cargas, si el coach acierta y el volumen. */
+export function LiftResponseExtras({ profile, history, todayIso, bodyweightLog }: { profile: AthleteProfile; history: SessionHistoryEntry[]; todayIso: string; bodyweightLog: BodyweightEntry[] }) {
+  return (
+    <PartGuard name="los plegados del chip Fuerza" fallback={fallback}>
+      <div className="flex flex-col gap-3" data-testid="scan-lift-extras">
         <Fold title="Cómo respondes a las cargas">
           <Response profile={profile} history={history} todayIso={todayIso} bodyweightLog={bodyweightLog} />
         </Fold>

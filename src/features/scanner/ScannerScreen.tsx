@@ -33,8 +33,8 @@ export function ScannerScreen({
   profile: AthleteProfile;
   history: SessionHistoryEntry[];
   todayIso: string;
-  /** Lo que va plegado al final de «Fuerza». */
-  liftExtra: ReactNode;
+  /** Lo que va plegado en «Fuerza»: bajo «Equilibrio» y en «Respuesta». */
+  liftExtra: { balance: ReactNode; response: ReactNode };
   level: ReactNode;
   /** «Trabajarlo» en el detalle de un movimiento. */
   onCreateWorkGoal: (goal: Goal) => void;
