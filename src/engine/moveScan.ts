@@ -58,6 +58,10 @@ export interface MoveRow {
   badLinked: boolean;
   /** Para ordenar lo que más frena. */
   weightOfBrake: number;
+  /** Las últimas veces en que se sabe cómo lo hiciste, de la más antigua a la más reciente: true = como estaba escrito. */
+  marks: boolean[];
+  /** Tus kilos la última vez que bajaste su peso y los del Rx; null si nunca lo escalaste con kilos. */
+  load: { usedKg: number; rxKg: number | null } | null;
 }
 
 export interface MoveBar {
@@ -90,11 +94,9 @@ export interface MoveRecent {
 }
 
 export interface MoveDetail extends MoveRow {
-  /** Tus kilos la última vez que bajaste su peso, los del Rx y lo que usabas la primera del periodo. */
+  /** Lo mismo, con lo que usabas la primera vez del periodo. */
   load: { usedKg: number; rxKg: number | null; firstKg: number | null } | null;
   substitute: string | null;
-  /** Las últimas veces en que se sabe cómo lo hiciste, de la más antigua a la más reciente: true = como estaba escrito. */
-  marks: boolean[];
   advice: string | null;
   recent: MoveRecent[];
 }
@@ -167,6 +169,8 @@ function rowOf(id: string, list: WodFact[], j: Judgement): MoveRow {
               ? 'sale como está escrito'
               : `casi siempre como está escrito (${known.length - scaledFacts.length} de ${known.length})`;
 
+  const lastWeight = mine.flatMap((f) => scalesOf(f, id).filter((x) => x.kind === 'peso' && x.loadKg)).pop();
+
   return {
     id,
     name,
@@ -181,6 +185,8 @@ function rowOf(id: string, list: WodFact[], j: Judgement): MoveRow {
     weak: { n: weak, of: paced.length },
     bad: { n: bad, of: judged.length },
     badLinked,
+    marks: known.slice(-RECENT_MARKS).map((f) => scalesOf(f, id).length === 0),
+    load: lastWeight ? { usedKg: lastWeight.loadKg!, rxKg: lastWeight.rxKg ?? null } : null,
     weightOfBrake: (verdict === 'frena' ? 10 : 0) + Math.max(scaledShare, paced.length > 0 ? weak / paced.length : 0) * 5 + (badLinked ? 1 : 0) + Math.min(mine.length, 20) / 20,
   };
 }
@@ -292,10 +298,6 @@ export function moveScanDetail(facts: WodFact[], todayIso: string, period: ScanP
     ...row,
     load,
     substitute,
-    marks: mine
-      .filter(isKnown)
-      .slice(-RECENT_MARKS)
-      .map((f) => scalesOf(f, id).length === 0),
     advice: adviceFor(row, load, substitute),
     recent,
   };

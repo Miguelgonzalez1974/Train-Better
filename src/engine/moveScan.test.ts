@@ -67,6 +67,16 @@ describe('el informe de movimientos', () => {
     expect(scan.stale).toEqual([{ id: 'rope-climb', name: expect.any(String), days: 50 }]);
   });
 
+  it('cada fila trae sus últimas veces y los kilos de la última vez que bajaste el peso', () => {
+    const scan = buildMoveScan([wod(40, ['thruster', 'row'], lighter(31)), wod(30, ['thruster', 'row'], lighter(35)), wod(20, ['thruster', 'row']), wod(10, ['thruster', 'row'], lighter(37))], TODAY, '3m');
+    const thruster = scan.bars.flatMap((b) => b.items).find((r) => r.id === 'thruster')!;
+    expect(thruster.marks).toEqual([false, false, true, false]);
+    expect(thruster.load).toEqual({ usedKg: 37, rxKg: 43 });
+    const row = scan.bars.flatMap((b) => b.items).find((r) => r.id === 'row')!;
+    expect(row.marks).toEqual([true, true, true, true]);
+    expect(row.load).toBeNull();
+  });
+
   it('en el detalle dice los kilos, las últimas veces y qué haría', () => {
     const d = moveScanDetail(facts, TODAY, '3m', 'thruster')!;
     expect(d.load).toEqual({ usedKg: 37, rxKg: 43, firstKg: 31 });

@@ -1,58 +1,15 @@
 import { useMemo, useState } from 'react';
 import { ArrowLeft, ChevronRight } from 'lucide-react';
 import type { AthleteProfile, Goal, SessionHistoryEntry } from '../../data/athlete/types';
-import { buildMoveScan, MOVE_MIN_KNOWN, moveScanDetail, type MoveBar, type MoveDetail, type MoveRow, type MoveScan, type MoveVerdict } from '../../engine/moveScan';
+import { buildMoveScan, MOVE_MIN_KNOWN, moveScanDetail, type MoveDetail, type MoveRow, type MoveScan } from '../../engine/moveScan';
+import type { WodDomain } from '../../engine/wodDomains';
 import { addDaysIso } from '../../engine/periodization';
 import { allWodFacts } from '../../engine/wodFacts';
 import { buildWorkGoal, workGoalFor } from '../../engine/wodMovements';
 import { SCAN_PERIODS, type ScanPeriod } from '../../engine/wodScan';
+import { ChipTabs } from '../shell/ChipTabs';
 import { Choice, Counter, shortDate, Square } from './shared';
-
-const VERDICT: Record<MoveVerdict, { text: string; fill: string; ink: string; pill: string }> = {
-  frena: { text: 'Te frena', fill: 'bg-bad', ink: 'text-bad', pill: 'bg-bad/15 text-bad' },
-  vigilar: { text: 'A vigilar', fill: 'bg-warn', ink: 'text-warn', pill: 'bg-warn/15 text-warn' },
-  bien: { text: 'Va bien', fill: 'bg-good', ink: 'text-good', pill: 'bg-good/15 text-good' },
-  faltan: { text: 'Faltan datos', fill: 'bg-neutral-600', ink: 'text-neutral-400', pill: 'border border-dashed border-white/25 text-neutral-400' },
-};
-
-function Pill({ verdict }: { verdict: MoveVerdict }) {
-  return (
-    <span className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-bold ${VERDICT[verdict].pill}`} data-testid="move-verdict" data-verdict={verdict}>
-      {VERDICT[verdict].text}
-    </span>
-  );
-}
-
-/** Un grupo de movimientos en una barra: el ancho es cuántas veces sale cada uno y el color, si te frena. */
-function Bar({ bar, onOpen }: { bar: MoveBar; onOpen: (id: string) => void }) {
-  return (
-    <section className="rounded-2xl bg-white/[0.04] px-3 py-3" aria-label={bar.label} data-testid={`scan-move-bar-${bar.domain}`}>
-      <p className="text-[13px] font-bold text-white">{bar.label}</p>
-      <div className="mt-2 flex h-[22px] gap-0.5 overflow-hidden rounded-[7px]" aria-hidden="true">
-        {bar.items.map((r) => (
-          <span key={r.id} className={`min-w-[3px] ${VERDICT[r.verdict].fill}`} style={{ flexGrow: r.times, flexBasis: 0 }} />
-        ))}
-        {bar.others && <span className="min-w-[3px] bg-white/10" style={{ flexGrow: bar.others.times, flexBasis: 0 }} />}
-      </div>
-      <div className="mt-1 flex flex-wrap gap-x-3">
-        {bar.items.map((r) => (
-          <button key={r.id} type="button" onClick={() => onOpen(r.id)} className="inline-flex min-h-8 items-center gap-1.5 text-left text-[11px] text-neutral-300" data-testid={`scan-move-item-${r.id}`} data-verdict={r.verdict}>
-            <Square className={VERDICT[r.verdict].fill} />
-            {r.name}
-            <b className="num font-bold text-white">{r.share} %</b>
-            <span className="sr-only">: {VERDICT[r.verdict].text}</span>
-          </button>
-        ))}
-        {bar.others && (
-          <span className="inline-flex min-h-8 items-center gap-1.5 whitespace-nowrap text-[11px] text-neutral-500">
-            <Square className="bg-white/10" />
-            Otros {bar.others.count} <b className="num font-bold">{bar.others.share} %</b>
-          </span>
-        )}
-      </div>
-    </section>
-  );
-}
+import { DOMAIN_VIEW, DomainView, Overview, Pill, VERDICT } from './MoveViews';
 
 function Attention({ rows, onOpen }: { rows: MoveRow[]; onOpen: (id: string) => void }) {
   return (
@@ -203,7 +160,7 @@ function Detail({ detail, periodLabel, goals, todayIso, onBack, onCreateWorkGoal
   );
 }
 
-function List({ scan, onOpen }: { scan: MoveScan; onOpen: (id: string) => void }) {
+function List({ scan, onOpen, onGo }: { scan: MoveScan; onOpen: (id: string) => void; onGo: (domain: WodDomain) => void }) {
   const known = scan.bars.some((b) => b.items.some((r) => r.verdict !== 'faltan'));
   return (
     <>
@@ -237,16 +194,27 @@ function List({ scan, onOpen }: { scan: MoveScan; onOpen: (id: string) => void }
           </span>
         ))}
       </div>
-      {scan.bars.map((bar) => (
-        <Bar key={bar.domain} bar={bar} onOpen={onOpen} />
-      ))}
+      <Overview bars={scan.bars} onGo={onGo} />
     </>
   );
 }
 
-/** El chip «Movimientos» del Escáner: cuál te frena en los WOD, cuánto sale cada uno y cuáles hace tiempo que no tocas. */
+type MoveTab = 'resumen' | WodDomain;
+
+const TABS: { id: MoveTab; label: string }[] = [
+  { id: 'resumen', label: 'Resumen' },
+  { id: 'gymnastics', label: DOMAIN_VIEW.gymnastics.tab },
+  { id: 'weighted', label: DOMAIN_VIEW.weighted.tab },
+  { id: 'monostructural', label: DOMAIN_VIEW.monostructural.tab },
+];
+
+/**
+ * El chip «Movimientos» del Escáner, en cuatro vistas con un solo periodo: «Resumen» (cuál te frena, qué mirar y cuáles hace tiempo que no tocas) y una por
+ * grupo (gimnasia, con peso y cardio) con cada movimiento, sus últimas veces y por qué. Al tocar un movimiento, su detalle.
+ */
 export function ScanMovePanel({ profile, history, todayIso, onCreateWorkGoal }: { profile: AthleteProfile; history: SessionHistoryEntry[]; todayIso: string; onCreateWorkGoal: (goal: Goal) => void }) {
   const [period, setPeriod] = useState<ScanPeriod>('3m');
+  const [tab, setTab] = useState<MoveTab>('resumen');
   const [open, setOpen] = useState<string | null>(null);
   const facts = useMemo(() => allWodFacts(profile, history), [profile, history]);
   const scan = useMemo(() => buildMoveScan(facts, todayIso, period), [facts, todayIso, period]);
@@ -261,15 +229,18 @@ export function ScanMovePanel({ profile, history, todayIso, onCreateWorkGoal }: 
   return (
     <div className="flex flex-col gap-3" data-testid="scan-move">
       <Choice items={SCAN_PERIODS} active={period} onChange={setPeriod} label="Periodo" />
+      <ChipTabs items={TABS} active={tab} onChange={setTab} label="Vistas del informe de movimientos" />
       {shortData && <p className="-mb-1 text-center text-[11px] text-neutral-500">Con datos desde el {shortDate(scan.since!)}.</p>}
       {scan.wods === 0 ? (
         <p className="rounded-2xl bg-white/[0.04] p-4 text-[13px] leading-relaxed text-neutral-400" data-testid="scan-move-empty">
           Todavía no hay WODs en este periodo. Cuando cierres una sesión con WOD, sus movimientos aparecerán aquí.
         </p>
+      ) : tab === 'resumen' ? (
+        <List scan={scan} onOpen={setOpen} onGo={setTab} />
       ) : (
-        <List scan={scan} onOpen={setOpen} />
+        <DomainView bar={scan.bars.find((b) => b.domain === tab)} onOpen={setOpen} />
       )}
-      {scan.stale.length > 0 && (
+      {tab === 'resumen' && scan.stale.length > 0 && (
         <section className="rounded-2xl bg-white/[0.04] p-3" aria-label="Hace tiempo que no los tocas" data-testid="scan-move-stale">
           <p className="text-[13px] font-bold text-white">Hace tiempo que no los tocas</p>
           <ul className="divide-y divide-white/[0.06]">
