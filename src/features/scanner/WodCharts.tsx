@@ -182,7 +182,7 @@ function Load({ rows, onOpen }: { rows: ScanRow[]; onOpen: (id: string) => void 
         return (
           <Tap key={slot.id} slot={slot} onOpen={onOpen} className="flex min-h-[5.5rem] flex-col items-center justify-end">
             <span
-              className={`num flex items-center justify-center rounded-full text-[13px] font-bold ${PLATE[slot.id] ?? 'h-12 w-12'} ${slot.id === 'sin' ? `border-2 ${BORDER[verdict]} text-white` : `${FILL[verdict]} ${verdict === 'faltan' ? 'text-white' : 'text-black/75'}`}`}
+              className={`num flex items-center justify-center rounded-full text-[13px] font-bold ${PLATE[slot.id] ?? 'h-12 w-12'} ${slot.id === 'sin' ? `border-2 ${BORDER[verdict]} text-white` : `${FILL[verdict]} ${verdict === 'faltan' ? 'text-white' : 'text-brand-bg'}`}`}
               aria-hidden="true"
             >
               {slot.row ? `${slot.row.share}` : '—'}

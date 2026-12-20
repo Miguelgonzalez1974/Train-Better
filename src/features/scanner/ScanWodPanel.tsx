@@ -6,6 +6,7 @@ import { allWodFacts } from '../../engine/wodFacts';
 import { buildWodScan, SCAN_DIMENSIONS, SCAN_PERIODS, wodScanDetail, type ScanDetail, type ScanDimension, type ScanPeriod, type ScanVerdict } from '../../engine/wodScan';
 import { WodPacingCard } from '../dashboard/WodPacingCard';
 import { WodZonesCard } from '../dashboard/WodZonesCard';
+import { ChipTabs } from '../shell/ChipTabs';
 import { Fold } from '../shell/Fold';
 import { PartGuard } from '../shell/PartGuard';
 import { Energy, RecentList } from './extras';
@@ -163,27 +164,6 @@ const TABS: { id: WodTab; label: string }[] = [
   { id: 'recientes', label: 'Recientes' },
 ];
 
-/** Las cuatro vistas del chip, una por tema: pastillas blancas, como los filtros del resto de la app. */
-function Tabs({ active, onChange }: { active: WodTab; onChange: (tab: WodTab) => void }) {
-  return (
-    <div className="grid grid-cols-4 gap-1.5" role="tablist" aria-label="Vistas del informe de WOD" data-testid="scan-wod-tabs">
-      {TABS.map((t) => (
-        <button
-          key={t.id}
-          type="button"
-          role="tab"
-          aria-selected={active === t.id}
-          onClick={() => onChange(t.id)}
-          className={`min-h-9 whitespace-nowrap rounded-full px-1 text-xs font-semibold transition-colors ${active === t.id ? 'bg-white text-black' : 'bg-white/[0.06] text-neutral-400 hover:text-neutral-100'}`}
-          data-testid={`scan-wod-tab-${t.id}`}
-        >
-          {t.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 /**
  * El chip «WOD» del Escáner, en cuatro vistas con un solo periodo para todas: «Tipos» (dónde flojeas y los cinco dibujos), «Rx y zonas» (cómo escalas),
  * «Ritmo» (cómo repartes el esfuerzo) y «Recientes» (tus últimos resultados y los dominios energéticos). Al tocar un tipo, por qué.
@@ -212,7 +192,7 @@ export function ScanWodPanel({ profile, history, todayIso, onCreateWorkGoal }: {
   return (
     <div className="flex flex-col gap-3" data-testid="scan-wod">
       <Choice items={SCAN_PERIODS} active={period} onChange={setPeriod} label="Periodo" />
-      <Tabs active={tab} onChange={setTab} />
+      <ChipTabs items={TABS} active={tab} onChange={setTab} label="Vistas del informe de WOD" />
       <PartGuard key={tab} name={`la vista ${tab} del informe de WOD`} fallback={<p className="rounded-2xl bg-white/[0.04] p-4 text-sm text-neutral-400">Esta vista no se ha podido mostrar. Prueba con otra.</p>}>
         {tab === 'tipos' ? (
           scan.total === 0 ? (
