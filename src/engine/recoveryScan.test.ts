@@ -34,7 +34,9 @@ describe('el informe de recuperación', () => {
     const profile = profileWith({ readinessLog: [bad(1, { soreZones: { lumbar: 2 } }), bad(2, { soreZones: { lumbar: 1 } }), bad(3), check(4), check(5), check(6)] });
     const scan = scanOf(profile);
     expect(scan.shortNights).toBe(3);
-    expect(scan.sleep).toEqual({ avgHours: 6.5, known: 6, short: 3 });
+    expect(scan.sleep).toMatchObject({ avgHours: 6.5, known: 6, short: 3 });
+    expect(scan.sleep.nights).toHaveLength(6);
+    expect(scan.sleep.nights.filter(Boolean)).toHaveLength(3);
     expect(scan.findings.map((f) => f.key)).toEqual(['noches', 'soreness', 'stress', 'motivation']);
     expect(scan.findings[1].text).toBe('Llegas con agujetas altas 3 de 6 días (sobre todo zona lumbar)');
     expect(scan.sore).toEqual([{ id: 'lumbar', label: 'Zona lumbar', days: 2, strong: 1 }]);

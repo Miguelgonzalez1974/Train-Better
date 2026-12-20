@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
+import { Bed, Dumbbell, Flame, Frown, Moon, Trophy, Zap, type LucideIcon } from 'lucide-react';
 import type { AthleteProfile, SessionHistoryEntry } from '../../data/athlete/types';
 import { CURVE_SEC, RECOVERY_LABEL, type RecoveryBand } from '../../engine/heartRecovery';
 import { recoveryTrendLine } from '../../engine/recoveryTrend';
@@ -20,8 +21,12 @@ import {
   type RecZone,
 } from '../../engine/recoveryScan';
 import { SCAN_PERIODS, type ScanPeriod } from '../../engine/wodScan';
-import { Fold } from '../shell/Fold';
+import { ChipTabs } from '../shell/ChipTabs';
 import { Choice, Counter, shortDate, Square } from './shared';
+
+const STROKE: Record<RecZone, string> = { alta: 'stroke-good', media: 'stroke-warn', baja: 'stroke-bad' };
+const RING_R = 36;
+const RING_C = 2 * Math.PI * RING_R;
 
 const ZONE: Record<RecZone, { text: string; fill: string; ink: string; pill: string }> = {
   alta: { text: 'Alta', fill: 'bg-good', ink: 'text-good', pill: 'bg-good/15 text-good' },
@@ -75,24 +80,30 @@ function IndexCard({ scan, periodLabel }: { scan: RecoveryScan; periodLabel: str
   ];
   return (
     <section className="rounded-2xl bg-white/[0.04] p-3.5" aria-label="Índice de recuperación" data-testid="scan-rec-index">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-[11px] text-neutral-400">Índice de recuperación</p>
-          <p className={`num text-5xl font-bold leading-none ${index ? ZONE[index.zone].ink : 'text-neutral-500'}`} data-testid="scan-rec-value">
+      <div className="flex items-center gap-3.5">
+        <svg width="86" height="86" viewBox="0 0 86 86" className="shrink-0" role="img" aria-label={index ? `Índice de recuperación: ${index.value}` : 'Índice de recuperación: sin datos todavía'}>
+          <circle cx="43" cy="43" r={RING_R} fill="none" strokeWidth="9" className="stroke-white/10" />
+          {index && <circle cx="43" cy="43" r={RING_R} fill="none" strokeWidth="9" strokeLinecap="round" strokeDasharray={`${(RING_C * index.value) / 100} ${RING_C}`} transform="rotate(-90 43 43)" className={STROKE[index.zone]} />}
+          <text x="43" y="51" textAnchor="middle" fontSize="24" fontWeight="700" className={`num ${index ? 'fill-white' : 'fill-neutral-500'}`} data-testid="scan-rec-value">
             {index ? index.value : '—'}
+          </text>
+        </svg>
+        <div className="min-w-0 flex-1">
+          <p className="flex items-center justify-between gap-2">
+            <span className="text-sm font-semibold text-white">Índice de recuperación</span>
+            {index && <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${ZONE[index.zone].pill}`}>{ZONE[index.zone].text}</span>}
+          </p>
+          <p className="mt-1 text-[11px] leading-snug text-neutral-400">
+            {!index
+              ? `Todavía te estoy leyendo: necesito ${REC_MIN_DAYS} mañanas con check-in en ${periodLabel}.`
+              : index.delta === null
+                ? `Media de ${index.n} mañanas con check-in. Aún no hay periodo anterior con el que comparar.`
+                : index.delta === 0
+                  ? `Media de ${index.n} mañanas. Igual que el periodo anterior (${index.previous}).`
+                  : `Media de ${index.n} mañanas. ${Math.abs(index.delta)} ${index.delta > 0 ? 'más' : 'menos'} que el periodo anterior (${index.previous}).`}
           </p>
         </div>
-        {index && <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${ZONE[index.zone].pill}`}>{ZONE[index.zone].text}</span>}
       </div>
-      <p className="mt-1.5 text-[11px] leading-snug text-neutral-400">
-        {!index
-          ? `Todavía te estoy leyendo: necesito ${REC_MIN_DAYS} mañanas con check-in en ${periodLabel}.`
-          : index.delta === null
-            ? `Media de ${index.n} mañanas con check-in. Aún no hay periodo anterior con el que comparar.`
-            : index.delta === 0
-              ? `Media de ${index.n} mañanas. Igual que el periodo anterior (${index.previous}).`
-              : `Media de ${index.n} mañanas. ${Math.abs(index.delta)} ${index.delta > 0 ? 'más' : 'menos'} que el periodo anterior (${index.previous}).`}
-      </p>
       <Chart key={scan.buckets[0].key} buckets={scan.buckets} />
       {index && (
         <>
@@ -148,42 +159,81 @@ function Findings({ scan }: { scan: RecoveryScan }) {
   );
 }
 
+const FACTOR_ICON: Record<string, LucideIcon> = { sleep: Moon, soreness: Flame, stress: Frown, motivation: Zap };
+
 function Factors({ scan }: { scan: RecoveryScan }) {
   return (
     <section className="rounded-2xl bg-white/[0.04] px-3 py-3" aria-label="Cómo llegas" data-testid="scan-rec-factors">
       <p className="text-[13px] font-bold text-white">Cómo llegas</p>
       <ul className="mt-1">
-        {scan.factors.map((f) => (
-          <li key={f.key} className="grid grid-cols-[5rem_minmax(0,1fr)_3.75rem] items-center gap-2 py-1.5" data-testid={`scan-rec-factor-${f.key}`}>
-            <span className="text-[12px] text-neutral-200">{f.label}</span>
-            <span className="flex h-[14px] gap-0.5 overflow-hidden rounded-[5px]" role="img" aria-label={`a favor ${f.good}, normal ${f.mid}, en contra ${f.bad} de ${f.of} días`}>
-              {f.good > 0 && <span className="bg-good" style={{ flexGrow: f.good, flexBasis: 0 }} />}
-              {f.mid > 0 && <span className="bg-white/20" style={{ flexGrow: f.mid, flexBasis: 0 }} />}
-              {f.bad > 0 && <span className="bg-bad" style={{ flexGrow: f.bad, flexBasis: 0 }} />}
-            </span>
-            <span className={`num text-right text-[11px] ${f.bad > 0 ? 'text-white' : 'text-neutral-500'}`}>
-              <b>{Math.round((100 * f.bad) / f.of)} %</b> mal
-            </span>
-          </li>
-        ))}
-      </ul>
-      {scan.sleep.avgHours !== null && (
-        <p className="num mt-1.5 border-t border-white/[0.06] pt-2 text-[12px] text-neutral-300" data-testid="scan-rec-sleep">
-          Duermes <b className="text-white">{es(scan.sleep.avgHours)} h</b> de media · {scan.sleep.short} de {scan.sleep.known} noches cortas
-        </p>
-      )}
-      {scan.sore.length > 0 && (
-        <div className="mt-2 border-t border-white/[0.06] pt-2" data-testid="scan-rec-sore">
-          <p className="text-[11px] text-neutral-400">Dónde se te repiten las agujetas</p>
-          <div className="mt-1.5 flex flex-wrap gap-1.5">
-            {scan.sore.map((z) => (
-              <span key={z.id} className={`num rounded-full px-2.5 py-1 text-[11px] font-semibold ${z.strong > 0 ? 'bg-bad/15 text-bad' : 'bg-warn/15 text-warn'}`}>
-                {z.label} · {z.days} {z.days === 1 ? 'día' : 'días'}
+        {scan.factors.map((f) => {
+          const Icon = FACTOR_ICON[f.key];
+          return (
+            <li key={f.key} className="grid grid-cols-[1rem_4.5rem_minmax(0,1fr)_3.5rem] items-center gap-2 py-1.5" data-testid={`scan-rec-factor-${f.key}`}>
+              {Icon ? <Icon size={16} className="text-neutral-400" aria-hidden="true" /> : <span />}
+              <span className="text-[12px] text-neutral-200">{f.label}</span>
+              <span className="flex h-[14px] gap-0.5 overflow-hidden rounded-[5px]" role="img" aria-label={`a favor ${f.good}, normal ${f.mid}, en contra ${f.bad} de ${f.of} días`}>
+                {f.good > 0 && <span className="bg-good" style={{ flexGrow: f.good, flexBasis: 0 }} />}
+                {f.mid > 0 && <span className="bg-white/20" style={{ flexGrow: f.mid, flexBasis: 0 }} />}
+                {f.bad > 0 && <span className="bg-bad" style={{ flexGrow: f.bad, flexBasis: 0 }} />}
               </span>
-            ))}
-          </div>
-        </div>
-      )}
+              <span className={`num text-right text-[11px] ${f.bad > 0 ? 'text-white' : 'text-neutral-500'}`}>
+                <b>{Math.round((100 * f.bad) / f.of)} %</b> mal
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-neutral-400">
+        <span className="inline-flex items-center gap-1.5">
+          <Square className="bg-good" />A favor
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <Square className="bg-white/20" />
+          Normal
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <Square className="bg-bad" />
+          En contra
+        </span>
+      </p>
+    </section>
+  );
+}
+
+/** Tus noches: las horas de media y un punto por cada noche con horas apuntadas (en rojo, las cortas). */
+function Sleep({ sleep }: { sleep: RecoveryScan['sleep'] }) {
+  if (sleep.avgHours === null) return null;
+  return (
+    <section className="rounded-2xl bg-white/[0.04] px-3 py-3" aria-label="Tus noches" data-testid="scan-rec-sleep">
+      <p className="num flex items-baseline gap-2">
+        <b className="text-2xl font-bold text-white">{es(sleep.avgHours)} h</b>
+        <span className="text-[12px] text-neutral-300">
+          de media · {sleep.short} de {sleep.known} noches cortas
+        </span>
+      </p>
+      <div className="mt-2 flex flex-wrap gap-1" role="img" aria-label={`${sleep.short} de ${sleep.known} noches cortas`}>
+        {sleep.nights.map((short, i) => (
+          <span key={i} className={`h-3.5 w-3.5 rounded-full ${short ? 'bg-bad' : 'bg-good'}`} />
+        ))}
+      </div>
+      <p className="mt-1.5 text-[11px] text-neutral-400">Cada punto es una noche, de la más antigua a la última; en rojo, las cortas.</p>
+    </section>
+  );
+}
+
+function SoreZones({ sore }: { sore: RecoveryScan['sore'] }) {
+  if (sore.length === 0) return null;
+  return (
+    <section className="rounded-2xl bg-white/[0.04] px-3 py-3" aria-label="Agujetas que se repiten" data-testid="scan-rec-sore">
+      <p className="text-[11px] text-neutral-400">Dónde se te repiten las agujetas</p>
+      <div className="mt-1.5 flex flex-wrap gap-1.5">
+        {sore.map((z) => (
+          <span key={z.id} className={`num rounded-full px-2.5 py-1 text-[11px] font-semibold ${z.strong > 0 ? 'bg-bad/15 text-bad' : 'bg-warn/15 text-warn'}`}>
+            {z.label} · {z.days} {z.days === 1 ? 'día' : 'días'}
+          </span>
+        ))}
+      </div>
     </section>
   );
 }
@@ -276,54 +326,95 @@ function AfterWod({ body }: { body: RecoveryBody }) {
   );
 }
 
+function RestTile({ Icon, value, label }: { Icon: LucideIcon; value: number; label: string }) {
+  return (
+    <div className="flex flex-col items-center gap-0.5 rounded-xl bg-white/[0.05] px-2 py-3 text-center">
+      <Icon size={18} className="text-neutral-400" aria-hidden="true" />
+      <b className="num text-[22px] font-bold leading-tight text-white">{value}</b>
+      <span className="text-[11px] text-neutral-400">{label}</span>
+    </div>
+  );
+}
+
 function Rest({ rest, loadDetail }: { rest: RecoveryRest; loadDetail: string }) {
   return (
-    <Fold title="Descanso" summary={rest.perWeek === null ? undefined : `entrenas ${es(rest.perWeek)}/semana`}>
-      <div className="grid grid-cols-4 gap-2" data-testid="scan-rec-rest">
-        <Counter value={rest.trained} label="Entrenos" />
-        <Counter value={rest.longest} label="Racha mayor" />
-        <Counter value={rest.current} label="Racha ahora" />
-        <Counter value={rest.chosen} label="Descansos" />
+    <section className="rounded-2xl bg-white/[0.04] p-3" aria-label="Descanso" data-testid="scan-rec-rest">
+      <div className="grid grid-cols-2 gap-2">
+        <RestTile Icon={Dumbbell} value={rest.trained} label="Entrenos" />
+        <RestTile Icon={Bed} value={rest.chosen} label="Descansos elegidos" />
+        <RestTile Icon={Trophy} value={rest.longest} label="Racha mayor" />
+        <RestTile Icon={Flame} value={rest.current} label="Racha ahora" />
       </div>
-      <p className="mt-3 text-[12px] leading-snug text-neutral-300">Tu carga hoy: {loadDetail}</p>
+      {rest.perWeek !== null && (
+        <p className="mt-3 flex items-baseline justify-between text-[13px] text-neutral-200">
+          <span>Entrenas</span>
+          <b className="num font-bold text-white">{es(rest.perWeek)} por semana</b>
+        </p>
+      )}
+      <p className="mt-2 text-[12px] leading-snug text-neutral-300">Tu carga hoy: {loadDetail}</p>
       <p className="mt-1.5 text-[11px] leading-snug text-neutral-500">Las rachas son días seguidos entrenando. «Descansos» cuenta los que marcaste tú como descanso.</p>
-    </Fold>
+    </section>
   );
 }
 
 function Learned({ learned }: { learned: RecoveryLearned }) {
   return (
-    <Fold title="Qué te sube el esfuerzo" summary={learned.ready ? undefined : `${learned.pairs} de ${learned.needed}`}>
-      <div data-testid="scan-rec-learned">
-        {!learned.ready ? (
-          <p className="text-[12px] leading-snug text-neutral-400">
-            Llevas {learned.pairs} de {learned.needed} sesiones con check-in y esfuerzo del mismo día. Con esas ya te digo qué te afecta de verdad.
-          </p>
-        ) : learned.lines.length === 0 ? (
-          <p className="text-[12px] leading-snug text-neutral-400">En tus datos, ningún factor te sube claramente el esfuerzo.</p>
-        ) : (
-          <ul className="divide-y divide-white/[0.06]">
-            {learned.lines.map((l) => (
-              <li key={l.key} className="py-2 first:pt-0">
-                <p className="text-[13px] text-white">
-                  Cuando {l.condition}, tus sesiones te cuestan <b className="num text-warn">+{es(l.delta)}</b> de RPE
-                </p>
-                <p className="num text-[11px] text-neutral-500">
-                  {l.nBad} sesiones frente a {l.nOk}
-                </p>
-              </li>
-            ))}
-          </ul>
+    <section className="rounded-2xl bg-white/[0.04] px-3 py-3" aria-label="Qué te sube el esfuerzo" data-testid="scan-rec-learned">
+      <p className="flex items-baseline justify-between gap-2">
+        <span className="text-[13px] font-bold text-white">Qué te sube el esfuerzo</span>
+        {!learned.ready && (
+          <span className="num text-[11px] text-neutral-500">
+            {learned.pairs} de {learned.needed}
+          </span>
         )}
-        <p className="mt-2 text-[11px] leading-snug text-neutral-500">Es una coincidencia en tus datos, no una causa: el esfuerzo también depende de lo duro que fuera el día.</p>
-      </div>
-    </Fold>
+      </p>
+      {!learned.ready ? (
+        <p className="mt-1 text-[12px] leading-snug text-neutral-400">
+          Llevas {learned.pairs} de {learned.needed} sesiones con check-in y esfuerzo del mismo día. Con esas ya te digo qué te afecta de verdad.
+        </p>
+      ) : learned.lines.length === 0 ? (
+        <p className="mt-1 text-[12px] leading-snug text-neutral-400">En tus datos, ningún factor te sube claramente el esfuerzo.</p>
+      ) : (
+        <ul className="mt-1 divide-y divide-white/[0.06]">
+          {learned.lines.map((l) => (
+            <li key={l.key} className="py-2 first:pt-1">
+              <p className="text-[13px] text-white">
+                Cuando {l.condition}, tus sesiones te cuestan <b className="num text-warn">+{es(l.delta)}</b> de RPE
+              </p>
+              <p className="num text-[11px] text-neutral-500">
+                {l.nBad} sesiones frente a {l.nOk}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-2 text-[11px] leading-snug text-neutral-500">Es una coincidencia en tus datos, no una causa: el esfuerzo también depende de lo duro que fuera el día.</p>
+    </section>
   );
 }
 
-/** El chip «Recuperación» del Escáner: con cuánta preparación llegas, qué te resta, tu pulso y cuánto descansas. */
+type RecTab = 'resumen' | 'llegas' | 'pulso' | 'descanso';
+
+const TABS: { id: RecTab; label: string }[] = [
+  { id: 'resumen', label: 'Resumen' },
+  { id: 'llegas', label: 'Cómo llegas' },
+  { id: 'pulso', label: 'Pulso' },
+  { id: 'descanso', label: 'Descanso' },
+];
+
+const note = (text: ReactNode, testId: string) => (
+  <p className="rounded-2xl bg-white/[0.04] p-4 text-[13px] leading-relaxed text-neutral-400" data-testid={testId}>
+    {text}
+  </p>
+);
+
+/**
+ * El chip «Recuperación» del Escáner, en cuatro vistas con un solo periodo: «Resumen» (el índice y lo que más te resta), «Cómo llegas» (sueño, agujetas,
+ * estrés, motivación y qué te sube el esfuerzo), «Pulso» (HRV, pulso en reposo y cómo bajas el pulso tras el WOD) y «Descanso» (entrenos, rachas y carga).
+ */
 export function ScanRecoveryPanel({ profile, history, todayIso }: { profile: AthleteProfile; history: SessionHistoryEntry[]; todayIso: string }) {
   const [period, setPeriod] = useState<ScanPeriod>('4s');
+  const [tab, setTab] = useState<RecTab>('resumen');
   const days = useMemo(() => recoveryDays(profile, history, todayIso), [profile, history, todayIso]);
   const body = useMemo(() => recoveryBody(profile, todayIso, period), [profile, todayIso, period]);
   const scan = useMemo(() => buildRecoveryScan(days, body, todayIso, period), [days, body, todayIso, period]);
@@ -337,21 +428,42 @@ export function ScanRecoveryPanel({ profile, history, todayIso }: { profile: Ath
   return (
     <div className="flex flex-col gap-3" data-testid="scan-rec">
       <Choice items={SCAN_PERIODS} active={period} onChange={setPeriod} label="Periodo" />
+      <ChipTabs items={TABS} active={tab} onChange={setTab} label="Vistas del informe de recuperación" />
       {shortData && <p className="-mb-1 text-center text-[11px] text-neutral-500">Con check-ins desde el {shortDate(scan.since!)}.</p>}
-      <div className="grid grid-cols-4 gap-2 py-1" data-testid="scan-rec-counters">
-        <Counter value={scan.checkins} label="Check-ins" />
-        <Counter value={scan.high} label="Días altos" />
-        <Counter value={scan.low} label="Días bajos" />
-        <Counter value={scan.shortNights} label="Noches cortas" />
-      </div>
-      <IndexCard scan={scan} periodLabel={chosen.label} />
-      <Findings scan={scan} />
-      {scan.checkins > 0 && <Factors scan={scan} />}
-      <Pulse body={body} />
-      <AfterWod body={body} />
-      <Rest rest={rest} loadDetail={load} />
-      <Learned learned={learned} />
-      <p className="text-[11px] leading-snug text-neutral-500">El índice es la media de tu preparación en las mañanas con check-in; los días sin contestar no se inventan. Orienta, no es un diagnóstico.</p>
+      {tab === 'resumen' && (
+        <>
+          <div className="grid grid-cols-4 gap-2 py-1" data-testid="scan-rec-counters">
+            <Counter value={scan.checkins} label="Check-ins" />
+            <Counter value={scan.high} label="Días altos" />
+            <Counter value={scan.low} label="Días bajos" />
+            <Counter value={scan.shortNights} label="Noches cortas" />
+          </div>
+          <IndexCard scan={scan} periodLabel={chosen.label} />
+          <Findings scan={scan} />
+          <p className="text-[11px] leading-snug text-neutral-500">El índice es la media de tu preparación en las mañanas con check-in; los días sin contestar no se inventan. Orienta, no es un diagnóstico.</p>
+        </>
+      )}
+      {tab === 'llegas' && (
+        <>
+          {scan.checkins > 0 ? (
+            <>
+              <Factors scan={scan} />
+              <Sleep sleep={scan.sleep} />
+              <SoreZones sore={scan.sore} />
+            </>
+          ) : (
+            note('Todavía no hay check-ins en este periodo. Contesta el de la mañana y aquí verás cómo llegas.', 'scan-rec-no-checkins')
+          )}
+          <Learned learned={learned} />
+        </>
+      )}
+      {tab === 'pulso' && (
+        <>
+          <Pulse body={body} />
+          <AfterWod body={body} />
+        </>
+      )}
+      {tab === 'descanso' && <Rest rest={rest} loadDetail={load} />}
     </div>
   );
 }

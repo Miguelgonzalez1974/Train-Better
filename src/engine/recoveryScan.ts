@@ -89,7 +89,8 @@ export interface RecoveryScan {
   index: { value: number; zone: RecZone; n: number; previous: number | null; delta: number | null } | null;
   buckets: RecBucket[];
   factors: RecFactor[];
-  sleep: { avgHours: number | null; known: number; short: number };
+  /** `nights`: una por cada noche con horas apuntadas, de la más antigua a la última; true = corta. */
+  sleep: { avgHours: number | null; known: number; short: number; nights: boolean[] };
   sore: { id: SoreZoneId; label: string; days: number; strong: number }[];
   /** Lo que te está restando, de lo que más pesa a lo que menos. */
   findings: RecFinding[];
@@ -206,7 +207,12 @@ export function buildRecoveryScan(days: RecoveryDay[], body: RecoveryBody, today
   const before = avgTotal(days.filter((d) => d.date >= previousFrom && d.date < from));
   const now = avgTotal(inside);
   const hours = inside.map((d) => d.check.sleepHours).filter((h): h is number => h !== undefined);
-  const sleep = { avgHours: hours.length === 0 ? null : Math.round(mean(hours) * 10) / 10, known: hours.length, short: inside.filter((d) => isShortNight(d.check)).length };
+  const sleep = {
+    avgHours: hours.length === 0 ? null : Math.round(mean(hours) * 10) / 10,
+    known: hours.length,
+    short: inside.filter((d) => isShortNight(d.check)).length,
+    nights: inside.filter((d) => d.check.sleepHours !== undefined).map((d) => isShortNight(d.check)),
+  };
   const factors = factorsFor(inside);
   const sore = soreFor(inside);
   const zones = inside.filter((d) => d.total !== null).map((d) => recZone(d.total as number));
