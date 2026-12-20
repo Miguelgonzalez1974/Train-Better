@@ -8,7 +8,9 @@ import { allWodFacts } from '../../engine/wodFacts';
 import { buildWorkGoal, workGoalFor } from '../../engine/wodMovements';
 import { SCAN_PERIODS, type ScanPeriod } from '../../engine/wodScan';
 import { ChipTabs } from '../shell/ChipTabs';
-import { Choice, Counter, shortDate, Square } from './shared';
+import { moveHeader } from '../../engine/scanHeaders';
+import { ScanHeaderCard } from './ScanHeader';
+import { Choice, shortDate, Square } from './shared';
 import { DOMAIN_VIEW, DomainView, Overview, Pill, VERDICT } from './MoveViews';
 
 function Attention({ rows, onOpen }: { rows: MoveRow[]; onOpen: (id: string) => void }) {
@@ -164,12 +166,6 @@ function List({ scan, onOpen, onGo }: { scan: MoveScan; onOpen: (id: string) => 
   const known = scan.bars.some((b) => b.items.some((r) => r.verdict !== 'faltan'));
   return (
     <>
-      <div className="grid grid-cols-4 gap-2 py-1" data-testid="scan-move-counters">
-        <Counter value={scan.wods} label="WOD" />
-        <Counter value={scan.movements} label="Movimientos" />
-        <Counter value={scan.brakes} label="Te frenan" />
-        <Counter value={scan.watch} label="A vigilar" />
-      </div>
       {scan.top ? (
         <button type="button" onClick={() => onOpen(scan.top!.id)} className="flex w-full items-center gap-3 rounded-2xl bg-bad/10 p-3.5 text-left" data-testid="scan-move-top">
           <span className="min-w-0 flex-1">
@@ -194,7 +190,7 @@ function List({ scan, onOpen, onGo }: { scan: MoveScan; onOpen: (id: string) => 
           </span>
         ))}
       </div>
-      <Overview bars={scan.bars} onGo={onGo} />
+      <Overview bars={scan.bars} total={scan.movements} onGo={onGo} />
     </>
   );
 }
@@ -218,6 +214,13 @@ export function ScanMovePanel({ profile, history, todayIso, onCreateWorkGoal }: 
   const [open, setOpen] = useState<string | null>(null);
   const facts = useMemo(() => allWodFacts(profile, history), [profile, history]);
   const scan = useMemo(() => buildMoveScan(facts, todayIso, period), [facts, todayIso, period]);
+  const header = useMemo(() => {
+    try {
+      return moveHeader(scan);
+    } catch {
+      return null;
+    }
+  }, [scan]);
   const detail = useMemo(() => (open ? moveScanDetail(facts, todayIso, period, open) : null), [facts, todayIso, period, open]);
   const days = SCAN_PERIODS.find((p) => p.id === period)!.days;
   const periodLabel = SCAN_PERIODS.find((p) => p.id === period)!.label;
@@ -229,6 +232,7 @@ export function ScanMovePanel({ profile, history, todayIso, onCreateWorkGoal }: 
   return (
     <div className="flex flex-col gap-3" data-testid="scan-move">
       <Choice items={SCAN_PERIODS} active={period} onChange={setPeriod} label="Periodo" />
+      {header && <ScanHeaderCard header={header} />}
       <ChipTabs items={TABS} active={tab} onChange={setTab} label="Vistas del informe de movimientos" />
       {shortData && <p className="-mb-1 text-center text-[11px] text-neutral-500">Con datos desde el {shortDate(scan.since!)}.</p>}
       {scan.wods === 0 ? (

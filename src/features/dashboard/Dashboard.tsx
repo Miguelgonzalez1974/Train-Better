@@ -49,7 +49,7 @@ import { RecoveryMini } from './RecoveryMini';
 import { TestsMini } from './TestsMini';
 import { strapLink } from '../morning/strapLink';
 import { recoveryNow } from '../../engine/recoveryNow';
-import { ScannerScreen, type ScanChip } from '../scanner/ScannerScreen';
+import { ScannerScreen, type ScanView } from '../scanner/ScannerScreen';
 import { buildLevelCard } from './myLevelModel';
 import { previewSession } from './upcomingSession';
 import { computeLevel } from '../../engine/levelCategories';
@@ -182,7 +182,7 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
   const openMarks = (mark: MarkKey | null = null) => setLevelWindow({ kind: 'marcas', mark });
   const openWeight = () => setLevelWindow({ kind: 'peso' });
   /** La pantalla «Escáner» abierta por uno de sus chips (null: cerrada). */
-  const [scanner, setScanner] = useState<ScanChip | null>(handed === 'perfil' ? 'nivel' : null);
+  const [scanner, setScanner] = useState<ScanView | null>(handed === 'perfil' ? 'nivel' : null);
   useEffect(() => {
     handoff.take('analisis-tab');
   }, []);
@@ -1335,8 +1335,10 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
       {scanner !== null && (
         <Modal open onClose={() => setScanner(null)} title="Escáner">
           <ScannerScreen
-            chip={scanner}
-            onChip={setScanner}
+            view={scanner}
+            onView={setScanner}
+            onClose={() => setScanner(null)}
+            headline={scannerStatus.headline?.text ?? null}
             profile={profile}
             history={history}
             todayIso={todayIso}

@@ -11,6 +11,8 @@ import { Fold } from '../shell/Fold';
 import { PartGuard } from '../shell/PartGuard';
 import { Energy, RecentList } from './extras';
 import { RxDetails, RxSummary } from './RxCard';
+import { wodHeader } from '../../engine/scanHeaders';
+import { ScanHeaderCard } from './ScanHeader';
 import { Choice, Counter, shortDate, Square } from './shared';
 import { WodChart } from './WodCharts';
 
@@ -175,6 +177,13 @@ export function ScanWodPanel({ profile, history, todayIso, onCreateWorkGoal }: {
   const [open, setOpen] = useState<{ dimension: ScanDimension; type: string } | null>(null);
   const facts = useMemo(() => allWodFacts(profile, history), [profile, history]);
   const scan = useMemo(() => buildWodScan(facts, todayIso, period), [facts, todayIso, period]);
+  const header = useMemo(() => {
+    try {
+      return wodHeader(scan);
+    } catch {
+      return null;
+    }
+  }, [scan]);
   const detail = useMemo(() => (open ? wodScanDetail(facts, todayIso, period, open.dimension, open.type) : null), [facts, todayIso, period, open]);
   const days = SCAN_PERIODS.find((p) => p.id === period)!.days;
   const periodLabel = SCAN_PERIODS.find((p) => p.id === period)!.label;
@@ -192,6 +201,7 @@ export function ScanWodPanel({ profile, history, todayIso, onCreateWorkGoal }: {
   return (
     <div className="flex flex-col gap-3" data-testid="scan-wod">
       <Choice items={SCAN_PERIODS} active={period} onChange={setPeriod} label="Periodo" />
+      {header && <ScanHeaderCard header={header} />}
       <ChipTabs items={TABS} active={tab} onChange={setTab} label="Vistas del informe de WOD" />
       <PartGuard key={tab} name={`la vista ${tab} del informe de WOD`} fallback={<p className="rounded-2xl bg-white/[0.04] p-4 text-sm text-neutral-400">Esta vista no se ha podido mostrar. Prueba con otra.</p>}>
         {tab === 'tipos' ? (
@@ -199,11 +209,9 @@ export function ScanWodPanel({ profile, history, todayIso, onCreateWorkGoal }: {
             empty
           ) : (
             <>
-              <div className="grid grid-cols-4 gap-2 py-1" data-testid="scan-counters">
-                <Counter value={scan.total} label="WOD" />
+              <div className="grid grid-cols-2 gap-2 py-1" data-testid="scan-counters">
                 <Counter value={scan.reference} label="Referencia" />
                 <Counter value={scan.repeated} label="Repetidos" />
-                <Counter value={scan.records} label="Marcas" />
               </div>
               {shortData && <p className="-mt-1 text-center text-[11px] text-neutral-500">Con datos desde el {shortDate(scan.since!)}.</p>}
               {scan.weakest ? (

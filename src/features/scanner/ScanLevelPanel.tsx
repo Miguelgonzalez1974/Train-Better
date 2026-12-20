@@ -17,7 +17,9 @@ import { ChipTabs } from '../shell/ChipTabs';
 import { Fold } from '../shell/Fold';
 import { PartGuard } from '../shell/PartGuard';
 import { Term } from '../shell/Term';
+import { levelHeader } from '../../engine/scanHeaders';
 import { LevelNote } from './LevelNote';
+import { ScanHeaderCard } from './ScanHeader';
 
 export interface ScanLevelProps {
   profile: AthleteProfile;
@@ -88,26 +90,8 @@ function Overview(props: ScanLevelProps) {
   return (
     <>
       <section className="rounded-2xl bg-white/[0.06] p-3" aria-label="Tu nivel" data-testid="scan-level-top">
-        <p className="num text-[44px] font-extrabold leading-none text-white" data-testid="scan-level-number">
-          {own.overall ?? '—'}
-        </p>
-        {own.overall === null ? (
-          <p className="mt-1 text-[11px] leading-snug text-neutral-400">
-            {own.filled} de {own.categories.length} categorías con datos. Hacen falta al menos 3 para dar un número.
-          </p>
-        ) : (
-          own.delta !== null && (
-            <p className="mt-1 text-[11px] text-neutral-400">
-              <b className={own.delta > 0 ? 'text-good' : own.delta < 0 ? 'text-warn' : 'text-neutral-300'}>
-                {own.delta > 0 ? '+' : own.delta < 0 ? '−' : ''}
-                {Math.abs(own.delta)}
-              </b>{' '}
-              en 3 meses
-            </p>
-          )
-        )}
         {model && (
-          <p className="mt-2.5 flex flex-wrap items-baseline gap-x-2" data-testid="scan-level-improve">
+          <p className="mb-1 flex flex-wrap items-baseline gap-x-2" data-testid="scan-level-improve">
             <span className="text-[11px] text-neutral-400">{model.improve.label}</span>
             <span className="text-[14px] font-semibold text-white">{model.improve.value}</span>
           </p>
@@ -213,10 +197,19 @@ export function ScanLevelPanel(props: ScanLevelProps) {
   const [tab, setTab] = useState<LevelTab>('resumen');
   const { profile, history } = props;
   const latest = [...props.bodyweightLog].sort((a, b) => a.date.localeCompare(b.date)).pop()?.kg;
-  const consistencyPct = useMemo(() => props.card?.level.consistencyPct ?? computeLevel({ profile, history }).consistencyPct, [props.card, profile, history]);
+  const own = useMemo(() => props.card?.level ?? computeLevel({ profile, history }), [props.card, profile, history]);
+  const consistencyPct = own.consistencyPct;
+  const header = useMemo(() => {
+    try {
+      return levelHeader(own);
+    } catch {
+      return null;
+    }
+  }, [own]);
   const button = 'flex min-h-11 items-center justify-center gap-2 rounded-full border border-white/20 px-3 text-[13px] font-bold text-white transition-colors hover:bg-white/5';
   return (
     <div className="flex flex-col gap-3" data-testid="scan-level">
+      {header && <ScanHeaderCard header={header} />}
       <ChipTabs items={TABS} active={tab} onChange={setTab} label="Vistas del informe de nivel" />
       {tab === 'resumen' && (
         <>

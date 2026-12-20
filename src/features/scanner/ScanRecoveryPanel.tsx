@@ -22,6 +22,8 @@ import {
 } from '../../engine/recoveryScan';
 import { SCAN_PERIODS, type ScanPeriod } from '../../engine/wodScan';
 import { ChipTabs } from '../shell/ChipTabs';
+import { recoveryHeader } from '../../engine/scanHeaders';
+import { ScanHeaderCard } from './ScanHeader';
 import { Choice, Counter, shortDate, Square } from './shared';
 
 const STROKE: Record<RecZone, string> = { alta: 'stroke-good', media: 'stroke-warn', baja: 'stroke-bad' };
@@ -418,6 +420,13 @@ export function ScanRecoveryPanel({ profile, history, todayIso }: { profile: Ath
   const days = useMemo(() => recoveryDays(profile, history, todayIso), [profile, history, todayIso]);
   const body = useMemo(() => recoveryBody(profile, todayIso, period), [profile, todayIso, period]);
   const scan = useMemo(() => buildRecoveryScan(days, body, todayIso, period), [days, body, todayIso, period]);
+  const header = useMemo(() => {
+    try {
+      return recoveryHeader(scan);
+    } catch {
+      return null;
+    }
+  }, [scan]);
   const rest = useMemo(() => recoveryRest(profile, history, todayIso, period), [profile, history, todayIso, period]);
   const learned = useMemo(() => recoveryLearningOf(profile, history), [profile, history]);
   const load = useMemo(() => readinessAt(profile, history, new Date(`${todayIso}T12:00:00`)).load.detail, [profile, history, todayIso]);
@@ -428,15 +437,14 @@ export function ScanRecoveryPanel({ profile, history, todayIso }: { profile: Ath
   return (
     <div className="flex flex-col gap-3" data-testid="scan-rec">
       <Choice items={SCAN_PERIODS} active={period} onChange={setPeriod} label="Periodo" />
+      {header && <ScanHeaderCard header={header} />}
       <ChipTabs items={TABS} active={tab} onChange={setTab} label="Vistas del informe de recuperación" />
       {shortData && <p className="-mb-1 text-center text-[11px] text-neutral-500">Con check-ins desde el {shortDate(scan.since!)}.</p>}
       {tab === 'resumen' && (
         <>
-          <div className="grid grid-cols-4 gap-2 py-1" data-testid="scan-rec-counters">
-            <Counter value={scan.checkins} label="Check-ins" />
+          <div className="grid grid-cols-2 gap-2 py-1" data-testid="scan-rec-counters">
             <Counter value={scan.high} label="Días altos" />
             <Counter value={scan.low} label="Días bajos" />
-            <Counter value={scan.shortNights} label="Noches cortas" />
           </div>
           <IndexCard scan={scan} periodLabel={chosen.label} />
           <Findings scan={scan} />

@@ -7,6 +7,8 @@ import { addDaysIso } from '../../engine/periodization';
 import { SCAN_PERIODS, type ScanPeriod } from '../../engine/wodScan';
 import { ChipTabs } from '../shell/ChipTabs';
 import { Balance, GroupTiles, kg, LiftTiles, Pill, QualityBar, SeriesRing, signed, VERDICT } from './LiftViews';
+import { liftHeader } from '../../engine/scanHeaders';
+import { ScanHeaderCard } from './ScanHeader';
 import { Choice, Counter, shortDate } from './shared';
 
 /** La curva del 1RM estimado en el periodo, con tu récord de línea de puntos. */
@@ -142,6 +144,13 @@ export function ScanLiftPanel({ profile, history, todayIso, extra }: { profile: 
   const [open, setOpen] = useState<string | null>(null);
   const facts = useMemo(() => allLiftFacts(profile, history), [profile, history]);
   const scan = useMemo(() => buildLiftScan(facts, profile, history, todayIso, period), [facts, profile, history, todayIso, period]);
+  const header = useMemo(() => {
+    try {
+      return liftHeader(scan);
+    } catch {
+      return null;
+    }
+  }, [scan]);
   const detail = useMemo(() => (open ? liftScanDetail(facts, profile, todayIso, period, open) : null), [facts, profile, todayIso, period, open]);
   const days = SCAN_PERIODS.find((p) => p.id === period)!.days;
   const periodLabel = SCAN_PERIODS.find((p) => p.id === period)!.label;
@@ -155,16 +164,15 @@ export function ScanLiftPanel({ profile, history, todayIso, extra }: { profile: 
   return (
     <div className="flex flex-col gap-3" data-testid="scan-lift">
       <Choice items={SCAN_PERIODS} active={period} onChange={setPeriod} label="Periodo" />
+      {header && <ScanHeaderCard header={header} />}
       <ChipTabs items={TABS} active={tab} onChange={setTab} label="Vistas del informe de fuerza" />
       {tab === 'resumen' &&
         (empty ? (
           emptyNote('Todavía no hay series de fuerza u halterofilia en este periodo. Cuando anotes tus series, aparecerán aquí.', 'scan-lift-empty')
         ) : (
           <>
-            <div className="grid grid-cols-4 gap-2 py-1" data-testid="scan-lift-counters">
-              <Counter value={scan.sessions} label="Sesiones" />
+            <div className="grid grid-cols-2 gap-2 py-1" data-testid="scan-lift-counters">
               <Counter value={scan.sets} label="Series" />
-              <Counter value={scan.records} label="Récords" />
               <Counter value={scan.tests} label="Tests" />
             </div>
             {shortData && <p className="-mt-1 text-center text-[11px] text-neutral-500">Con datos desde el {shortDate(scan.since!)}.</p>}

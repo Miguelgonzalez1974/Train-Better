@@ -46,10 +46,12 @@ const OTHERS = (bar: MoveBar) =>
   );
 
 /** Resumen: cada grupo de movimientos en una barra (el ancho es cuánto sale y el color si te frena); al tocarla, su pestaña. */
-export function Overview({ bars, onGo }: { bars: MoveBar[]; onGo: (domain: WodDomain) => void }) {
+export function Overview({ bars, total, onGo }: { bars: MoveBar[]; total: number; onGo: (domain: WodDomain) => void }) {
   return (
     <section className="rounded-2xl bg-white/[0.04] px-3 py-3" aria-label="Tus movimientos de un vistazo" data-testid="scan-move-overview">
-      <p className="text-[13px] font-bold text-white">Tus movimientos de un vistazo</p>
+      <p className="text-[13px] font-bold text-white">
+        Tus movimientos de un vistazo <span className="text-[11px] font-normal text-neutral-500">· {total} {total === 1 ? 'movimiento' : 'movimientos'}</span>
+      </p>
       <div className="mt-2.5 flex flex-col gap-3">
         {bars.map((bar) => {
           const { Icon } = DOMAIN_VIEW[bar.domain];

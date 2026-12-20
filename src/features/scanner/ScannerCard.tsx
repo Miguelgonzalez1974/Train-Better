@@ -34,14 +34,14 @@ function Tile({ chip, onOpen }: { chip: ScanChipStatus; onOpen: () => void }) {
 
 /**
  * La tarjeta «Escáner» del Dashboard: el título, los cinco informes como iconos con su color (verde bien, ámbar atención, rojo mal, azul solo información,
- * gris sin datos) y debajo lo primero que ha visto la app en ti. Tocar un icono abre ese informe; tocar el título, el de WOD.
+ * gris sin datos) y debajo lo primero que ha visto la app en ti. Tocar un icono abre ese informe; tocar el título, el resumen global.
  */
-export function ScannerCard({ onOpen, status }: { onOpen: (chip: ScanChipId) => void; status: ScanStatus }) {
+export function ScannerCard({ onOpen, status }: { onOpen: (chip: ScanChipId | 'global') => void; status: ScanStatus }) {
   const { headline } = status;
   const headTone = headline ? TONE[headline.tone] : null;
   return (
     <div className="day-card px-4 py-3.5" data-testid="scanner-card">
-      <button type="button" onClick={() => onOpen('wod')} className="flex w-full items-center gap-3 text-left" data-testid="scanner-open">
+      <button type="button" onClick={() => onOpen('global')} className="flex w-full items-center gap-3 text-left" data-testid="scanner-open">
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-info/15" aria-hidden="true">
           <ScanLine size={20} strokeWidth={2.25} className="text-info" />
         </span>
