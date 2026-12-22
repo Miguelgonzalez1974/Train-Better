@@ -4,6 +4,7 @@ import { athleteRepository } from '../../data/athlete/athleteRepository';
 import type { AthleteProfile, DayWorkout, Goal, MobilityLogEntry, SessionHistoryEntry } from '../../data/athlete/types';
 import { confirmSheet } from '../../lib/confirmSheet';
 import { toast } from '../../lib/toast';
+import { describeMoves } from '../../engine/workoutMoves';
 import { otherKindInfo } from '../planificacion/otherActivity';
 import { PastDayDeck } from '../planificacion/PastDayDeck';
 import { plannedForPastDate } from '../planificacion/weekDays';
@@ -179,7 +180,7 @@ export function DaySheet(props: DaySheetProps) {
                 </SheetRow>
               )}
               {workouts.map((w) => (
-                <SheetRow key={w.id} icon={Footprints} tone="bg-warn/15 text-warn" title={w.name?.trim() || otherKindInfo(w.kind).title} subtitle={`${w.minutes} min · RPE ${w.rpe}`} testId="day-sheet-workout">
+                <SheetRow key={w.id} icon={Footprints} tone="bg-warn/15 text-warn" title={w.name?.trim() || otherKindInfo(w.kind).title} subtitle={[`${w.minutes} min · RPE ${w.rpe}`, describeMoves(w.moves)].filter(Boolean).join(' · ')} testId="day-sheet-workout">
                   <button type="button" className={small} onClick={() => props.onEditWorkout(w.id)}>
                     Corregir
                   </button>
@@ -238,7 +239,7 @@ export function DaySheet(props: DaySheetProps) {
                 </button>
               </SheetRow>
             )}
-            <SheetRow icon={Plus} tone="bg-warn/15 text-warn" title="Otra cosa" subtitle="CrossFit, running, clase… con minutos y RPE" onOpen={props.onAddOther} testId="day-sheet-other" />
+            <SheetRow icon={Plus} tone="bg-warn/15 text-warn" title="Otro entreno" subtitle="Clase, running, fuerza… con sus movimientos, minutos y RPE" onOpen={props.onAddOther} testId="day-sheet-other" />
             {!hasAnything && !restMarked && (
               <SheetRow icon={BedDouble} tone="bg-white/10 text-neutral-300" title={isToday ? 'Hoy descanso' : 'Descansé'} subtitle={isToday ? 'Marca el día como descanso y suma energía' : 'Cuenta como descanso, no resta'} onOpen={() => props.onRest(true)} testId="day-sheet-rest-add" />
             )}

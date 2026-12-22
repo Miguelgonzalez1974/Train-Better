@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Minus, Plus, Timer, Trash2 } from 'lucide-react';
-import type { DayWorkout, MobilityLogEntry, WorkoutKind } from '../../data/athlete/types';
+import type { DayWorkout, MobilityLogEntry, WorkoutKind, WorkoutMove } from '../../data/athlete/types';
+import { cleanMove } from '../../engine/workoutMoves';
 import { clockTime } from '../../engine/energy';
 import { OTHER_KINDS, otherKindInfo } from '../planificacion/otherActivity';
 import { RpePicker } from '../planificacion/SessionFeelFields';
@@ -9,6 +10,7 @@ import { otherClockMinutes, readOtherClock } from '../../lib/otherClock';
 import { athleteRepository } from '../../data/athlete/athleteRepository';
 import { heartForClock, rpeFromHeart } from '../../engine/heartEffort';
 import { HeartEffortCard } from '../planificacion/HeartEffortCard';
+import { WorkoutMoves } from './WorkoutMoves';
 
 type SheetKind = WorkoutKind | 'movilidad';
 
@@ -60,6 +62,9 @@ export function WorkoutSheet({
   const [usedHeart, setUsedHeart] = useState<{ self: number } | null>(null);
   const heartRpe = heartRecord ? (rpeFromHeart(heartRecord)?.rpe ?? null) : null;
   const [changing, setChanging] = useState(false);
+  const [moves, setMoves] = useState<WorkoutMove[]>(editing?.moves ?? []);
+  // Si no has elegido tipo y empiezas a contar movimientos, es fuerza libre (no una clase): el tipo cambia solo la primera vez.
+  const [pickedKind, setPickedKind] = useState(false);
   const [openedAt] = useState(() => Date.now());
   const [newId] = useState(() => `w-${dateIso}-${openedAt.toString(36)}`);
 
@@ -71,6 +76,15 @@ export function WorkoutSheet({
     // La duración sigue al tipo mientras sea la habitual; la que hayas puesto tú no se pisa.
     if (usual) setMinutes(usualMinutes(next));
     setKind(next);
+    setPickedKind(true);
+  }
+
+  function changeMoves(next: WorkoutMove[]) {
+    if (!editing && !pickedKind && moves.length === 0 && next.length > 0 && kind === 'clase') {
+      if (usual) setMinutes(usualMinutes('fuerza'));
+      setKind('fuerza');
+    }
+    setMoves(next);
   }
 
   const chips = kinds.length > 0 && (
@@ -132,7 +146,8 @@ export function WorkoutSheet({
   const keptName = kind === 'otro' ? name.trim() : editing?.kind === kind ? (editing.name ?? '') : '';
   // La hora no se pregunta: se guarda la de un entreno que acaba ahora, solo para ordenar las filas.
   const time = editing?.time ?? clockTime(new Date(openedAt - minutes * 60_000));
-  const draft: DayWorkout = { id: editing?.id ?? newId, date: dateIso, time, kind, ...(keptName ? { name: keptName } : {}), minutes, rpe, ...(usedHeart && heartRpe === rpe && usedHeart.self !== rpe ? { rpeSelf: usedHeart.self } : {}) };
+  const cleanMoves = moves.map(cleanMove).filter((m): m is WorkoutMove => m !== null);
+  const draft: DayWorkout = { id: editing?.id ?? newId, date: dateIso, time, kind, ...(keptName ? { name: keptName } : {}), minutes, rpe, ...(cleanMoves.length > 0 ? { moves: cleanMoves } : {}), ...(usedHeart && heartRpe === rpe && usedHeart.self !== rpe ? { rpeSelf: usedHeart.self } : {}) };
   const cost = costOf(draft);
 
   return (
@@ -148,6 +163,7 @@ export function WorkoutSheet({
           className="w-full rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5 text-sm text-white placeholder:text-neutral-500"
         />
       )}
+      <WorkoutMoves moves={moves} onChange={changeMoves} />
       <div>
         <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500">Cómo de duro</span>
         <RpePicker value={rpe} onChange={setRpe} />

@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AlertTriangle, ArrowRight, Bell, Brain, Check, Equal, Flame, Frown, HeartPulse, Meh, Minus, Moon, Plus, Shield, ShieldCheck, Smile, Sun, TrendingDown, TrendingUp } from 'lucide-react';
 import { athleteRepository } from '../../data/athlete/athleteRepository';
-import type { HabitTag, SoreLevelNum, SoreZoneId } from '../../data/athlete/types';
+import type { HabitTag, PainArea, SoreLevelNum, SoreZoneId } from '../../data/athlete/types';
 import { formatSleep, HABIT_LABEL, HABIT_ORDER, SLEEP_OK_FROM } from '../../engine/habits';
 import { suggestSoreAreas, zonesOfArea } from '../../engine/soreSuggestions';
 import { hasAnyAnswer, answersFromCheck, type CardAnswers, type MorningIcon, type MorningLine, type MorningTone } from '../../engine/morningCheckIn';
-import { getActivePainFlags, PAIN_AREA_LABEL, type PainFollowUp } from '../../engine/painFlags';
+import { getActivePainFlags, PAIN_AREA_AVOID_TEXT, PAIN_AREA_LABEL, PAIN_DURATION_LABEL, type NewPain, type PainDuration, type PainFollowUp } from '../../engine/painFlags';
 import type { CheckInOverall } from '../../engine/readiness';
 import { getReadinessCheckForDate } from '../../engine/readiness';
 import { toLocalIsoDate } from '../../engine/periodization';
@@ -32,6 +32,9 @@ const OVERALL: { value: CheckInOverall; label: string; Icon: typeof Smile; color
   { value: 'normal', label: 'Normal', Icon: Meh, color: MID },
   { value: 'mal', label: 'Mal', Icon: Frown, color: LOW },
 ];
+
+const PAIN_AREAS = Object.keys(PAIN_AREA_LABEL) as PainArea[];
+const PAIN_DURATIONS = Object.keys(PAIN_DURATION_LABEL) as PainDuration[];
 
 const FOLLOW_UP: { value: PainFollowUp; label: string }[] = [
   { value: 'sigue', label: 'Sigue' },
@@ -184,6 +187,8 @@ export function MorningCard({ mode, onClose }: MorningCardProps) {
 
   const [answers, setAnswers] = useState<CardAnswers>(() => answersFromCheck(getReadinessCheckForDate(profile.readinessLog, todayIso)));
   const [followUps, setFollowUps] = useState<Record<string, PainFollowUp>>({});
+  /** Las molestias nuevas que se están contando hoy: zona → cuánto crees que va a durar. Se guardan con el check-in. */
+  const [newPains, setNewPains] = useState<Partial<Record<PainArea, PainDuration>>>({});
   const [result, setResult] = useState<MorningResult | null>(null);
   const [committed, setCommitted] = useState(false);
   /** El HRV de días anteriores cargado a mano: se recalcula el rango en cuanto se guarda. */
@@ -208,7 +213,7 @@ export function MorningCard({ mode, onClose }: MorningCardProps) {
     setAnswers((a) => fillFromNight(a, today));
     setFills((n) => n + 1);
   }
-  const answered = hasAnyAnswer(answers) || Object.keys(followUps).length > 0;
+  const answered = hasAnyAnswer(answers) || Object.keys(followUps).length > 0 || Object.keys(newPains).length > 0;
   /** Cómo quedaría el día con lo contado hasta ahora (la barra de arriba); null mientras no haya nada contestado. */
   const preview = useMemo(() => (hasAnyAnswer(answers) ? previewMorning(answers, history, todayIso) : null), [answers, history, todayIso]);
   /** Las zonas que se esperan cargadas por el entreno de ayer, mientras no estén ya marcadas. */
@@ -224,8 +229,16 @@ export function MorningCard({ mode, onClose }: MorningCardProps) {
   }, [committed, onClose]);
 
   function save(next: CardAnswers) {
-    setResult(commitMorning(next, followUps, history, todayIso));
+    setResult(commitMorning(next, followUps, history, todayIso, (Object.entries(newPains) as [PainArea, PainDuration][]).map(([area, duration]): NewPain => ({ area, duration }))));
     setCommitted(true);
+  }
+
+  /** Tocar una zona de molestia: se marca (con «1-2 semanas» por defecto) o se desmarca. */
+  function togglePain(area: PainArea) {
+    setNewPains((p) => {
+      const { [area]: was, ...rest } = p;
+      return was ? rest : { ...p, [area]: 'semanas' };
+    });
   }
 
   function stepHours(delta: number) {
@@ -469,6 +482,37 @@ export function MorningCard({ mode, onClose }: MorningCardProps) {
                 <Scale label="Motivación" words={['Muy baja', 'Baja', 'Media', 'Alta', 'Muy alta']} value={answers.motivation} onChange={(v) => patch({ motivation: v })} />
               </Section>
             </div>
+
+            <section className="rounded-2xl border bg-white/[0.03] px-3 py-2.5" style={{ borderColor: 'rgb(var(--c-state-mid) / 0.4)' }} aria-label="Molestias y lesiones" data-testid="new-pains">
+              <p className={`flex items-center gap-1.5 ${LABEL}`} style={{ color: MID }}>
+                <AlertTriangle size={12} aria-hidden="true" />
+                Molestias y lesiones
+              </p>
+              <p className="mb-2 mt-1 text-[11px] text-neutral-500">¿Te duele algo que no sean agujetas? Las agujetas frenan poco; un dolor cambia tu sesión.</p>
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Zonas con molestia">
+                {PAIN_AREAS.filter((area) => !activeFlags.some((f) => f.area === area)).map((area) => {
+                  const on = newPains[area] !== undefined;
+                  return (
+                    <button key={area} onClick={() => togglePain(area)} aria-pressed={on} data-testid={`new-pain-${area}`} className={`rounded-full border px-3 py-1.5 text-[12.5px] font-medium transition-colors ${on ? 'border-transparent text-black' : 'border-white/10 text-neutral-300 hover:bg-white/5'}`} style={on ? { backgroundColor: LOW } : undefined}>
+                      {PAIN_AREA_LABEL[area]}
+                    </button>
+                  );
+                })}
+              </div>
+              {(Object.entries(newPains) as [PainArea, PainDuration][]).map(([area, duration]) => (
+                <div key={area} className="mt-2.5 border-t border-white/[0.07] pt-2.5" data-testid={`new-pain-detail-${area}`}>
+                  <p className="text-[13px] font-semibold text-neutral-100">{PAIN_AREA_LABEL[area]}</p>
+                  <p className="mb-1.5 text-[11px] text-neutral-400">¿Cuánto crees que te va a durar? Mientras dure evitaré {PAIN_AREA_AVOID_TEXT[area]}.</p>
+                  <div className="flex gap-1.5" role="radiogroup" aria-label={`Duración de la molestia de ${PAIN_AREA_LABEL[area].toLowerCase()}`}>
+                    {PAIN_DURATIONS.map((d) => (
+                      <button key={d} role="radio" aria-checked={duration === d} onClick={() => setNewPains((p) => ({ ...p, [area]: d }))} className={`flex-1 rounded-full border px-1 py-1.5 text-[12px] font-medium transition-colors ${duration === d ? 'border-white bg-white text-brand-bg' : 'border-white/10 text-neutral-300 hover:bg-white/5'}`}>
+                        {PAIN_DURATION_LABEL[d]}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </section>
 
             <div className="mt-auto pt-2">
               {answered ? (

@@ -61,6 +61,26 @@ const PAIN_DURATION_DAYS: Record<PainDuration, number | null> = {
   indefinido: null,
 };
 
+/** Cómo se dice cada duración al elegirla. */
+export const PAIN_DURATION_LABEL: Record<PainDuration, string> = { dias: 'Unos días', semanas: '1-2 semanas', indefinido: 'Hasta quitarlo' };
+
+/** Una molestia nueva contada en el check-in: la zona y cuánto crees que va a durar. */
+export interface NewPain {
+  area: PainArea;
+  duration: PainDuration;
+}
+
+/**
+ * Suma los avisos nuevos a los que ya había. Si una zona ya tenía un aviso activo, el nuevo lo sustituye (igual que «Me duele algo» de Rex): nunca hay dos
+ * avisos vivos de la misma zona. Devuelve los avisos nuevos aparte, para poder explicarlos.
+ */
+export function addPainFlags(painFlags: PainFlag[] | undefined, pains: NewPain[], todayIso: string, newId: () => string): { painFlags: PainFlag[]; added: PainFlag[] } {
+  const added: PainFlag[] = pains.map((p) => ({ id: newId(), area: p.area, createdDate: todayIso, until: resolvePainFlagUntil(todayIso, p.duration) }));
+  const areas = new Set(added.map((f) => f.area));
+  const kept = (painFlags ?? []).filter((f) => !(areas.has(f.area) && getActivePainFlags([f], todayIso).length > 0));
+  return { painFlags: [...kept, ...added], added };
+}
+
 /** Calcula `until` a partir de la duracion elegida en el picker — null = hasta que el atleta lo quite a mano. */
 export function resolvePainFlagUntil(createdDateIso: string, duration: PainDuration): string | null {
   const days = PAIN_DURATION_DAYS[duration];

@@ -12,7 +12,7 @@ vi.stubGlobal('localStorage', {
 });
 
 const { localAthleteRepository: repo } = await import('../../data/athlete/localRepository');
-const { previewMorning } = await import('./morningCommit');
+const { commitMorning, previewMorning } = await import('./morningCommit');
 const { computeReadinessScore } = await import('../../engine/readinessScore');
 const { withCompanionLoad } = await import('../../engine/companionLoad');
 const { makeProfile } = await import('../../engine/__fixtures');
@@ -48,3 +48,25 @@ describe('la preparación de la tarjeta de la mañana', () => {
     expect(preview.readiness).toBe(withProgram);
   });
 });
+
+describe('las molestias nuevas contadas en el check-in', () => {
+  beforeEach(() => store.clear());
+
+  it('se guardan como aviso de esa zona y la tarjeta final dice qué se evita', () => {
+    repo.saveProfile({ ...makeProfile(), painFlags: [] });
+    const result = commitMorning({ overall: 'bien' }, {}, [], TODAY, [{ area: 'rodilla', duration: 'semanas' }]);
+    const flags = repo.getProfile().painFlags ?? [];
+    expect(flags).toHaveLength(1);
+    expect(flags[0]).toMatchObject({ area: 'rodilla', createdDate: TODAY });
+    expect(flags[0].until).not.toBeNull();
+    expect(result.changes.map((l) => l.text).join(' ')).toContain('Sigo evitando sentadillas, zancadas, saltos e impacto (rodilla)');
+  });
+
+  it('sin molestias nuevas los avisos de antes no se tocan', () => {
+    const before = [{ id: 'a', area: 'hombro' as const, createdDate: '2026-11-20', until: null }];
+    repo.saveProfile({ ...makeProfile(), painFlags: before });
+    commitMorning({ overall: 'bien' }, {}, [], TODAY);
+    expect(repo.getProfile().painFlags).toEqual(before);
+  });
+});
+

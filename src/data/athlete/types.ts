@@ -218,6 +218,18 @@ export interface DayWorkout {
   rpe: number;
   /** Si el RPE lo puso la sugerencia del pulso: el que el atleta había puesto antes de aceptarla. */
   rpeSelf?: number;
+  /** Los movimientos que se hicieron, si se contaron (un extra con series, reps y kilos). */
+  moves?: WorkoutMove[];
+}
+
+/** Un movimiento de un entreno añadido a mano: del catálogo (`movementId`) o escrito por el atleta. */
+export interface WorkoutMove {
+  movementId?: string;
+  name: string;
+  sets: number;
+  reps: number;
+  /** Kilos por serie; sin él, a peso corporal o sin carga. */
+  kg?: number;
 }
 
 /** Cómo acaba el atleta el día («¿Cómo acabas el día?»): corrige la energía con la que se va a dormir. */

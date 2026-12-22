@@ -5,7 +5,7 @@ import { checkFromCard, describeMorning, type CardAnswers, type MorningDescribeI
 import { simulacroDateFor } from '../../engine/competition';
 import { computeReadinessLearning, learnedScoreShift, type LearnedShift } from '../../engine/readinessLearning';
 import { assessSimulacro, resolveCompetitionDay } from '../../engine/taperPlan';
-import { applyPainFollowUps, getActivePainFlags, prunePainFlags, type PainFollowUp } from '../../engine/painFlags';
+import { addPainFlags, applyPainFollowUps, getActivePainFlags, prunePainFlags, type NewPain, type PainFollowUp } from '../../engine/painFlags';
 import { getReadinessCheckForDate, getReadinessFactor } from '../../engine/readiness';
 import { readinessAt } from '../../engine/readinessAt';
 import { levelTestDue, resolveDayLight, withTodayChoice } from '../../engine/dayLight';
@@ -38,11 +38,14 @@ export function commitMorning(
   followUps: Record<string, PainFollowUp>,
   history: SessionHistoryEntry[],
   todayIso: string,
+  /** Las molestias nuevas que se han contado hoy (zona y duración): pasan a ser avisos como los de «Me duele algo». */
+  newPains: NewPain[] = [],
 ): MorningResult {
   const before = athleteRepository.getProfile();
   const activeBefore = getActivePainFlags(before.painFlags, todayIso);
 
-  const painFlags = applyPainFollowUps(prunePainFlags(before.painFlags, todayIso), followUps, todayIso);
+  const followed = applyPainFollowUps(prunePainFlags(before.painFlags, todayIso), followUps, todayIso);
+  const { painFlags, added } = addPainFlags(followed, newPains, todayIso, () => crypto.randomUUID());
   if (JSON.stringify(painFlags) !== JSON.stringify(before.painFlags ?? [])) athleteRepository.saveProfile({ ...before, painFlags });
 
   const { check, learned } = buildCheck(answers, before, history, todayIso);
@@ -55,7 +58,7 @@ export function commitMorning(
   if (next !== fresh) athleteRepository.saveProfile(next);
   refreshTodaySession(next, history, todayIso);
 
-  return buildResult(athleteRepository.getProfile(), history, todayIso, check, activeBefore.map((flag) => ({ flag, answer: followUps[flag.id] ?? null })), learned);
+  return buildResult(athleteRepository.getProfile(), history, todayIso, check, [...activeBefore.map((flag) => ({ flag, answer: followUps[flag.id] ?? null })), ...added.map((flag) => ({ flag, answer: null }))], learned);
 }
 
 /**
