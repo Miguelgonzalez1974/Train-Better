@@ -274,6 +274,7 @@ function modelFor(input: SessionCardInput): SessionCardModel {
   if (program && (!isToday || !session)) return plain('program', 'Programa de fuerza hecho', program.label ?? 'Sesión del programa', 'done');
   if (!isToday) return plain('missing', 'Sin sesión registrada', 'ese día no entrenaste', 'none');
   if (session?.competition?.eventDay) return plain('compete', 'Hoy compites', competitionHeadline(session.competition), 'plan');
+  if (session?.skipped) return plain('rest', session.skipped.moved ? 'Sesión pasada a mañana' : 'Sesión no hecha', 'toca para verla', 'plan');
   if (session?.isRestDay) return plain('rest', 'Día de descanso', 'toca recuperar', 'plan');
   if (session) return pendingModel(input, session);
   return plain('empty', 'Elige qué entrenar hoy', 'sin macrociclo ni programa', 'plan');

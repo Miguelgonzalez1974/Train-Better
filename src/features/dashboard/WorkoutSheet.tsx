@@ -164,7 +164,7 @@ export function WorkoutSheet({
           className="w-full rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5 text-sm text-white placeholder:text-neutral-500"
         />
       )}
-      <WorkoutMoves moves={moves} onChange={changeMoves} />
+      <WorkoutMoves moves={moves} onChange={changeMoves} dateIso={dateIso} editingId={editing?.id} />
       <label className="flex flex-col gap-1.5">
         <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500">WOD (opcional)</span>
         <textarea

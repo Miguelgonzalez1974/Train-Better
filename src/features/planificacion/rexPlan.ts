@@ -25,6 +25,8 @@ export interface PlanRexContext {
   /** Se está editando la sesión de hoy: Rex solo ofrece terminar la edición. */
   editing?: boolean;
   /** Hoy es un día de descanso: Rex ofrece, al menos, contarle algo. */
+  /** El día está sin sesión porque el atleta ha dicho que no la hace. */
+  skipped?: boolean;
   restDay?: boolean;
   /** La sesión de hoy ya está completada: Rex lo cuenta en vez del estado del día. */
   completed?: PlanCompleted | null;
@@ -175,15 +177,15 @@ export function planEditingSuggestion(editing: boolean | undefined): RexSuggesti
 }
 
 /** Un día de descanso: Rex sigue ahí para lo que haga falta (me duele algo, voy a faltar unos días…). */
-export function planRestSuggestion(restDay: boolean | undefined): RexSuggestion | null {
+export function planRestSuggestion(restDay: boolean | undefined, skipped?: boolean): RexSuggestion | null {
   if (!restDay) return null;
-  const lead = 'Día de descanso.';
+  const lead = skipped ? 'Hoy sin sesión.' : 'Día de descanso.';
   return {
     id: 'plan-descanso',
     priority: 92,
     lead,
     tone: 'info',
-    text: `${lead} Aprovecha para recuperar. Si algo ha pasado, cuéntamelo.`,
+    text: `${lead} ${skipped ? 'Si algo ha pasado, cuéntamelo.' : 'Aprovecha para recuperar. Si algo ha pasado, cuéntamelo.'}`,
     mood: 'idle',
     actions: [],
     dismissible: false,
@@ -244,7 +246,7 @@ export function buildPlanRexSuggestions(ctx: PlanRexContext): RexSuggestion[] {
     planStateSuggestion(ctx),
     planTimeSuggestion(ctx),
     planProgramSuggestion(ctx.program, ctx.light),
-    planRestSuggestion(ctx.restDay),
+    planRestSuggestion(ctx.restDay, ctx.skipped),
     planNoticesSuggestion(ctx.notices),
   ]
     .filter((s): s is RexSuggestion => s !== null)

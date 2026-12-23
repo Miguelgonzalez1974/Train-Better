@@ -2,6 +2,7 @@ import type { AthleteProfile, LiftFact, ProgressionRecord, SessionHistoryEntry, 
 import { getMovementById } from '../data/movements';
 import { estimate1rm } from './levelCategories';
 import { resolveOlyPRKey, resolveStrengthPRKey } from './prResolution';
+import { liftLogOf } from './workoutMoves';
 
 /**
  * El resumen por día de cada levantamiento, para el informe de fuerza del Escáner: cuántas series, cómo salieron, lo más pesado, el 1RM
@@ -87,9 +88,11 @@ export function updatedLiftArchive(archive: LiftFact[] | undefined, sources: Lif
 
 /** Todos los resúmenes conocidos: los días que siguen en el registro de series mandan; de los que ya salieron, los archivados. */
 export function allLiftFacts(profile: AthleteProfile, history: SessionHistoryEntry[]): LiftFact[] {
-  const workLog = profile.workLog ?? [];
-  const dates = [...new Set(workLog.map((s) => s.date))].sort();
+  // Con los levantamientos anotados en entrenos añadidos, además de los del registro de series.
+  const workLog = liftLogOf(profile);
+  const stored = profile.workLog ?? [];
   // Con el registro lleno, su día más antiguo puede estar a medias: ahí vale lo archivado.
-  const fresh = workLog.length >= WORK_LOG_LIMIT ? dates.slice(1) : dates;
+  const partial = stored.length >= WORK_LOG_LIMIT ? stored.reduce((d, s) => (s.date < d ? s.date : d), stored[0].date) : null;
+  const fresh = [...new Set(workLog.map((s) => s.date))].sort().filter((d) => d !== partial);
   return updatedLiftArchive(profile.liftArchive, { workLog, progressionLog: profile.progressionLog ?? [], history }, fresh);
 }

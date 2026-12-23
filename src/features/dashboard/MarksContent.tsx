@@ -14,6 +14,7 @@ import { kgGoalFor } from './myLevelModel';
 import { PR_ROWS } from './prRows';
 import { analysisRexLine, openGoalMovements, PROPOSAL_WEEKS } from './rexAnalysis';
 import { applyMark, currentMark, MARK_LIFTS, markLiftByKey, markProposalAnswer, markSavedAnswer, type MarkKey } from './rexMarks';
+import { liftLogOf } from '../../engine/workoutMoves';
 
 const RANGES: EvolutionRange[] = ['8s', '6m', 'todo'];
 const OLYMPIC_KEYS: (keyof PersonalRecords)[] = ['snatch', 'cleanAndJerk'];
@@ -85,13 +86,15 @@ export function MarksContent({
   const { prs } = profile;
   const prLog = profile.prLog ?? [];
   const setFeedbackLog = profile.setFeedbackLog ?? [];
-  const workLog = profile.workLog ?? [];
+  // El historial de cada levantamiento, con lo anotado en entrenos añadidos.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const workLog = useMemo(() => liftLogOf(profile), [profile.workLog, profile.workouts]);
   const bodyweightLog = profile.bodyweightLog ?? [];
 
   const response = useMemo(
     () => computeResponseProfile(history, prLog, new Date(), setFeedbackLog, bodyweightLog, workLog, prs),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [history, profile.prLog, profile.setFeedbackLog, profile.bodyweightLog, profile.workLog, prs],
+    [history, profile.prLog, profile.setFeedbackLog, profile.bodyweightLog, workLog, prs],
   );
   const loadRows = useMemo(() => buildLoadRows(prs, response, setFeedbackLog), [prs, response, setFeedbackLog]);
   const desbalances = imbalanceGroups.filter((g) => g.status === 'desbalance').length;
@@ -115,12 +118,12 @@ export function MarksContent({
   const deltas = useMemo(
     () => Object.fromEntries(PR_ROWS.map(({ key }) => [key, buildStrengthEvolution(key, prs, prLog, setFeedbackLog, workLog, todayIso, '8s').prDeltaKg])) as Record<string, number>,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [prs, profile.prLog, profile.setFeedbackLog, profile.workLog, todayIso],
+    [prs, profile.prLog, profile.setFeedbackLog, workLog, todayIso],
   );
   const evo = useMemo(
     () => (openKey ? buildStrengthEvolution(openKey, prs, prLog, setFeedbackLog, workLog, todayIso, range) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [openKey, prs, profile.prLog, profile.setFeedbackLog, profile.workLog, todayIso, range],
+    [openKey, prs, profile.prLog, profile.setFeedbackLog, workLog, todayIso, range],
   );
 
   const sum = (keys: (keyof PersonalRecords)[]) => keys.reduce((s, k) => s + (prs[k] || 0), 0);

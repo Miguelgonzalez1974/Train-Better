@@ -28,6 +28,7 @@ export function resolveTodaySession(profile: AthleteProfile, history: SessionHis
  */
 export function refreshTodaySession(profile: AthleteProfile, history: SessionHistoryEntry[], todayIso: string): void {
   if (history.some((h) => h.date === todayIso) || !hasActiveTrainingStructure(profile, todayIso)) return;
+  if (athleteRepository.getCachedSession(todayIso)?.pinned) return;
   const locked = ensureWeekLocked(profile, history, profile.goals, todayIso);
   athleteRepository.deleteCachedSession(todayIso);
   athleteRepository.saveCachedSession(generateSessionForDate(locked, history, new Date(), locked.goals));

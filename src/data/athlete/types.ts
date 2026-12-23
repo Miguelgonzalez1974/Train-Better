@@ -232,6 +232,15 @@ export interface WorkoutMove {
   reps: number;
   /** Kilos por serie; sin él, a peso corporal o sin carga. */
   kg?: number;
+  /** Serie a serie, cuando se anotaron así: `sets`, `reps` y `kg` son entonces su resumen (cuántas, las repeticiones de la última y el mayor peso). */
+  rows?: MoveSet[];
+}
+
+/** Una serie de un movimiento anotado. */
+export interface MoveSet {
+  reps: number;
+  /** Sin él, a peso corporal. */
+  kg?: number;
 }
 
 /** Cómo acaba el atleta el día («¿Cómo acabas el día?»): corrige la energía con la que se va a dormir. */
@@ -979,11 +988,25 @@ export interface WodHeartRecord {
   deleted?: boolean;
 }
 
+export interface SkippedSession {
+  /** La sesión pasó a mañana (y las siguientes se corrieron un día); si no, se queda sin hacer. */
+  moved: boolean;
+  /** Las sesiones de antes de saltarla: la de hoy y, si pasó a mañana, las que se movieron. */
+  restore: DailySession[];
+  /** Descansos elegidos que se pusieron y se quitaron al moverla. */
+  restAdded: string[];
+  restRemoved: string[];
+}
+
 export interface DailySession {
   date: string;
   mesocycleWeek: number;
   isRestDay: boolean;
   blocks: SessionBlockResult[];
+  /** No se rehace aunque cambie el plan, se anote un entreno o se haga el check-in: la puso así el atleta («No voy a hacerla»). */
+  pinned?: boolean;
+  /** «No voy a hacerla»: el día queda sin sesión y aquí está lo que había, para poder recuperarla (ver `engine/skipSession.ts`). */
+  skipped?: SkippedSession;
   /** El semáforo de hoy (solo si hiciste el check-in y hay nota de preparación): cambia la estructura de la sesión, no solo la carga. */
   dayLight?: DayLightInfo;
   /**

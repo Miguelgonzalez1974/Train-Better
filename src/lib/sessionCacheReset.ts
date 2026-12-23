@@ -10,6 +10,8 @@ export function resetUpcomingSessions(todayIso: string): string[] {
   const doneToday = athleteRepository.getHistory().some((h) => h.date === todayIso);
   const dropped: string[] = [];
   for (const date of Object.keys(cache)) {
+    // Lo que el atleta apartó o movió a propósito («No voy a hacerla») no se rehace.
+    if (cache[date].pinned) continue;
     if (date > todayIso || (date === todayIso && !doneToday)) {
       athleteRepository.deleteCachedSession(date);
       dropped.push(date);

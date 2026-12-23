@@ -39,7 +39,9 @@ const NEW_OTHER: OtherFormState = { kind: 'clase', name: '', wod: '', score: NO_
  * Si ese día no había una sesión prevista que anotar, va directo a «otra cosa».
  */
 export function PastDayDeck({ dateIso, planned, onSaved, onClose }: { dateIso: string; planned: DailySession | null; onSaved: () => void; onClose: () => void }) {
-  const session = canLogSession(planned) ? planned : null;
+  // Una sesión que se dejó sin hacer se puede anotar después, si al final sí se hizo.
+  const original = planned?.skipped && !planned.skipped.moved ? (planned.skipped.restore[0] ?? planned) : planned;
+  const session = canLogSession(original) ? original : null;
   const [other, setOther] = useState<OtherFormState | null>(session ? null : NEW_OTHER);
   /** «Otra cosa» con ejercicios: pasa a las tarjetas, con el esfuerzo y los minutos ya puestos. */
   const [draft, setDraft] = useState<{ session: DailySession; rpe: number; minutes: number; score: FreeWod } | null>(null);

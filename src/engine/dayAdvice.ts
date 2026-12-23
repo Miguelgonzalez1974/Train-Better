@@ -24,7 +24,7 @@ export interface DayAdvice {
 
 export interface DayAdviceInput {
   /** La sesión de hoy (la del semáforo y la competición); null si no hay ninguna prevista. */
-  session: Pick<DailySession, 'isRestDay' | 'dayLight' | 'competition' | 'mesocycleWeek'> | null;
+  session: Pick<DailySession, 'isRestDay' | 'dayLight' | 'competition' | 'mesocycleWeek' | 'skipped'> | null;
   /** Ya hiciste el check-in de hoy. */
   hasCheckIn: boolean;
   /** Preparación de hoy y su nivel (null sin datos). */
@@ -119,6 +119,11 @@ export function dayAdvice(input: DayAdviceInput): DayAdvice {
     if (comp.phase === 'post') {
       return { lead: 'Muévete, no te vacíes.', reason: 'Tras competir, baja la carga unos días y después volvemos al plan.', tone: 'gold', icon: 'trophy' };
     }
+  }
+
+  // Has dicho que hoy no haces la sesión: no es un descanso del plan.
+  if (session?.skipped) {
+    return { lead: session.skipped.moved ? 'La sesión pasa a mañana.' : 'Hoy no haces la sesión.', reason: `Si entrenas otra cosa, tu objetivo es ${target.low}–${target.high}.`, tone: 'info', icon: 'moon' };
   }
 
   // Descanso (o nada previsto).
