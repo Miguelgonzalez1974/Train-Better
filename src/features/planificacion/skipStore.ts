@@ -1,6 +1,9 @@
 import type { DailySession, SkippedSession } from '../../data/athlete/types';
 import { athleteRepository } from '../../data/athlete/athleteRepository';
 import { withRestMarked, withRestUnmarked } from '../../engine/restDays';
+import { hasActiveTrainingStructure } from '../../engine/generateSession';
+import { shiftIso } from '../../engine/energy';
+import { resetUpcomingSessions } from '../../lib/sessionCacheReset';
 import { sessionFor } from '../../lib/sessionMove';
 import { planWeekChange, type WeekPlan } from '../../lib/weekShift';
 import { shortSessionLabel } from '../dashboard/rexMove';
@@ -30,14 +33,42 @@ export function skipToday(todayIso: string, planned: DailySession, move: boolean
     skipped.restRemoved = plan.restBefore.filter((d) => !after.includes(d));
     athleteRepository.saveProfile(plan.profile);
     for (const c of plan.changes) if (c.date !== todayIso) athleteRepository.saveCachedSession({ ...c.after, pinned: true });
+    // Si hoy ya has entrenado por tu cuenta, no es un día de descanso aunque la sesión se vaya.
+    if ((athleteRepository.getProfile().workouts ?? []).some((w) => w.date === todayIso)) athleteRepository.saveProfile(withRestUnmarked(athleteRepository.getProfile(), todayIso));
   }
   athleteRepository.saveCachedSession({ date: todayIso, mesocycleWeek: planned.mesocycleWeek, isRestDay: true, blocks: [], editedByAthlete: true, pinned: true, skipped });
   return { moved: skipped.moved };
 }
 
-/** Si se entrena otra cosa el día que se movió la sesión, hoy deja de contar como descanso elegido. */
-export function unmarkSkipRest(todayIso: string) {
-  athleteRepository.saveProfile(withRestUnmarked(athleteRepository.getProfile(), todayIso));
+/** Lo que se apuntó con el antiguo «Hice otra cosa»: ocupaba el sitio de la sesión prevista. Ahora se enseña y se borra en «Por mi cuenta». */
+export function isLegacyOther(session: DailySession | null | undefined): boolean {
+  return Boolean(session && session.source === 'custom' && session.swapLabel === 'Otra cosa' && !session.skipped);
+}
+
+/**
+ * Pone la sesión prevista donde había otra cosa (null si hoy no hay plan). Va como «corregida a mano» para que, al sincronizar, gane a la copia
+ * antigua del otro lado; no basta con borrarla, porque la sincronización la devolvería.
+ */
+function putPlanned(todayIso: string) {
+  athleteRepository.deleteCachedSession(todayIso);
+  const profile = athleteRepository.getProfile();
+  if (!hasActiveTrainingStructure(profile, todayIso)) return;
+  athleteRepository.saveCachedSession({ ...sessionFor(profile, athleteRepository.getHistory(), todayIso), editedByAthlete: true });
+}
+
+/** Borra lo apuntado como «otra cosa» (su registro y su texto) y devuelve con qué deshacerlo. */
+export function removeLegacyOther(todayIso: string): () => void {
+  const previous = athleteRepository.getCachedSession(todayIso);
+  const snapshot = athleteRepository.snapshotDay(todayIso);
+  const registered = athleteRepository.getHistory().some((h) => h.date === todayIso);
+  if (registered) athleteRepository.deleteHistoryEntry(todayIso);
+  putPlanned(todayIso);
+  resetUpcomingSessions(shiftIso(todayIso, 1));
+  return () => {
+    if (previous) athleteRepository.saveCachedSession(previous);
+    if (registered) athleteRepository.restoreDay(snapshot);
+    resetUpcomingSessions(shiftIso(todayIso, 1));
+  };
 }
 
 /** Deshace «No voy a hacerla»: la sesión de hoy vuelve y, si se había movido, la semana queda como estaba. */
@@ -50,5 +81,7 @@ export function restoreSkipped(todayIso: string): boolean {
   athleteRepository.saveProfile(profile);
   // «Corregida a mano»: gana al sincronizar con un aparato que aún la tenga apartada.
   for (const session of skipped.restore) athleteRepository.saveCachedSession({ ...session, editedByAthlete: true });
+  // Si lo que se apartó era una «otra cosa» antigua, lo que vuelve es la sesión prevista.
+  if (isLegacyOther(skipped.restore[0])) putPlanned(todayIso);
   return true;
 }

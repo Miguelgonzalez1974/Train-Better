@@ -1,89 +1,43 @@
 import { useMemo, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
-import type { AthleteProfile, DailySession, DayWorkout, MobilityLogEntry, SessionHistoryEntry } from '../../data/athlete/types';
-import { buildDayEnergy } from '../dashboard/dayEnergy';
-import { saveMobilityEntry, saveWorkoutEntry } from '../dashboard/workoutStore';
-import { WorkoutSheet } from '../dashboard/WorkoutSheet';
+import type { DailySession } from '../../data/athlete/types';
 import { Modal } from '../shell/Modal';
 import { toast } from '../../lib/toast';
 import { dayLabel } from '../../lib/sessionMove';
-import { movePlanFor, restoreSkipped, skipToday, unmarkSkipRest } from './skipStore';
+import { movePlanFor, restoreSkipped, skipToday } from './skipStore';
 
 const choice = 'flex items-center justify-center gap-1.5 rounded-full border px-3 py-3 text-sm font-semibold transition-colors';
 
-/**
- * «No voy a hacerla»: primero qué pasa con la sesión de hoy (a mañana o se queda sin hacer) y si has entrenado otra cosa; si es que sí, se anota
- * con la misma hoja que «Añadir entreno». Nada se guarda hasta el final. Sin una sesión por hacer va directo a anotar.
- */
+/** «No voy a hacerla»: solo qué pasa con la sesión de hoy (a mañana o se queda sin hacer). Lo que hagas en su lugar va en «Por mi cuenta». */
 export function SkipFlow({
-  profile,
-  history,
   planned,
   todayIso,
   onChanged,
   onClose,
-  onTime,
 }: {
-  profile: AthleteProfile;
-  history: SessionHistoryEntry[];
-  /** La sesión de hoy que se va a saltar; null = no hay ninguna, solo se anota lo hecho. */
-  planned: DailySession | null;
+  /** La sesión de hoy que se va a saltar. */
+  planned: DailySession;
   todayIso: string;
   /** Se ha guardado algo: refrescar la pantalla. */
   onChanged: () => void;
   onClose: () => void;
-  onTime: (name: string) => void;
 }) {
-  const plan = useMemo(() => (planned ? movePlanFor(todayIso, planned) : null), [planned, todayIso]);
+  const plan = useMemo(() => movePlanFor(todayIso, planned), [planned, todayIso]);
   const [move, setMove] = useState(plan !== null);
-  const [logging, setLogging] = useState(planned === null);
 
-  const energyOf = (next: AthleteProfile) => buildDayEnergy({ profile: next, history, dateIso: todayIso, morning: null, session: planned });
-  const costOf = (draft: DayWorkout) => energyOf({ ...profile, workouts: [...(profile.workouts ?? []).filter((w) => w.id !== draft.id), draft] }).items.find((i) => i.workoutId === draft.id)?.cost ?? 0;
-  const gainOf = (draft: MobilityLogEntry) => energyOf({ ...profile, mobilityLog: [...(profile.mobilityLog ?? []).filter((m) => m.id !== draft.id), draft] }).items.find((i) => i.mobilityId === draft.id)?.gain ?? 0;
-
-  /** Aparta la sesión (si la hay) y avisa, con «Deshacer». `after` guarda lo que se hizo en su lugar. */
-  const finish = (after?: () => void) => {
-    const moved = planned ? skipToday(todayIso, planned, move).moved : false;
-    if (after) {
-      if (planned) unmarkSkipRest(todayIso);
-      after();
-    }
+  const confirm = () => {
+    const { moved } = skipToday(todayIso, planned, move);
     onChanged();
     onClose();
-    if (!planned) toast.show('Entreno añadido');
-    else {
-      toast.show(moved ? 'La sesión de hoy pasa a mañana' : 'La sesión de hoy queda sin hacer', {
-        action: {
-          label: 'Deshacer',
-          run: () => {
-            if (restoreSkipped(todayIso)) onChanged();
-          },
+    toast.show(moved ? 'La sesión de hoy pasa a mañana' : 'La sesión de hoy queda sin hacer', {
+      action: {
+        label: 'Deshacer',
+        run: () => {
+          if (restoreSkipped(todayIso)) onChanged();
         },
-      });
-    }
+      },
+    });
   };
-
-  if (logging) {
-    return (
-      <Modal open onClose={onClose} title="Lo que has hecho">
-        <WorkoutSheet
-          dateIso={todayIso}
-          editing={null}
-          costOf={costOf}
-          gainOf={gainOf}
-          onSave={(w) => finish(() => saveWorkoutEntry(todayIso, w, true))}
-          onDelete={onClose}
-          onSaveMobility={(m) => finish(() => saveMobilityEntry(todayIso, m))}
-          onDeleteMobility={onClose}
-          onTime={(name) => {
-            onClose();
-            onTime(name);
-          }}
-        />
-      </Modal>
-    );
-  }
 
   const tomorrowRows = plan?.rows.map((r) => `${dayLabel(r.date, todayIso).replace(/^./, (c) => c.toUpperCase())}: ${r.before} → ${r.after}`) ?? [];
   return (
@@ -111,41 +65,38 @@ export function SkipFlow({
             </ul>
           )}
         </div>
-        <div>
-          <p className="mb-1.5 text-xs text-neutral-400">¿Has entrenado otra cosa?</p>
-          <div className="grid grid-cols-2 gap-2">
-            <button type="button" onClick={() => setLogging(true)} className={`${choice} border-brand-orange bg-brand-orange text-black`} data-testid="skip-log">
-              Sí, anotarlo
-            </button>
-            <button type="button" onClick={() => finish()} className={`${choice} border-white/15 text-neutral-200`} data-testid="skip-nothing">
-              No, nada
-            </button>
-          </div>
-        </div>
+        <button type="button" onClick={confirm} className={`${choice} border-brand-orange bg-brand-orange text-black`} data-testid="skip-confirm">
+          Vale, hoy no la hago
+        </button>
       </div>
     </Modal>
   );
 }
 
-/** El día ya apartado, en la pestaña Sesión: qué pasó con la sesión y el botón para recuperarla. */
-export function SkippedCard({ session, todayIso, onChanged }: { session: DailySession; todayIso: string; onChanged: () => void }) {
+/** El día ya apartado, en la pestaña Plan: qué pasó con la sesión y el botón para recuperarla. */
+export function SkippedCard({ session, todayIso, onChanged, onOwn }: { session: DailySession; todayIso: string; onChanged: () => void; onOwn: () => void }) {
   const moved = session.skipped?.moved;
   return (
     <div className="card flex flex-col gap-3 p-4" data-testid="skipped-card">
       <p className="text-sm text-neutral-300">{moved ? 'La sesión de hoy pasa a mañana y las siguientes se corren un día.' : 'La sesión de hoy se queda sin hacer. No cuenta como hecha.'}</p>
-      <button
-        type="button"
-        onClick={() => {
-          if (restoreSkipped(todayIso)) {
-            onChanged();
-            toast.show('Sesión de hoy recuperada');
-          }
-        }}
-        className="self-start rounded-full border border-white/15 px-4 py-2 text-sm font-semibold text-white hover:bg-white/5"
-        data-testid="skip-restore"
-      >
-        Recuperar la sesión
-      </button>
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            if (restoreSkipped(todayIso)) {
+              onChanged();
+              toast.show('Sesión de hoy recuperada');
+            }
+          }}
+          className="rounded-full border border-white/15 px-4 py-2 text-sm font-semibold text-white hover:bg-white/5"
+          data-testid="skip-restore"
+        >
+          Recuperar la sesión
+        </button>
+        <button type="button" onClick={onOwn} className="rounded-full px-3 py-2 text-sm font-semibold text-neutral-400 underline underline-offset-4 hover:text-white" data-testid="skip-own">
+          ¿Has hecho otra cosa?
+        </button>
+      </div>
     </div>
   );
 }

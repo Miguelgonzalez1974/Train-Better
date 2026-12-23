@@ -12,7 +12,7 @@ vi.stubGlobal('localStorage', {
 });
 
 const { athleteRepository: repo } = await import('../../data/athlete/athleteRepository');
-const { movePlanFor, restoreSkipped, skipToday } = await import('./skipStore');
+const { isLegacyOther, movePlanFor, removeLegacyOther, restoreSkipped, skipToday } = await import('./skipStore');
 const { resetUpcomingSessions } = await import('../../lib/sessionCacheReset');
 const { refreshTodaySession } = await import('../dashboard/todaySession');
 const { makeProfile } = await import('../../engine/__fixtures');
@@ -56,6 +56,12 @@ describe('«No voy a hacerla»', () => {
     expect(restoreSkipped(TODAY)).toBe(false);
   });
 
+  it('si ya has entrenado por tu cuenta, pasarla a mañana no deja el día como descanso', () => {
+    repo.saveProfile({ ...repo.getProfile(), workouts: [{ id: 'w1', date: TODAY, time: '08:00', kind: 'running', minutes: 30, rpe: 5 }] });
+    expect(skipToday(TODAY, planned, true)).toEqual({ moved: true });
+    expect(isRestMarked(repo.getProfile().restDates, TODAY)).toBe(false);
+  });
+
   it('a mañana: mañana lleva la de hoy, aguanta los rehechos, y recuperarla deja la semana como estaba', () => {
     expect(movePlanFor(TODAY, planned)).not.toBeNull();
     repo.saveCachedSession(gen(TOMORROW));
@@ -69,5 +75,42 @@ describe('«No voy a hacerla»', () => {
     expect(sig(cached(TODAY))).toBe(sig(planned));
     expect(sig(cached(TOMORROW))).toBe(before);
     expect(isRestMarked(repo.getProfile().restDates, TODAY)).toBe(false);
+  });
+});
+
+describe('lo apuntado antes como «otra cosa»', () => {
+  const legacy = () => ({ date: TODAY, mesocycleWeek: 1 as const, isRestDay: false, blocks: [], source: 'custom' as const, customTitle: 'Fuerza libre', swapLabel: 'Otra cosa', editedByAthlete: true });
+  const entry = { date: TODAY, mesocycleWeek: 1 as const, movementIds: [], rxOrScaled: 'rx' as const, rpe: 6, durationMin: 45 };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(`${TODAY}T20:00:00`));
+    store.clear();
+    repo.saveProfile(profile());
+    repo.saveCachedSession(legacy());
+    repo.appendHistoryEntry(entry);
+  });
+  afterEach(() => void vi.useRealTimers());
+
+  it('se borra entero: fuera el registro y vuelve la sesión prevista; deshacer lo devuelve', () => {
+    expect(isLegacyOther(cached(TODAY))).toBe(true);
+    const undo = removeLegacyOther(TODAY);
+    expect(repo.getHistory().some((h) => h.date === TODAY)).toBe(false);
+    expect(isLegacyOther(cached(TODAY))).toBe(false);
+    // La prevista: una sesión de entreno del plan, no un texto suelto.
+    expect(cached(TODAY)?.source).toBeUndefined();
+    expect(cached(TODAY)?.blocks.length).toBeGreaterThan(0);
+    undo();
+    expect(isLegacyOther(cached(TODAY))).toBe(true);
+    expect(repo.getHistory().some((h) => h.date === TODAY)).toBe(true);
+  });
+
+  it('si se había apartado y se recupera, vuelve la sesión prevista y no el texto antiguo', () => {
+    repo.deleteHistoryEntry(TODAY);
+    skipToday(TODAY, cached(TODAY)!, false);
+    expect(restoreSkipped(TODAY)).toBe(true);
+    // La prevista: una sesión de entreno del plan, no un texto suelto.
+    expect(cached(TODAY)?.source).toBeUndefined();
+    expect(cached(TODAY)?.blocks.length).toBeGreaterThan(0);
   });
 });

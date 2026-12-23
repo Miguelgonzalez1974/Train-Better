@@ -1458,6 +1458,8 @@ export interface MobilityLogEntry {
   id: string;
   /** Fecha ISO del día en que se hizo. */
   date: string;
+  /** Hora de inicio aproximada («22:00»), para ordenar lo del día; las antiguas no la tienen. */
+  time?: string;
   purpose: MobilityPurpose;
   zones: MobilityZone[];
   /** Minutos que duró de verdad (redondeados). */

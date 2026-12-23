@@ -508,3 +508,19 @@ describe('mergeProfile — programas de fuerza que conviven con el macro', () =>
     expect(merged.companionLog?.map((e) => e.id).sort()).toEqual(['p1|0', 'p1|1', 'p1|2']);
   });
 });
+
+describe('mergeProfile — la sesión de un registro borrado no vuelve', () => {
+  const day = addDaysIso(new Date(), 0);
+  const old = { date: day, mesocycleWeek: 1 as const, isRestDay: false, blocks: [], source: 'custom' as const, swapLabel: 'Otra cosa', editedByAthlete: true };
+  const planned = { date: day, mesocycleWeek: 1 as const, isRestDay: false, blocks: [], editedByAthlete: true, genVersion: 1 };
+  const entry: SessionHistoryEntry = { date: day, mesocycleWeek: 1, movementIds: [], rxOrScaled: 'rx', rpe: 6, durationMin: 45 };
+
+  it('gana la copia de aquí cuando el registro del otro lado ya lo borraste', () => {
+    const remote = { ...base(), sessionCache: { [day]: old } };
+    const local = { ...base(), onboardedAt: '2025-01-01', sessionCache: { [day]: planned } };
+    const merged = mergeProfile(remote, local, [entry], [], snapshotSyncBase(remote, [entry]));
+    expect(merged.sessionCache?.[day]?.swapLabel).toBeUndefined();
+    // Un registro que este aparato aún no conocía sí cuenta: es entreno de verdad hecho en el otro.
+    expect(mergeProfile(remote, local, [entry], []).sessionCache?.[day]?.swapLabel).toBe('Otra cosa');
+  });
+});

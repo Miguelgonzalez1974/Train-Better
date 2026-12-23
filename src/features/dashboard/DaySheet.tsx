@@ -6,6 +6,7 @@ import { confirmSheet } from '../../lib/confirmSheet';
 import { toast } from '../../lib/toast';
 import { describeMoves } from '../../engine/workoutMoves';
 import { otherKindInfo } from '../planificacion/otherActivity';
+import { isLegacyOther, removeLegacyOther } from '../planificacion/skipStore';
 import { PastDayDeck } from '../planificacion/PastDayDeck';
 import { plannedForPastDate } from '../planificacion/weekDays';
 import { Modal } from '../shell/Modal';
@@ -113,6 +114,22 @@ export function DaySheet(props: DaySheetProps) {
       danger: true,
     });
     if (!ok) return;
+    // Lo apuntado hoy como «otra cosa» ocupaba el sitio de la sesión: se borra entero, texto incluido.
+    if (isToday && isLegacyOther(athleteRepository.getCachedSession(todayIso))) {
+      const undo = removeLegacyOther(todayIso);
+      setTouched(true);
+      onChanged();
+      toast.show('Borrado', {
+        action: {
+          label: 'Deshacer',
+          run: () => {
+            undo();
+            onChanged();
+          },
+        },
+      });
+      return;
+    }
     const snapshot = athleteRepository.snapshotDay(entry.date);
     athleteRepository.deleteHistoryEntry(entry.date);
     setTouched(true);

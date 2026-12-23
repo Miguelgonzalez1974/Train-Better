@@ -302,6 +302,12 @@ function hasRealActivity(workLog: WorkSetEntry[] | undefined, history: SessionHi
   return (history ?? []).some((e) => e.date === date);
 }
 
+function withoutDeleted(remote: SessionHistoryEntry[] | undefined, local: SessionHistoryEntry[] | undefined, base: SyncBase | undefined): SessionHistoryEntry[] | undefined {
+  const known = new Set(base?.history ?? []);
+  const here = new Set((local ?? []).map((h) => h.date));
+  return remote?.filter((h) => here.has(h.date) || !known.has(h.date));
+}
+
 function mergeSessionCache(
   remote: Record<string, DailySession> | undefined,
   local: Record<string, DailySession> | undefined,
@@ -528,7 +534,8 @@ export function mergeProfile(
       remote.levelScaledLog || local.levelScaledLog ? mergeByKey(remote.levelScaledLog, local.levelScaledLog, (e) => `${e.date}|${e.part}`, (e) => e.date, 400) : undefined,
     // Descansos elegidos: union, pero quitar la marca ("Deshacer") debe sobrevivir a la sincronizacion como cualquier borrado.
     restDates: dropDeleted(mergeStringSet(remote.restDates, local.restDates, REST_DATES_LIMIT), (d) => d, base?.restDates, remote.restDates, local.restDates),
-    sessionCache: mergeSessionCache(remote.sessionCache, local.sessionCache, remote.workLog, local.workLog, remoteHistory, localHistory),
+    // Un registro que has borrado aquí ya no cuenta como «entreno real» del otro lado: si no, su copia de la sesión volvería a ganar.
+    sessionCache: mergeSessionCache(remote.sessionCache, local.sessionCache, remote.workLog, local.workLog, withoutDeleted(remoteHistory, localHistory, base), localHistory),
     // Union por fecha, gana el local en la misma fecha (es una decision de planificacion deliberada,
     // igual criterio que el resto de campos "de config") — recortado igual que sessionCache.
     nutritionPrefs: mergeNutritionPrefs(remote.nutritionPrefs, local.nutritionPrefs, base),

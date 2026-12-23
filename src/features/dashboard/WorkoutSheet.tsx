@@ -64,6 +64,8 @@ export function WorkoutSheet({
   const [changing, setChanging] = useState(false);
   const [moves, setMoves] = useState<WorkoutMove[]>(editing?.moves ?? []);
   const [wod, setWod] = useState(editing?.wod ?? '');
+  /** La hora de inicio puesta a mano (vacía = la de un entreno que acaba ahora). */
+  const [clock, setClock] = useState(mobility?.time ?? editing?.time ?? '');
   // Si no has elegido tipo y empiezas a contar movimientos, es fuerza libre (no una clase): el tipo cambia solo la primera vez.
   const [pickedKind, setPickedKind] = useState(false);
   const [openedAt] = useState(() => Date.now());
@@ -114,6 +116,14 @@ export function WorkoutSheet({
       </button>
     </span>
   );
+  /** La hora solo sirve para ordenar lo del día (mañana, tarde, noche). Una movilidad antigua sin hora se queda sin ella si no se toca. */
+  const startTime = clock || (mobility ? '' : clockTime(new Date(openedAt - minutes * 60_000)));
+  const timeRow = (
+    <label className="flex min-h-11 items-center justify-between gap-3 text-[13px] text-neutral-300">
+      Hora de inicio
+      <input type="time" value={startTime} onChange={(e) => setClock(e.target.value)} className="num rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-sm text-white [color-scheme:dark]" data-testid="workout-clock" />
+    </label>
+  );
   const primary = 'num w-full rounded-xl bg-brand-orange px-4 py-3 text-sm font-semibold text-black shadow-md shadow-brand-orange/20 transition-colors duration-200 hover:bg-brand-orange-dark';
   const remove = (label: string, run: () => void) => (
     <button type="button" onClick={run} className="flex items-center justify-center gap-1.5 self-center text-xs font-semibold text-bad" data-testid="workout-delete">
@@ -123,7 +133,7 @@ export function WorkoutSheet({
   );
 
   if (kind === 'movilidad') {
-    const entry: MobilityLogEntry = { id: mobility?.id ?? `mov-${newId}`, date: dateIso, purpose: mobility?.purpose ?? 'movilidad', zones: mobility?.zones ?? [], minutes, exercises: mobility?.exercises ?? 0 };
+    const entry: MobilityLogEntry = { id: mobility?.id ?? `mov-${newId}`, date: dateIso, ...(startTime ? { time: startTime } : {}), purpose: mobility?.purpose ?? 'movilidad', zones: mobility?.zones ?? [], minutes, exercises: mobility?.exercises ?? 0 };
     const gain = gainOf(entry);
     return (
       <div className="flex flex-col gap-4" data-testid="workout-sheet">
@@ -134,6 +144,7 @@ export function WorkoutSheet({
           </span>
           {stepper}
         </div>
+        {timeRow}
         {gain === 0 && <p className="text-xs text-neutral-500">Por hoy ya no suma más: has llegado al tope.</p>}
         <button type="button" onClick={() => onSaveMobility(entry)} className={primary} data-testid="workout-save">
           {mobility ? 'Guardar' : 'Añadir'} · +{gain} % de energía
@@ -145,8 +156,7 @@ export function WorkoutSheet({
 
   // El nombre solo se pregunta en «Otro»; el que ya tuviera un entreno guardado se conserva mientras no cambie de tipo.
   const keptName = kind === 'otro' ? name.trim() : editing?.kind === kind ? (editing.name ?? '') : '';
-  // La hora no se pregunta: se guarda la de un entreno que acaba ahora, solo para ordenar las filas.
-  const time = editing?.time ?? clockTime(new Date(openedAt - minutes * 60_000));
+  const time = startTime;
   const cleanMoves = moves.map(cleanMove).filter((m): m is WorkoutMove => m !== null);
   const draft: DayWorkout = { id: editing?.id ?? newId, date: dateIso, time, kind, ...(keptName ? { name: keptName } : {}), minutes, rpe, ...(cleanMoves.length > 0 ? { moves: cleanMoves } : {}), ...(wod.trim() ? { wod: wod.trim() } : {}), ...(usedHeart && heartRpe === rpe && usedHeart.self !== rpe ? { rpeSelf: usedHeart.self } : {}) };
   const cost = costOf(draft);
@@ -203,6 +213,7 @@ export function WorkoutSheet({
           </button>
         )}
       </div>
+      {timeRow}
       {onTime && !editing && (
         <button
           type="button"

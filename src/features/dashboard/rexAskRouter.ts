@@ -69,6 +69,8 @@ export function sendMealToNutrition(text: string, onNutrition: boolean): void {
  * Lo comparten el reparto común y Planificación, que abre las tarjetas por su cuenta.
  */
 export function orderRefusal(kind: 'empezar' | 'cerrar' | 'anotar' | 'otra-cosa', todayIso: string): AskAnswer | null {
+  // «Hice otra cosa» vale siempre: se apunta en «Por mi cuenta», haya sesión, esté hecha o sea descanso.
+  if (kind === 'otra-cosa') return null;
   const toPlan: RexAction[] = [{ label: 'Ir a Sesión', target: 'ir-planificacion' }];
   if (athleteRepository.getHistory().some((h) => h.date === todayIso)) {
     return {
@@ -79,10 +81,6 @@ export function orderRefusal(kind: 'empezar' | 'cerrar' | 'anotar' | 'otra-cosa'
     };
   }
   const session = athleteRepository.getCachedSession(todayIso);
-  // «Hice otra cosa» vale también en un día de descanso o con una sesión propia: solo hace falta que haya un día en Planificación.
-  if (kind === 'otra-cosa') {
-    return session ? null : { lead: 'Hoy no hay día abierto.', tone: 'info', text: 'Abre Sesión y elige qué hacer hoy; después podrás anotar lo que hiciste.', actions: toPlan };
-  }
   // Una sesión propia se anota como cualquier otra, haya o no plan.
   if (isOwnSession(session)) return null;
   // «Anota lo que hice» con una sesión que no se puede anotar (se anuló el registro y quedó una sesión propia o ninguna): si el plan tiene sesión hoy,

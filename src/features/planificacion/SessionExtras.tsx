@@ -1,25 +1,55 @@
-import { useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Plus } from 'lucide-react';
 import type { AthleteProfile, DailySession, DayWorkout, MobilityLogEntry, SessionHistoryEntry } from '../../data/athlete/types';
-import { describeMoves } from '../../engine/workoutMoves';
-import { buildDayEnergy, workoutName } from '../dashboard/dayEnergy';
+import { describeMove } from '../../engine/workoutMoves';
+import { buildDayEnergy, hourOf, workoutName } from '../dashboard/dayEnergy';
 import { removeMobilityEntry, removeWorkoutEntry, saveMobilityEntry, saveWorkoutEntry } from '../dashboard/workoutStore';
 import { WorkoutSheet } from '../dashboard/WorkoutSheet';
 import { Modal } from '../shell/Modal';
 import { toast } from '../../lib/toast';
+import { isLegacyOther, removeLegacyOther } from './skipStore';
+
+type Sheet = { editing: DayWorkout | null; mobility?: MobilityLogEntry };
+
+/** Una cosa hecha por tu cuenta: qué fue, a qué hora y cuánto, lo que restó o sumó, y sus dos botones. */
+function OwnCard({ title, detail, value, tone, lines = [], onEdit, onDelete, testId }: { title: string; detail: string; value?: ReactNode; tone: 'warn' | 'good'; lines?: string[]; onEdit?: () => void; onDelete: () => void; testId: string }) {
+  return (
+    <article className={`rounded-2xl border border-white/[0.08] border-l-4 bg-white/[0.03] p-3 ${tone === 'warn' ? 'border-l-warn' : 'border-l-good'}`} data-testid={testId}>
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold text-white">{title}</p>
+          <p className="text-[11px] text-neutral-400">{detail}</p>
+        </div>
+        {value}
+      </div>
+      {lines.length > 0 && <p className="mt-1.5 whitespace-pre-line text-xs text-neutral-300">{lines.join('\n')}</p>}
+      <div className="mt-2 flex justify-end gap-4 text-xs font-semibold">
+        {onEdit && (
+          <button type="button" onClick={onEdit} className="min-h-9 text-neutral-300 underline underline-offset-4">
+            Corregir
+          </button>
+        )}
+        <button type="button" onClick={onDelete} className="min-h-9 text-bad underline underline-offset-4">
+          Borrar
+        </button>
+      </div>
+    </article>
+  );
+}
 
 /**
- * El final de la pestaña Sesión: «Añadir entreno», siempre en el mismo sitio (haya o no sesión, esté empezada o cerrada), y lo que se haya añadido hoy
- * (desde aquí o desde el Dashboard), cada cosa en su tarjeta con lo que restó. El gasto sale de la misma cuenta que las filas del Dashboard. Desde aquí
- * la sesión de hoy no se rehace: es la que tienes delante.
+ * «Por mi cuenta», la otra mitad de la pestaña Sesión: todo lo que haces fuera del plan, tantas veces como quieras y ordenado por hora, cada cosa
+ * con su «Corregir» y su «Borrar». El gasto sale de la misma cuenta que las filas del Dashboard. La sesión del plan no se rehace desde aquí.
  */
 export function SessionExtras({
   profile,
   history,
   session,
   todayIso,
-  closed,
+  startAdding = false,
+  onStartedAdding,
   onProfile,
+  onReload,
   onTime,
 }: {
   profile: AthleteProfile;
@@ -27,19 +57,28 @@ export function SessionExtras({
   /** La sesión de hoy; null si hoy no hay. */
   session: DailySession | null;
   todayIso: string;
-  /** La sesión de hoy ya está registrada. */
-  closed: boolean;
+  /** Abrir ya la hoja de añadir (se llega desde «Hice otra cosa»). */
+  startAdding?: boolean;
+  onStartedAdding?: () => void;
   /** El perfil recién guardado, para refrescar la pantalla. */
   onProfile: (profile: AthleteProfile) => void;
+  /** Ha cambiado el registro o la sesión de hoy: releer todo. */
+  onReload: () => void;
   /** Cronometrar este entreno (pulso y recuperación). */
   onTime: (name: string) => void;
 }) {
-  const [sheet, setSheet] = useState<{ editing: DayWorkout | null } | null>(null);
+  const [sheet, setSheet] = useState<Sheet | null>(null);
+  useEffect(() => {
+    if (!startAdding) return;
+    setSheet({ editing: null });
+    onStartedAdding?.();
+  }, [startAdding, onStartedAdding]);
+
   const workouts = (profile.workouts ?? []).filter((w) => w.date === todayIso);
   const mobility = (profile.mobilityLog ?? []).filter((m) => m.date === todayIso);
-  const added = workouts.length + mobility.length;
-  /** Con la sesión por hacer, se dice que esto se suma aparte y no la sustituye. */
-  const pending = !closed && session !== null && !session.isRestDay;
+  /** Lo apuntado con el antiguo «Hice otra cosa», que ocupaba el sitio de la sesión. */
+  const legacy = isLegacyOther(session) ? session : null;
+  const legacyEntry = legacy ? history.find((h) => h.date === todayIso) : undefined;
 
   const energyOf = (next: AthleteProfile) => buildDayEnergy({ profile: next, history, dateIso: todayIso, morning: null, session });
   const day = energyOf(profile);
@@ -53,48 +92,76 @@ export function SessionExtras({
     close();
     toast.show(message, undo ? { action: { label: 'Deshacer', run: () => onProfile(undo()) } } : {});
   };
+  const removeLegacy = () => {
+    const undo = removeLegacyOther(todayIso);
+    onReload();
+    toast.show('Borrado', {
+      action: {
+        label: 'Deshacer',
+        run: () => {
+          undo();
+          onReload();
+        },
+      },
+    });
+  };
+
+  const cost = (value: number | undefined) =>
+    value !== undefined && (
+      <p className="num shrink-0 text-[15px] font-bold text-warn" data-testid="session-extra-cost">
+        −{value} %
+      </p>
+    );
+  const cards: { key: string; hour: number; node: ReactNode }[] = [
+    ...workouts.map((w) => ({
+      key: w.id,
+      hour: hourOf(w.time) ?? 24,
+      node: (
+        <OwnCard
+          title={workoutName(w)}
+          detail={[w.time, `${w.minutes} min`, `esfuerzo ${w.rpe}`].filter(Boolean).join(' · ')}
+          value={cost(day.items.find((i) => i.workoutId === w.id)?.cost)}
+          tone="warn"
+          lines={[...(w.moves ?? []).map(describeMove), ...(w.wod ? [w.wod] : [])]}
+          onEdit={() => setSheet({ editing: w })}
+          onDelete={() => remove(() => removeWorkoutEntry(todayIso, w.id, true), 'Entreno borrado')}
+          testId="session-extra"
+        />
+      ),
+    })),
+    ...mobility.map((m) => ({
+      key: m.id,
+      hour: hourOf(m.time) ?? 24,
+      node: <OwnCard title="Movilidad" detail={[m.time, `${m.minutes} min`].filter(Boolean).join(' · ')} tone="good" onEdit={() => setSheet({ editing: null, mobility: m })} onDelete={() => remove(() => removeMobilityEntry(todayIso, m.id), 'Movilidad borrada')} testId="session-extra-mobility" />,
+    })),
+    ...(legacy
+      ? [
+          {
+            key: 'legacy',
+            hour: hourOf(legacyEntry?.closedAt) ?? 24,
+            node: (
+              <OwnCard
+                title={legacy.customTitle || 'Otra cosa'}
+                detail={legacyEntry ? `${legacyEntry.durationMin} min · esfuerzo ${legacyEntry.rpe}` : 'Sin registrar'}
+                value={legacyEntry ? cost(day.items.find((i) => i.id === 'sesion')?.cost) : undefined}
+                tone="warn"
+                lines={legacy.customNote ? [legacy.customNote] : []}
+                onDelete={removeLegacy}
+                testId="session-legacy"
+              />
+            ),
+          },
+        ]
+      : []),
+  ].sort((a, b) => a.hour - b.hour);
 
   return (
-    <section className="flex flex-col gap-2" aria-label="Entrenos añadidos hoy" data-testid="session-extras">
-      {workouts.map((w) => {
-        const cost = day.items.find((i) => i.workoutId === w.id)?.cost;
-        const detail = [describeMoves(w.moves), w.wod].filter(Boolean);
-        return (
-          <article key={w.id} className="rounded-2xl border border-white/[0.08] border-l-4 border-l-warn bg-white/[0.03] p-3" data-testid="session-extra">
-            <div className="flex items-start gap-3">
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-white">{workoutName(w)}</p>
-                <p className="text-[11px] text-neutral-400">
-                  {w.minutes} min · esfuerzo {w.rpe}
-                </p>
-              </div>
-              {cost !== undefined && (
-                <p className="num shrink-0 text-[15px] font-bold text-warn" data-testid="session-extra-cost">
-                  −{cost} %
-                </p>
-              )}
-            </div>
-            {detail.length > 0 && <p className="mt-1.5 whitespace-pre-line text-xs text-neutral-300">{detail.join('\n')}</p>}
-            <div className="mt-2 flex justify-end gap-4 text-xs font-semibold">
-              <button type="button" onClick={() => setSheet({ editing: w })} className="py-1 text-neutral-300 underline underline-offset-4">
-                Corregir
-              </button>
-              <button type="button" onClick={() => remove(() => removeWorkoutEntry(todayIso, w.id, true), 'Entreno borrado')} className="py-1 text-bad underline underline-offset-4">
-                Borrar
-              </button>
-            </div>
-          </article>
-        );
-      })}
-      {mobility.map((m) => (
-        <article key={m.id} className="flex items-center gap-3 rounded-2xl border border-white/[0.08] border-l-4 border-l-good bg-white/[0.03] p-3" data-testid="session-extra-mobility">
-          <p className="flex-1 text-sm font-semibold text-white">
-            Movilidad <span className="text-[11px] font-normal text-neutral-400">· {m.minutes} min</span>
-          </p>
-          <button type="button" onClick={() => remove(() => removeMobilityEntry(todayIso, m.id), 'Movilidad borrada')} className="py-1 text-xs font-semibold text-bad underline underline-offset-4">
-            Borrar
-          </button>
-        </article>
+    <section className="flex flex-col gap-2" aria-label="Lo que has hecho por tu cuenta" data-testid="session-extras">
+      {cards.length === 0 && <p className="px-1 text-sm text-neutral-400">Aquí va lo que hagas fuera del plan: correr, fuerza, estiramientos… tantas veces como quieras.</p>}
+      {cards.map((c) => (
+        <div key={c.key} className="contents">
+          {c.node}
+        </div>
       ))}
       <button
         type="button"
@@ -103,15 +170,15 @@ export function SessionExtras({
         data-testid="session-add-workout"
       >
         <Plus size={16} strokeWidth={2.5} aria-hidden="true" />
-        {added > 0 ? 'Añadir otro entreno' : 'Añadir entreno'}
+        {cards.length > 0 ? 'Añadir otro entreno' : 'Añadir entreno'}
       </button>
-      {pending && <p className="text-center text-[11px] text-neutral-500">Se suma aparte: tu sesión de hoy sigue pendiente.</p>}
 
       {sheet && (
-        <Modal open onClose={close} title={sheet.editing ? 'Corregir entreno' : 'Añadir entreno'}>
+        <Modal open onClose={close} title={sheet.editing ? 'Corregir entreno' : sheet.mobility ? 'Corregir movilidad' : 'Añadir entreno'}>
           <WorkoutSheet
             dateIso={todayIso}
             editing={sheet.editing}
+            mobility={sheet.mobility}
             costOf={costOf}
             gainOf={gainOf}
             onSave={(w) => {
@@ -123,7 +190,7 @@ export function SessionExtras({
             onSaveMobility={(m) => {
               onProfile(saveMobilityEntry(todayIso, m));
               close();
-              toast.show('Movilidad añadida');
+              toast.show(sheet.mobility ? 'Movilidad corregida' : 'Movilidad añadida');
             }}
             onDeleteMobility={(id) => remove(() => removeMobilityEntry(todayIso, id), 'Movilidad borrada')}
             onTime={(name) => {

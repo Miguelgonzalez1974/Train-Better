@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SessionActionBar } from './SessionActionBar';
 import { sessionBus } from '../../lib/sessionBus';
 import { CalendarClock, Timer, NotebookPen, Brain, Shuffle, Ghost as GhostIcon, HeartPulse, CalendarCheck2, Plus, Info, Trophy, Flame, SlidersHorizontal, Pencil, Frown, Plane, Dumbbell, PauseCircle, CalendarDays, Library, Bell, Undo2, FastForward } from 'lucide-react';
@@ -72,6 +72,7 @@ import { findTopWorkSet } from '../../engine/setFeedback';
 import { blockDoneMap, DaySessionBlocks } from './DaySessionBlocks';
 import { SessionSummaryCard } from './SessionSummaryCard';
 import { SessionExtras } from './SessionExtras';
+import { SessionTabs, type SessionTab } from './SessionTabs';
 import { wodDoneInfos } from '../../engine/wodDone';
 import { workDoneLines } from './workDoneLines';
 import { buildSessionSummaryData } from '../../engine/sessionSummary';
@@ -99,6 +100,7 @@ import { CompanionRecover } from './CompanionRecover';
 import { ScreenRex } from '../dashboard/ScreenRex';
 import { orderRefusal, routeAsk, undoWeekChange } from '../dashboard/rexAskRouter';
 import { SkipFlow, SkippedCard } from './SkipFlow';
+import { isLegacyOther } from './skipStore';
 import { freeWodFrom, freeWodFromClock, NO_FREE_WOD, withFreeWod, type FreeWod } from './freeWod';
 import { canLogSession, OWN_SESSION_LABEL } from './ownSession';
 import { withAddedLifts } from '../../engine/addedLifts';
@@ -256,15 +258,26 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
   const [showCompletePanel, setShowCompletePanel] = useState(false);
   /** El atleta tocó Rx/escalado o la dureza en la tarjeta del WOD: al abrir el cierre no se reinician. */
   const wodDetailFromCards = useRef(false);
-  /** «Hice otra cosa»: el registro rápido (solo esfuerzo y minutos) para un día en que no se hizo la sesión prevista. Lo ofrece Rex y está dentro del cierre. */
-  /** «No voy a hacerla» (y «hice otra cosa»): con la sesión de hoy por hacer pregunta qué pasa con ella; sin ella va directo a anotar lo hecho. */
-  function openQuickLog() {
-    // Si se llega desde las tarjetas de anotar, siguen detrás hasta que se guarde algo: cerrar la hoja no pierde nada.
+  /** «No voy a hacerla»: qué pasa con la sesión de hoy. */
+  function openSkip() {
     setShowSkip(true);
+  }
+  /** «Hice otra cosa»: a la pestaña «Por mi cuenta», con la hoja de añadir ya abierta. */
+  function openOwn() {
+    if (correctionRef.current) cancelCorrection();
+    setReviewMode(false);
+    setShowCompletePanel(false);
+    setEditMode(false);
+    setTab('own');
+    setAddRequested(true);
   }
   /** «He acabado la sesión»: el mazo de tarjetas para anotar lo hecho al terminar (una por parte, con los pesos de cada serie y el cierre al final). */
   const [reviewMode, setReviewMode] = useState(false);
   const [showSkip, setShowSkip] = useState(false);
+  /** Las dos mitades de la pantalla: lo del coach y lo que haces por tu cuenta. */
+  const [tab, setTab] = useState<SessionTab>('plan');
+  const [addRequested, setAddRequested] = useState(false);
+  const addOpened = useCallback(() => setAddRequested(false), []);
   /** Vuelve a leer lo guardado tras «No voy a hacerla», recuperarla o anotar lo hecho. */
   function reloadToday() {
     const nextProfile = athleteRepository.getProfile();
@@ -1294,9 +1307,7 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
           return 'close';
         },
         'otra-cosa': () => {
-          const refused = orderRefusal('otra-cosa', todayIso);
-          if (refused) return refused;
-          openQuickLog();
+          openOwn();
           return 'close';
         },
         programa: (intent) => programAsk(intent.action, intent.days),
@@ -1343,7 +1354,7 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
       items: [
         { id: 'me-duele', label: 'Me duele algo', icon: HeartPulse, onClick: () => openSupport('p_zone') },
         { id: 'crono-otra-cosa', label: 'Cronometrar otra cosa', hint: 'pulso y recuperación', icon: Timer, onClick: () => clockBus.open('other') },
-        ...(session && !session.isRestDay && !alreadyCompletedToday ? [{ id: 'otra-cosa', label: 'No voy a hacerla', hint: 'a mañana, o hice otra cosa', icon: NotebookPen, onClick: () => openQuickLog() }] : []),
+        ...(session && !session.isRestDay && !alreadyCompletedToday ? [{ id: 'otra-cosa', label: 'No voy a hacerla', hint: 'a mañana o sin hacer', icon: NotebookPen, onClick: () => openSkip() }] : []),
         ...(!alreadyCompletedToday ? [{ id: 'no-estoy', label: 'Hoy no estoy para el plan', icon: Frown, onClick: () => openSupport('t_what') }] : []),
         { id: 'faltar', label: 'Voy a faltar unos días', icon: Plane, onClick: () => openSupport('a_why') },
       ],
@@ -1390,9 +1401,9 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
     else if (act === 'cerrar' && canOpen) openReview();
     else if (act === 'anotar' && !alreadyCompletedToday) {
       if (recoverPlannedSession()) openReview();
-      else openQuickLog();
+      else openOwn();
     }
-    else if (act === 'otra-cosa' && session && !alreadyCompletedToday) openQuickLog();
+    else if (act === 'otra-cosa') openOwn();
     // «Corregir la sesión» desde la pantalla del entreno. La corrección empieza una sola vez (repetirla perdería la copia de cómo estaba); si el
     // efecto se repite (modo desarrollo) solo se vuelven a abrir las tarjetas.
     else if (act === 'corregir' && alreadyCompletedToday) {
@@ -1429,9 +1440,12 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
     program: companionForRex,
     timeNote: todayTimeNote && session?.source !== 'custom' ? { day: weekdayPlural(todayWeekday), minutes: todayTimeNote, sessionMinutes: estimatedMin } : null,
   });
+  const legacyOther = isLegacyOther(session);
+  const own = tab === 'own' && !editMode && !reviewMode;
+  const ownCount = (profile.workouts ?? []).filter((w) => w.date === todayIso).length + (profile.mobilityLog ?? []).filter((m) => m.date === todayIso).length + (legacyOther ? 1 : 0);
   const rexPick = pickRexSuggestion(rexList, rexMemory, todayIso, rexCursor);
   const showRexBar = rexList.length > 0 && rexPick.current.id !== 'quiet';
-  const showSessionBar = Boolean(session && !session.isRestDay && !editMode && !alreadyCompletedToday && canLogSession(session) && !reviewMode);
+  const showSessionBar = Boolean(session && !own && !legacyOther && !session.isRestDay && !editMode && !alreadyCompletedToday && canLogSession(session) && !reviewMode);
   function updateRexMemory(change: (m: RexMemory) => RexMemory) {
     setRexMemory((prev) => {
       const next = change(prev);
@@ -1453,7 +1467,7 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
     else if (target === 'plan-cambiar') setShowRex(true);
     else if (target === 'plan-anotar') {
       if (recoverPlannedSession()) openReview();
-      else openQuickLog();
+      else openOwn();
     }
     else if (target === 'plan-corregir') handleCorrectDay();
     else if (target === 'plan-terminar') setEditMode(false);
@@ -1556,7 +1570,7 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
             setReviewMode(false);
             setShowCompletePanel(false);
           }}
-          onOtherThing={openQuickLog}
+          onOtherThing={openOwn}
         />
       )}      {showComplexes && (
         <ComplexLibrary profile={profile} workLog={workLog} week={complexWeek} onSave={handleSaveComplexes} onClose={() => setShowComplexes(false)} />
@@ -1566,7 +1580,9 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
       <div className="flex flex-col gap-4">
         <div className="contents">
 
-      {!session && (
+      {!session && <SessionTabs tab={tab} count={ownCount} onChange={setTab} />}
+
+      {!session && !own && (
         <div className="card flex flex-col items-center gap-3 p-6 text-center">
           <span className="flex h-12 w-12 items-center justify-center rounded-2xl border border-brand-border bg-brand-surfaceMuted">
             <Brain size={24} strokeWidth={2} className="text-brand-neon" />
@@ -1615,9 +1631,9 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
       )}
 
       {/* Sin macro activo hoy (p. ej. empieza mañana) el programa de fuerza también se ve: aún no ha empezado o se ofrece solo. */}
-      {!session && <CompanionRecover profile={profile} todayIso={todayIso} commit={commitCompanion} />}
-      {!session && <CompanionCard profile={profile} history={history} todayIso={todayIso} commit={commitCompanion} light={null} />}
-      {!session && <SessionExtras profile={profile} history={history} session={null} todayIso={todayIso} closed={history.some((h) => h.date === todayIso)} onProfile={setProfile} onTime={(name) => clockBus.open('other', 'main', name)} />}
+      {!session && !own && <CompanionRecover profile={profile} todayIso={todayIso} commit={commitCompanion} />}
+      {!session && !own && <CompanionCard profile={profile} history={history} todayIso={todayIso} commit={commitCompanion} light={null} />}
+      {!session && own && <SessionExtras profile={profile} history={history} session={null} todayIso={todayIso} startAdding={addRequested} onStartedAdding={addOpened} onProfile={setProfile} onReload={reloadToday} onTime={(name) => clockBus.open('other', 'main', name)} />}
 
       {session && (
       <>
@@ -1625,10 +1641,10 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
         <div>
           <div className="flex items-center gap-2">
             <h1 className="text-3xl font-semibold tracking-tight text-white">
-              {session.competition?.eventDay ? 'Día de competición' : session.skipped ? (session.skipped.moved ? 'Pasada a mañana' : 'Sesión no hecha') : session.isRestDay ? 'Día de descanso' : todayWeekdayLabel}
+              {own ? todayWeekdayLabel : session.competition?.eventDay ? 'Día de competición' : session.skipped ? (session.skipped.moved ? 'Pasada a mañana' : 'Sesión no hecha') : session.isRestDay ? 'Día de descanso' : todayWeekdayLabel}
             </h1>
             {/* El «por qué» de la sesión vive en las casillas de esfuerzo y semáforo; este botón solo queda donde no hay casillas. */}
-            {(session.coachReasons?.length ?? 0) > 0 && !(!session.isRestDay && !editMode && (plannedStrain || session.dayLight)) && (
+            {!own && (session.coachReasons?.length ?? 0) > 0 && !(!session.isRestDay && !editMode && (plannedStrain || session.dayLight)) && (
               <button
                 onClick={() => setShowReasons(true)}
                 title="Por qué tu sesión es así hoy"
@@ -1639,7 +1655,7 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
               </button>
             )}
           </div>
-          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-neutral-400">
+          <div className={`mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-neutral-400 ${own ? 'hidden' : ''}`}>
             {session.competition && (
               <>
                 <span className="inline-flex items-center gap-1 font-semibold text-brand-gold">
@@ -1677,6 +1693,7 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
             )}
           </div>
         </div>
+        {!editMode && !reviewMode && <SessionTabs tab={tab} count={ownCount} onChange={setTab} />}
         {/* Rex, en la esquina, cuenta el estado del día en una frase (semáforo, esfuerzo previsto, dureza, competición, molestias, perfil) y
             avisa de lo que el coach tiene para ti; sus botones (He acabado la sesión, Por qué, ¿Cambiar algo?) salen en el globo y en su panel.
             Las casillas con todo el detalle quedan detrás de «Por qué». */}
@@ -1705,7 +1722,7 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
             onTyped={() => updateRexMemory((m) => withTyped(m, rexPick.current.id, todayIso))}
           />
         )}
-        {showPlanDetail && !session.isRestDay && !editMode && !alreadyCompletedToday && (
+        {!own && !legacyOther && showPlanDetail && !session.isRestDay && !editMode && !alreadyCompletedToday && (
           <DayStatusRow
             session={session}
             planned={plannedStrain}
@@ -1734,6 +1751,18 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
           />
         )}
       </div>
+
+      {own && <SessionExtras profile={profile} history={history} session={session} todayIso={todayIso} startAdding={addRequested} onStartedAdding={addOpened} onProfile={setProfile} onReload={reloadToday} onTime={(name) => clockBus.open('other', 'main', name)} />}
+      {!own && legacyOther && (
+        <div className="card flex flex-col gap-3 p-4" data-testid="legacy-note">
+          <p className="text-sm text-neutral-300">Hoy apuntaste otra cosa en el sitio de la sesión. La tienes en «Por mi cuenta», donde se puede borrar.</p>
+          <button type="button" onClick={() => setTab('own')} className="self-start rounded-full border border-white/15 px-4 py-2 text-sm font-semibold text-white hover:bg-white/5">
+            Verla
+          </button>
+        </div>
+      )}
+      {!own && !legacyOther && (
+      <>
       {regenNote && <p className="text-xs text-neutral-500">{regenNote}</p>}
 
       {showHardness && (
@@ -1779,7 +1808,7 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
           </ul>
         </div>
       ) : session.skipped ? (
-        <SkippedCard session={session} todayIso={todayIso} onChanged={reloadToday} />
+        <SkippedCard session={session} todayIso={todayIso} onChanged={reloadToday} onOwn={openOwn} />
       ) : session.isRestDay ? (
         <div className="card flex flex-col gap-3 p-4">
           <p className="text-neutral-400">Hoy toca descansar. Aprovecha para movilidad ligera o recuperación activa.</p>
@@ -1848,27 +1877,16 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
           light={session?.dayLight ? { color: feltLight(session.dayLight), name: LIGHT_LABEL[feltLight(session.dayLight)].name, reason: session.dayLight.reasons?.[0] } : null}
         />}
 
-      {/* El final de la pestaña: «Añadir entreno», siempre en el mismo sitio. */}
-      {!editMode && !reviewMode && (
-        <SessionExtras
-          profile={profile}
-          history={history}
-          session={session}
-          todayIso={todayIso}
-          closed={alreadyCompletedToday}
-          onProfile={setProfile}
-          onTime={(name) => clockBus.open('other', 'main', name)}
-        />
-      )}
-
       {/* La barra fija de abajo: «Empezar» y, con la sesión en marcha, «He acabado la sesión» (el mazo de tarjetas para anotar lo hecho, la misma
           acción que «Anotar lo que hice» de Rex), más «Adaptar», que abre a Rex con lo que cambia la sesión. El hueco deja que el final de la lista
           no quede tapado por la barra. */}
       {showSessionBar && (
         <>
           <div aria-hidden className="h-28" />
-          <SessionActionBar started={sessionStarted} onStart={startSession} onFinish={() => openReview()} onSkip={todayWorkLog.length === 0 ? openQuickLog : undefined} />
+          <SessionActionBar started={sessionStarted} onStart={startSession} onFinish={() => openReview()} onSkip={todayWorkLog.length === 0 ? openSkip : undefined} />
         </>
+      )}
+      </>
       )}
       </>
       )}
@@ -1920,22 +1938,16 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
 
 
 
-      {showSkip && (
+      {showSkip && session && !session.isRestDay && !alreadyCompletedToday && (
         <SkipFlow
-          profile={profile}
-          history={history}
-          planned={session && !session.isRestDay && !alreadyCompletedToday ? session : null}
+          planned={session}
           todayIso={todayIso}
           onChanged={() => {
-            // Con algo guardado, se cierran las tarjetas y, si se estaba corrigiendo el día, la corrección queda terminada.
-            correctionRef.current = null;
-            dropPendingCorrection();
             setReviewMode(false);
             setShowCompletePanel(false);
             reloadToday();
           }}
           onClose={() => setShowSkip(false)}
-          onTime={(name) => clockBus.open('other', 'main', name)}
         />
       )}
 
