@@ -87,6 +87,8 @@ interface DaySessionBlocksProps {
   completed?: boolean;
   /** Las partes que no se hicieron (`SessionHistoryEntry.skipped`): salen como «Sin hacer» en vez de hechas. */
   skipped?: SkippedPart[];
+  /** Sin el botón del crono del WOD (la sesión solo se enseña). */
+  noClock?: boolean;
 }
 
 /** Agrupa session.blocks por BLOCK_ORDER y renderiza una SessionBlockCard por bloque presente ese dia. */
@@ -106,6 +108,7 @@ export function DaySessionBlocks({
   logged,
   completed,
   skipped,
+  noClock,
 }: DaySessionBlocksProps) {
   // "Sesión" (los bloques de siempre) vs "Task" (el porqué de cada parte del entreno, todo junto y en
   // orden) — se reinicia a "Sesión" al cambiar de día para no quedarse en Task de un día anterior.
@@ -224,6 +227,7 @@ export function DaySessionBlocks({
               onRateSet={onRateSet}
               onUpdateEntry={onUpdateEntry}
               clockScope={clockScope}
+              noClock={noClock}
               indexMode={{
                 preview: <BlockPreview block={block} results={results} progress={progress} />,
                 strip: stripItems(block, results).length > 0 ? <BlockStrip block={block} results={results} /> : undefined,

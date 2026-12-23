@@ -1405,6 +1405,8 @@ interface SessionBlockCardProps {
   indexMode?: { preview: ReactNode; open: boolean; onToggle: () => void; minutes?: number; done?: boolean; skipped?: boolean; strip?: ReactNode };
   /** Qué reloj abre el botón «Crono» del WOD: el de hoy (por defecto) o el de la vista previa de otro día. */
   clockScope?: ClockScope;
+  /** Sin el botón del crono: la tarjeta es solo para leerla (una sesión apartada). */
+  noClock?: boolean;
 }
 
 export function SessionBlockCard({
@@ -1421,6 +1423,7 @@ export function SessionBlockCard({
   onRateSet,
   indexMode,
   clockScope = 'main',
+  noClock,
 }: SessionBlockCardProps) {
   if (results.length === 0) return null;
   const asIndex = Boolean(indexMode) && !editable;
@@ -1480,7 +1483,7 @@ export function SessionBlockCard({
               </span>
             </button>
             {/* El reloj del WOD: parado no hay botón flotante; se abre desde aquí (cronómetro con el cap del WOD). */}
-            {block === 'wod' && (
+            {block === 'wod' && !noClock && (
               <button
                 onClick={() => clockBus.open('workout', clockScope)}
                 aria-label="Abrir el crono del WOD"

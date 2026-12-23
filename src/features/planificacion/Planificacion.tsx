@@ -99,7 +99,7 @@ import { CompanionCard, pickCompanionProgram } from './CompanionCard';
 import { CompanionRecover } from './CompanionRecover';
 import { ScreenRex } from '../dashboard/ScreenRex';
 import { orderRefusal, routeAsk, undoWeekChange } from '../dashboard/rexAskRouter';
-import { SkipFlow, SkippedCard } from './SkipFlow';
+import { RecoverBar, SkipFlow, SkippedView } from './SkipFlow';
 import { isLegacyOther } from './skipStore';
 import { freeWodFrom, freeWodFromClock, NO_FREE_WOD, withFreeWod, type FreeWod } from './freeWod';
 import { canLogSession, OWN_SESSION_LABEL } from './ownSession';
@@ -1443,6 +1443,8 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
   const legacyOther = isLegacyOther(session);
   const own = tab === 'own' && !editMode && !reviewMode;
   const ownCount = (profile.workouts ?? []).filter((w) => w.date === todayIso).length + (profile.mobilityLog ?? []).filter((m) => m.date === todayIso).length + (legacyOther ? 1 : 0);
+  /** Con la sesión apartada, en el sitio de «Empezar» va «Recuperar la sesión». */
+  const showRecoverBar = Boolean(session?.skipped && !own && !editMode && !reviewMode);
   const rexPick = pickRexSuggestion(rexList, rexMemory, todayIso, rexCursor);
   const showRexBar = rexList.length > 0 && rexPick.current.id !== 'quiet';
   const showSessionBar = Boolean(session && !own && !legacyOther && !session.isRestDay && !editMode && !alreadyCompletedToday && canLogSession(session) && !reviewMode);
@@ -1699,7 +1701,7 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
             Las casillas con todo el detalle quedan detrás de «Por qué». */}
         {showRexBar && !reviewMode && (
           <RexCorner
-            raised={showSessionBar}
+            raised={showSessionBar || showRecoverBar}
             speak
             screen="planificacion"
             tileContext={{
@@ -1808,7 +1810,7 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
           </ul>
         </div>
       ) : session.skipped ? (
-        <SkippedCard session={session} todayIso={todayIso} onChanged={reloadToday} onOwn={openOwn} />
+        <SkippedView session={session} progress={movementProgress} />
       ) : session.isRestDay ? (
         <div className="card flex flex-col gap-3 p-4">
           <p className="text-neutral-400">Hoy toca descansar. Aprovecha para movilidad ligera o recuperación activa.</p>
@@ -1884,6 +1886,12 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
         <>
           <div aria-hidden className="h-28" />
           <SessionActionBar started={sessionStarted} onStart={startSession} onFinish={() => openReview()} onSkip={todayWorkLog.length === 0 ? openSkip : undefined} />
+        </>
+      )}
+      {showRecoverBar && (
+        <>
+          <div aria-hidden className="h-24" />
+          <RecoverBar todayIso={todayIso} onChanged={reloadToday} />
         </>
       )}
       </>

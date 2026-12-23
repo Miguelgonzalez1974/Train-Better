@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Undo2 } from 'lucide-react';
 import type { DailySession } from '../../data/athlete/types';
 import { Modal } from '../shell/Modal';
 import { toast } from '../../lib/toast';
 import { dayLabel } from '../../lib/sessionMove';
-import { movePlanFor, restoreSkipped, skipToday } from './skipStore';
+import { isLegacyOther, movePlanFor, restoreSkipped, skipToday } from './skipStore';
+import { DaySessionBlocks } from './DaySessionBlocks';
+import type { MovementProgressData } from './LoadStat';
 
 const choice = 'flex items-center justify-center gap-1.5 rounded-full border px-3 py-3 text-sm font-semibold transition-colors';
 
@@ -73,30 +75,42 @@ export function SkipFlow({
   );
 }
 
-/** El día ya apartado, en la pestaña Plan: qué pasó con la sesión y el botón para recuperarla. */
-export function SkippedCard({ session, todayIso, onChanged, onOwn }: { session: DailySession; todayIso: string; onChanged: () => void; onOwn: () => void }) {
-  const moved = session.skipped?.moved;
+/** El día ya apartado, en la pestaña Plan: la sesión que había, apagada pero legible por si se retoma entera o en parte. */
+export function SkippedView({ session, progress }: { session: DailySession; progress?: MovementProgressData }) {
+  const planned = session.skipped?.restore[0];
   return (
-    <div className="card flex flex-col gap-3 p-4" data-testid="skipped-card">
-      <p className="text-sm text-neutral-300">{moved ? 'La sesión de hoy pasa a mañana y las siguientes se corren un día.' : 'La sesión de hoy se queda sin hacer. No cuenta como hecha.'}</p>
-      <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={() => {
-            if (restoreSkipped(todayIso)) {
-              onChanged();
-              toast.show('Sesión de hoy recuperada');
-            }
-          }}
-          className="rounded-full border border-white/15 px-4 py-2 text-sm font-semibold text-white hover:bg-white/5"
-          data-testid="skip-restore"
-        >
-          Recuperar la sesión
-        </button>
-        <button type="button" onClick={onOwn} className="rounded-full px-3 py-2 text-sm font-semibold text-neutral-400 underline underline-offset-4 hover:text-white" data-testid="skip-own">
-          ¿Has hecho otra cosa?
-        </button>
-      </div>
+    <div className="flex flex-col gap-3" data-testid="skipped-card">
+      <p className="px-1 text-sm text-neutral-400">{session.skipped?.moved ? 'Pasa a mañana y las siguientes se corren un día.' : 'No cuenta como hecha.'}</p>
+      {planned && !isLegacyOther(planned) && (
+        <div className="opacity-55" data-testid="skipped-blocks">
+          <DaySessionBlocks session={planned} progress={progress} noClock />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** En el sitio de «Empezar»: recuperar la sesión apartada. */
+export function RecoverBar({ todayIso, onChanged }: { todayIso: string; onChanged: () => void }) {
+  return (
+    <div
+      className="pointer-events-none fixed inset-x-0 bottom-[calc(3.9rem+env(safe-area-inset-bottom))] z-20 mx-auto flex max-w-xl flex-col bg-gradient-to-t from-brand-bg via-brand-bg/95 to-transparent px-4 pb-2.5 pt-6 md:bottom-3"
+      data-testid="recover-bar"
+    >
+      <button
+        type="button"
+        onClick={() => {
+          if (restoreSkipped(todayIso)) {
+            onChanged();
+            toast.show('Sesión de hoy recuperada');
+          }
+        }}
+        className="pointer-events-auto flex h-[3.25rem] items-center justify-center gap-2 rounded-full bg-brand-orange px-5 text-base font-bold text-black shadow-md shadow-brand-orange/25 transition-all duration-200 hover:bg-brand-orange-dark active:scale-[0.98]"
+        data-testid="skip-restore"
+      >
+        <Undo2 size={18} strokeWidth={3} aria-hidden="true" />
+        Recuperar la sesión
+      </button>
     </div>
   );
 }
