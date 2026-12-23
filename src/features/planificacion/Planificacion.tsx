@@ -73,6 +73,7 @@ import { qualifiesForE1RMEstimate } from '../../engine/e1rm';
 import { findTopWorkSet } from '../../engine/setFeedback';
 import { blockDoneMap, DaySessionBlocks } from './DaySessionBlocks';
 import { SessionSummaryCard } from './SessionSummaryCard';
+import { SessionExtras } from './SessionExtras';
 import { wodDoneInfos } from '../../engine/wodDone';
 import { workDoneLines } from './workDoneLines';
 import { buildSessionSummaryData } from '../../engine/sessionSummary';
@@ -1968,6 +1969,19 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
           commit={commitCompanion}
           light={session?.dayLight ? { color: feltLight(session.dayLight), name: LIGHT_LABEL[feltLight(session.dayLight)].name, reason: session.dayLight.reasons?.[0] } : null}
         />}
+
+      {/* El final del día: con la sesión cerrada, añadir otro entreno (y lo que ya se haya añadido hoy). */}
+      {!editMode && !reviewMode && (
+        <SessionExtras
+          profile={profile}
+          history={history}
+          session={session}
+          todayIso={todayIso}
+          closed={alreadyCompletedToday}
+          onProfile={setProfile}
+          onTime={(name) => clockBus.open('other', 'main', name)}
+        />
+      )}
       </>
       )}
         </div>

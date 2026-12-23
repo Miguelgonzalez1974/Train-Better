@@ -180,7 +180,7 @@ export function DaySheet(props: DaySheetProps) {
                 </SheetRow>
               )}
               {workouts.map((w) => (
-                <SheetRow key={w.id} icon={Footprints} tone="bg-warn/15 text-warn" title={w.name?.trim() || otherKindInfo(w.kind).title} subtitle={[`${w.minutes} min · RPE ${w.rpe}`, describeMoves(w.moves)].filter(Boolean).join(' · ')} testId="day-sheet-workout">
+                <SheetRow key={w.id} icon={Footprints} tone="bg-warn/15 text-warn" title={w.name?.trim() || otherKindInfo(w.kind).title} subtitle={[`${w.minutes} min · RPE ${w.rpe}`, describeMoves(w.moves), w.wod?.replace(/\s*\n\s*/g, ' / ')].filter(Boolean).join(' · ')} testId="day-sheet-workout">
                   <button type="button" className={small} onClick={() => props.onEditWorkout(w.id)}>
                     Corregir
                   </button>

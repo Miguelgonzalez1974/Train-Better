@@ -189,6 +189,9 @@ export function MorningCard({ mode, onClose }: MorningCardProps) {
   const [followUps, setFollowUps] = useState<Record<string, PainFollowUp>>({});
   /** Las molestias nuevas que se están contando hoy: zona → cuánto crees que va a durar. Se guardan con el check-in. */
   const [newPains, setNewPains] = useState<Partial<Record<PainArea, PainDuration>>>({});
+  /** Se ha pedido «Añadir molestia»: las zonas solo se enseñan entonces. */
+  const [addingPain, setAddingPain] = useState(false);
+  const painOpen = addingPain || Object.keys(newPains).length > 0;
   const [result, setResult] = useState<MorningResult | null>(null);
   const [committed, setCommitted] = useState(false);
   /** El HRV de días anteriores cargado a mano: se recalcula el rango en cuanto se guarda. */
@@ -364,41 +367,6 @@ export function MorningCard({ mode, onClose }: MorningCardProps) {
               )}
             </Section>
 
-            {activeFlags.map((flag) => (
-              <section key={flag.id} className="flex items-center gap-2.5 rounded-2xl border bg-white/[0.03] px-3 py-2.5" style={{ borderColor: 'rgb(var(--c-state-mid) / 0.4)' }} aria-label={`Molestia: ${PAIN_AREA_LABEL[flag.area]}`}>
-                <div className="shrink-0">
-                  <p className={`flex items-center gap-1.5 ${LABEL}`} style={{ color: MID }}>
-                    <AlertTriangle size={12} aria-hidden="true" />
-                    Molestia
-                  </p>
-                  <p className="mt-0.5 max-w-[5.5rem] text-sm font-semibold leading-tight text-neutral-100">{PAIN_AREA_LABEL[flag.area]}</p>
-                </div>
-                <div className="flex flex-1 gap-1.5" role="radiogroup" aria-label={`¿Cómo sigue ${PAIN_AREA_LABEL[flag.area].toLowerCase()}?`}>
-                  {FOLLOW_UP.map(({ value, label }) => {
-                    const on = followUps[flag.id] === value;
-                    return (
-                      <button
-                        key={value}
-                        role="radio"
-                        aria-checked={on}
-                        onClick={() =>
-                          setFollowUps((f) => {
-                            const next = { ...f };
-                            if (on) delete next[flag.id];
-                            else next[flag.id] = value;
-                            return next;
-                          })
-                        }
-                        className={`h-[34px] flex-1 rounded-full border px-1 text-[12.5px] font-medium transition-colors duration-200 ${on ? 'font-semibold text-black' : 'border-white/10 text-neutral-400 hover:text-white'}`}
-                        style={on ? { backgroundColor: MID, borderColor: MID } : undefined}
-                      >
-                        {label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </section>
-            ))}
 
             <Section icon={<Moon size={13} aria-hidden="true" />} label="Sueño" color={SLEEP} aside={answers.hours === undefined ? undefined : night && answers.hours === night.sleepHours ? <StrapTag /> : answers.hours >= SLEEP_OK_FROM ? 'Ideal' : `Menos de ${SLEEP_OK_FROM} h`}>
               <div className="flex items-center justify-between gap-2">
@@ -475,6 +443,7 @@ export function MorningCard({ mode, onClose }: MorningCardProps) {
                     <span style={{ color: SORE_COLOR[2] }}>●</span> fuertes
                   </span>
                 </p>
+                <p className="mt-0.5 text-[11px] text-neutral-500">músculo cansado</p>
               </Section>
               <Section icon={<Brain size={13} aria-hidden="true" />} label="Energía y mente" className="flex min-w-0 flex-1 flex-col justify-between gap-2.5">
                 <Scale label="Energía" words={['Muy baja', 'Baja', 'Media', 'Alta', 'Muy alta']} value={answers.energy} onChange={(v) => patch({ energy: v })} />
@@ -483,35 +452,103 @@ export function MorningCard({ mode, onClose }: MorningCardProps) {
               </Section>
             </div>
 
+            {/* Todo lo que duele, en un solo sitio y pegado a las agujetas: lo que ya estaba abierto y, al pedirlo, una molestia nueva. */}
             <section className="rounded-2xl border bg-white/[0.03] px-3 py-2.5" style={{ borderColor: 'rgb(var(--c-state-mid) / 0.4)' }} aria-label="Molestias y lesiones" data-testid="new-pains">
-              <p className={`flex items-center gap-1.5 ${LABEL}`} style={{ color: MID }}>
-                <AlertTriangle size={12} aria-hidden="true" />
-                Molestias y lesiones
-              </p>
-              <p className="mb-2 mt-1 text-[11px] text-neutral-500">¿Te duele algo que no sean agujetas? Las agujetas frenan poco; un dolor cambia tu sesión.</p>
-              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Zonas con molestia">
-                {PAIN_AREAS.filter((area) => !activeFlags.some((f) => f.area === area)).map((area) => {
-                  const on = newPains[area] !== undefined;
-                  return (
-                    <button key={area} onClick={() => togglePain(area)} aria-pressed={on} data-testid={`new-pain-${area}`} className={`rounded-full border px-3 py-1.5 text-[12.5px] font-medium transition-colors ${on ? 'border-transparent text-black' : 'border-white/10 text-neutral-300 hover:bg-white/5'}`} style={on ? { backgroundColor: LOW } : undefined}>
-                      {PAIN_AREA_LABEL[area]}
-                    </button>
-                  );
-                })}
-              </div>
-              {(Object.entries(newPains) as [PainArea, PainDuration][]).map(([area, duration]) => (
-                <div key={area} className="mt-2.5 border-t border-white/[0.07] pt-2.5" data-testid={`new-pain-detail-${area}`}>
-                  <p className="text-[13px] font-semibold text-neutral-100">{PAIN_AREA_LABEL[area]}</p>
-                  <p className="mb-1.5 text-[11px] text-neutral-400">¿Cuánto crees que te va a durar? Mientras dure evitaré {PAIN_AREA_AVOID_TEXT[area]}.</p>
-                  <div className="flex gap-1.5" role="radiogroup" aria-label={`Duración de la molestia de ${PAIN_AREA_LABEL[area].toLowerCase()}`}>
-                    {PAIN_DURATIONS.map((d) => (
-                      <button key={d} role="radio" aria-checked={duration === d} onClick={() => setNewPains((p) => ({ ...p, [area]: d }))} className={`flex-1 rounded-full border px-1 py-1.5 text-[12px] font-medium transition-colors ${duration === d ? 'border-white bg-white text-brand-bg' : 'border-white/10 text-neutral-300 hover:bg-white/5'}`}>
-                        {PAIN_DURATION_LABEL[d]}
-                      </button>
-                    ))}
-                  </div>
+              {activeFlags.length === 0 && !painOpen ? (
+                <div className="flex items-center gap-3">
+                  <p className="flex-1 text-[13px] font-medium text-neutral-100">
+                    ¿Te duele algo? <span className="text-[11px] font-normal text-neutral-500">(no agujetas)</span>
+                  </p>
+                  <button onClick={() => setAddingPain(true)} className="flex items-center gap-1.5 rounded-full border border-white/15 px-3 py-1.5 text-[12.5px] font-medium text-neutral-200 hover:bg-white/5" data-testid="add-pain">
+                    <Plus size={13} aria-hidden="true" />
+                    Añadir
+                  </button>
                 </div>
-              ))}
+              ) : (
+                <>
+                  <p className={`flex items-center gap-1.5 ${LABEL}`} style={{ color: MID }}>
+                    <AlertTriangle size={12} aria-hidden="true" />
+                    Molestias
+                  </p>
+                  <p className="mb-2 mt-0.5 text-[11px] text-neutral-500">Dolor que cambia tu sesión, no agujetas.</p>
+                  {activeFlags.map((flag) => (
+                    <div key={flag.id} className="mb-2.5" data-testid={`pain-open-${flag.area}`}>
+                      <p className="mb-1.5 text-[13px] font-semibold text-neutral-100">
+                        {PAIN_AREA_LABEL[flag.area]} <span className="text-[11px] font-normal text-neutral-500">¿cómo sigue?</span>
+                      </p>
+                      <div className="flex gap-1.5" role="radiogroup" aria-label={`¿Cómo sigue ${PAIN_AREA_LABEL[flag.area].toLowerCase()}?`}>
+                        {FOLLOW_UP.map(({ value, label }) => {
+                          const on = followUps[flag.id] === value;
+                          return (
+                            <button
+                              key={value}
+                              role="radio"
+                              aria-checked={on}
+                              onClick={() =>
+                                setFollowUps((f) => {
+                                  const next = { ...f };
+                                  if (on) delete next[flag.id];
+                                  else next[flag.id] = value;
+                                  return next;
+                                })
+                              }
+                              className={`h-[34px] flex-1 rounded-full border px-1 text-[12.5px] font-medium transition-colors duration-200 ${on ? 'font-semibold text-black' : 'border-white/10 text-neutral-400 hover:text-white'}`}
+                              style={on ? { backgroundColor: MID, borderColor: MID } : undefined}
+                            >
+                              {label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                  {painOpen ? (
+                    <div className={activeFlags.length > 0 ? 'border-t border-white/[0.07] pt-2.5' : ''}>
+                      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Dónde te duele">
+                        {PAIN_AREAS.filter((area) => !activeFlags.some((f) => f.area === area)).map((area) => {
+                          const on = newPains[area] !== undefined;
+                          return (
+                            <button key={area} onClick={() => togglePain(area)} aria-pressed={on} data-testid={`new-pain-${area}`} className={`rounded-full border px-3 py-1.5 text-[12.5px] font-medium transition-colors ${on ? 'border-transparent text-black' : 'border-white/10 text-neutral-300 hover:bg-white/5'}`} style={on ? { backgroundColor: LOW } : undefined}>
+                              {PAIN_AREA_LABEL[area]}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {(Object.entries(newPains) as [PainArea, PainDuration][]).map(([area, duration]) => (
+                        <div key={area} className="mt-2.5" data-testid={`new-pain-detail-${area}`}>
+                          <p className="mb-1.5 text-[11px] text-neutral-400">{PAIN_AREA_LABEL[area]}: ¿cuánto crees que durará?</p>
+                          <div className="flex gap-1.5" role="radiogroup" aria-label={`Duración de la molestia de ${PAIN_AREA_LABEL[area].toLowerCase()}`}>
+                            {PAIN_DURATIONS.map((d) => (
+                              <button key={d} role="radio" aria-checked={duration === d} onClick={() => setNewPains((p) => ({ ...p, [area]: d }))} className={`flex-1 rounded-full border px-1 py-1.5 text-[12px] font-medium transition-colors ${duration === d ? 'border-white bg-white text-brand-bg' : 'border-white/10 text-neutral-300 hover:bg-white/5'}`}>
+                                {PAIN_DURATION_LABEL[d]}
+                              </button>
+                            ))}
+                          </div>
+                          <p className="mt-1.5 text-[11px]" style={{ color: MID }}>
+                            Evitaré {PAIN_AREA_AVOID_TEXT[area]}.
+                          </p>
+                        </div>
+                      ))}
+                      <button
+                        onClick={() => {
+                          setAddingPain(false);
+                          setNewPains({});
+                        }}
+                        className="mt-2 text-[11px] text-neutral-500 underline underline-offset-4"
+                      >
+                        Cancelar
+                      </button>
+                    </div>
+                  ) : (
+                    PAIN_AREAS.some((area) => !activeFlags.some((f) => f.area === area)) && (
+                      <button onClick={() => setAddingPain(true)} className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-white/20 py-2 text-[12.5px] font-medium text-neutral-300 hover:bg-white/5" data-testid="add-pain">
+                        <Plus size={13} aria-hidden="true" />
+                        Añadir molestia
+                      </button>
+                    )
+                  )}
+                </>
+              )}
             </section>
 
             <div className="mt-auto pt-2">

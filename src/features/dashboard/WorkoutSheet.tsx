@@ -63,6 +63,7 @@ export function WorkoutSheet({
   const heartRpe = heartRecord ? (rpeFromHeart(heartRecord)?.rpe ?? null) : null;
   const [changing, setChanging] = useState(false);
   const [moves, setMoves] = useState<WorkoutMove[]>(editing?.moves ?? []);
+  const [wod, setWod] = useState(editing?.wod ?? '');
   // Si no has elegido tipo y empiezas a contar movimientos, es fuerza libre (no una clase): el tipo cambia solo la primera vez.
   const [pickedKind, setPickedKind] = useState(false);
   const [openedAt] = useState(() => Date.now());
@@ -147,7 +148,7 @@ export function WorkoutSheet({
   // La hora no se pregunta: se guarda la de un entreno que acaba ahora, solo para ordenar las filas.
   const time = editing?.time ?? clockTime(new Date(openedAt - minutes * 60_000));
   const cleanMoves = moves.map(cleanMove).filter((m): m is WorkoutMove => m !== null);
-  const draft: DayWorkout = { id: editing?.id ?? newId, date: dateIso, time, kind, ...(keptName ? { name: keptName } : {}), minutes, rpe, ...(cleanMoves.length > 0 ? { moves: cleanMoves } : {}), ...(usedHeart && heartRpe === rpe && usedHeart.self !== rpe ? { rpeSelf: usedHeart.self } : {}) };
+  const draft: DayWorkout = { id: editing?.id ?? newId, date: dateIso, time, kind, ...(keptName ? { name: keptName } : {}), minutes, rpe, ...(cleanMoves.length > 0 ? { moves: cleanMoves } : {}), ...(wod.trim() ? { wod: wod.trim() } : {}), ...(usedHeart && heartRpe === rpe && usedHeart.self !== rpe ? { rpeSelf: usedHeart.self } : {}) };
   const cost = costOf(draft);
 
   return (
@@ -164,6 +165,18 @@ export function WorkoutSheet({
         />
       )}
       <WorkoutMoves moves={moves} onChange={changeMoves} />
+      <label className="flex flex-col gap-1.5">
+        <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500">WOD (opcional)</span>
+        <textarea
+          value={wod}
+          onChange={(e) => setWod(e.target.value)}
+          rows={3}
+          maxLength={600}
+          placeholder={'Escríbelo como quieras: «AMRAP 10: 10 wall balls, 10 cal remo · 6 rondas»'}
+          data-testid="workout-wod"
+          className="w-full rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5 text-sm text-white placeholder:text-neutral-500"
+        />
+      </label>
       <div>
         <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500">Cómo de duro</span>
         <RpePicker value={rpe} onChange={setRpe} />

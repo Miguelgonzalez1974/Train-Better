@@ -67,7 +67,7 @@ import { clampEnergy, DAY_DRAIN_TO, dayDrain } from '../../engine/energy';
 import { MobilitySuggestion } from './MobilitySuggestion';
 import { shiftIso } from '../../engine/energy';
 import { MOBILITY_ZONE_LABEL, type MobilityZone } from '../../data/mobility';
-import { activePainAreas, mobilitySeed, restRoutine, sessionPatterns, suggestMobilityZones, withMobilityDone } from '../../engine/mobility';
+import { activePainAreas, mobilitySeed, restRoutine, sessionPatterns, suggestMobilityZones } from '../../engine/mobility';
 import { MorningCard, NightCard } from './EnergyCards';
 import { CheckinHero, DayVerdict } from './DayVerdict';
 import { WeekRibbon } from './WeekRibbon';
@@ -128,6 +128,7 @@ import { isRecoveryBlock } from '../../engine/energyBonus';
 import { appNav } from '../../lib/appNav';
 import { buildSessionSummaryData, e1rmSuggestionKey, summaryHighlight, type E1rmSuggestion } from '../../engine/sessionSummary';
 import { resetUpcomingSessions } from '../../lib/sessionCacheReset';
+import { removeMobilityEntry, removeWorkoutEntry, saveMobilityEntry, saveWorkoutEntry } from './workoutStore';
 import { TestResultCard } from '../planificacion/LevelTestCards';
 import { dropTestDaySessions } from '../planificacion/testActions';
 import { addSubirPrGoal } from './rexAnalysis';
@@ -445,39 +446,26 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
   const trainedOnDay = dayEnergy.items.some((i) => i.done && isTraining(i));
   const resting = isToday && restMarked && !trainedOnDay;
   function saveMobility(entry: MobilityLogEntry, message: string) {
-    saveForTomorrow(withMobilityDone(athleteRepository.getProfile(), entry));
+    setProfile(saveMobilityEntry(todayIso, entry));
     setWorkoutSheet(null);
     toast.show(message);
   }
   function deleteMobility(id: string) {
-    const removed = athleteRepository.getProfile().mobilityLog?.find((m) => m.id === id);
-    const current = athleteRepository.getProfile();
-    saveForTomorrow({ ...current, mobilityLog: (current.mobilityLog ?? []).filter((m) => m.id !== id) });
+    const { profile: next, undo } = removeMobilityEntry(todayIso, id);
+    setProfile(next);
     setWorkoutSheet(null);
-    toast.show('Movilidad borrada', removed ? { action: { label: 'Deshacer', run: () => saveForTomorrow(withMobilityDone(athleteRepository.getProfile(), removed)) } } : {});
-  }
-  function applyWorkouts(change: (list: DayWorkout[]) => DayWorkout[]) {
-    const current = athleteRepository.getProfile();
-    athleteRepository.saveProfile({ ...current, workouts: change(current.workouts ?? []) });
-    // Un entreno de más o de menos cambia la carga: lo que queda por generar se rehace.
-    resetUpcomingSessions(todayIso);
-    setProfile(athleteRepository.getProfile());
+    toast.show('Movilidad borrada', undo ? { action: { label: 'Deshacer', run: () => setProfile(undo()) } } : {});
   }
   function saveWorkout(workout: DayWorkout, message: string) {
-    // Si al final entrenas, el día deja de ser un descanso.
-    if (workout.date === todayIso && restMarked) athleteRepository.saveProfile(withRestUnmarked(athleteRepository.getProfile(), todayIso));
-    applyWorkouts((list) => [...list.filter((x) => x.id !== workout.id), workout]);
+    setProfile(saveWorkoutEntry(todayIso, workout));
     setWorkoutSheet(null);
     toast.show(message);
   }
   function deleteWorkout(id: string) {
-    const removed = athleteRepository.getProfile().workouts?.find((w) => w.id === id);
-    applyWorkouts((list) => list.filter((x) => x.id !== id));
+    const { profile: next, undo } = removeWorkoutEntry(todayIso, id);
+    setProfile(next);
     setWorkoutSheet(null);
-    toast.show(
-      'Entreno borrado',
-      removed ? { action: { label: 'Deshacer', run: () => applyWorkouts((list) => [...list.filter((x) => x.id !== id), removed]) } } : {},
-    );
+    toast.show('Entreno borrado', undo ? { action: { label: 'Deshacer', run: () => setProfile(undo()) } } : {});
   }
   function saveNight(feel: NightFeel) {
     const current = athleteRepository.getProfile();

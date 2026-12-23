@@ -220,6 +220,8 @@ export interface DayWorkout {
   rpeSelf?: number;
   /** Los movimientos que se hicieron, si se contaron (un extra con series, reps y kilos). */
   moves?: WorkoutMove[];
+  /** El WOD, o lo que se hizo, escrito como se quiera (varias líneas). */
+  wod?: string;
 }
 
 /** Un movimiento de un entreno añadido a mano: del catálogo (`movementId`) o escrito por el atleta. */
