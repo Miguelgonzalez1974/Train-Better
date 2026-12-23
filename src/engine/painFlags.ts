@@ -41,12 +41,14 @@ function addIsoDays(iso: string, days: number): string {
 /**
  * Aplica lo que el atleta contesta por la mañana a cada aviso activo. "Ya pasó" lo quita hoy (clearedDate: la carga de
  * sus patrones vuelve de forma progresiva); "Va mejor" lo deja caducar en `PAIN_BETTER_DAYS` días si duraba más (o no
- * caducaba nunca); "Sigue" no toca nada. Un aviso sin respuesta se queda como estaba.
+ * caducaba nunca); "Sigue" no toca nada. Un aviso sin respuesta se queda como estaba. Lo contestado vale para la zona entera: si
+ * hubiera dos avisos guardados de la misma, los dos cambian (si no, al quitar uno aparecería el otro).
  */
 export function applyPainFollowUps(painFlags: PainFlag[] | undefined, answers: Record<string, PainFollowUp>, todayIso: string): PainFlag[] {
   const limit = addIsoDays(todayIso, PAIN_BETTER_DAYS);
+  const byArea = new Map((painFlags ?? []).filter((f) => answers[f.id]).map((f) => [f.area, answers[f.id]]));
   return (painFlags ?? []).map((f) => {
-    const answer = answers[f.id];
+    const answer = byArea.get(f.area);
     if (answer === 'paso' && !f.clearedDate) return { ...f, clearedDate: todayIso };
     if (answer === 'mejor' && !f.clearedDate && (f.until === null || f.until > limit)) return { ...f, until: limit };
     return f;
@@ -90,9 +92,27 @@ export function resolvePainFlagUntil(createdDateIso: string, duration: PainDurat
   return until.toISOString().slice(0, 10);
 }
 
-/** Avisos vigentes hoy — filtra los caducados (until pasado) y los que el atleta ya quito (clearedDate). */
+/** Cuál de dos avisos de la misma zona dura más (sin fecha de fin gana a cualquiera). */
+const lasts = (f: PainFlag) => f.until ?? '9999-12-31';
+
+/**
+ * Avisos vigentes hoy, uno por zona — filtra los caducados (until pasado) y los que el atleta ya quito (clearedDate). Si hay
+ * guardados dos de la misma zona, cuenta el que mas dura.
+ */
 export function getActivePainFlags(painFlags: PainFlag[] | undefined, todayIso: string): PainFlag[] {
-  return (painFlags ?? []).filter((f) => !f.clearedDate && (f.until === null || f.until >= todayIso));
+  const live = (painFlags ?? []).filter((f) => !f.clearedDate && (f.until === null || f.until >= todayIso));
+  const best = new Map<PainArea, PainFlag>();
+  for (const f of live) {
+    const kept = best.get(f.area);
+    if (!kept || lasts(f) > lasts(kept)) best.set(f.area, f);
+  }
+  return live.filter((f) => best.get(f.area) === f);
+}
+
+/** Quita hoy todos los avisos vivos de la zona del aviso `id` (no se borran: la carga de esos patrones vuelve en rampa). */
+export function clearPainArea(painFlags: PainFlag[] | undefined, id: string, todayIso: string): PainFlag[] {
+  const area = (painFlags ?? []).find((f) => f.id === id)?.area;
+  return (painFlags ?? []).map((f) => (f.area === area && !f.clearedDate && (f.until === null || f.until >= todayIso) ? { ...f, clearedDate: todayIso } : f));
 }
 
 /** Semanas durante las que la carga de un patron vuelve de forma progresiva tras quitar (o caducar) un aviso. */

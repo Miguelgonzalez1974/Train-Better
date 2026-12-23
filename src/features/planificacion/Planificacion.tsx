@@ -65,7 +65,7 @@ import {
 import type { Skips } from '../../engine/sessionParts';
 import type { SkillOutcome } from '../../engine/skillFocus';
 import { wodCapFor, type WodCap } from '../../engine/wodCap';
-import { getActivePainFlags, PAIN_AREA_LABEL, prunePainFlags, resolvePainFlagUntil, type PainDuration } from '../../engine/painFlags';
+import { addPainFlags, clearPainArea, getActivePainFlags, PAIN_AREA_LABEL, prunePainFlags, type PainDuration } from '../../engine/painFlags';
 import { describeRampStatus, suggestReturnRamp } from '../../engine/intensityRamp';
 import { applyMacroReview, buildWeeklyMacroReview, withMacroWeekReviewed } from '../../engine/macroReview';
 import { buildNextMacroSuggestion } from '../../engine/nextMacroSuggestion';
@@ -1190,13 +1190,9 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
   }
 
   function handleSavePainFlag() {
-    const flag = {
-      id: crypto.randomUUID(),
-      area: painAreaDraft,
-      createdDate: todayIso,
-      until: resolvePainFlagUntil(todayIso, painDurationDraft),
-    };
-    const nextProfile = { ...profile, painFlags: [...prunePainFlags(profile.painFlags, todayIso), flag] };
+    // Si la zona ya tenía un aviso, el nuevo lo sustituye: nunca dos de la misma.
+    const { painFlags } = addPainFlags(prunePainFlags(profile.painFlags, todayIso), [{ area: painAreaDraft, duration: painDurationDraft }], todayIso, () => crypto.randomUUID());
+    const nextProfile = { ...profile, painFlags };
     handleSaveProfile(nextProfile);
     setShowPainPicker(false);
   }
@@ -1216,9 +1212,7 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
     // No se borra: se marca como retirado hoy. Deja de evitar sus patrones al instante, pero la
     // carga de esos patrones vuelve en rampa las siguientes semanas (getPainReintroPatterns). Los
     // avisos cuya ventana de reintroduccion ya paso se limpian aqui.
-    const painFlags = prunePainFlags(profile.painFlags, todayIso).map((f) =>
-      f.id === id ? { ...f, clearedDate: todayIso } : f,
-    );
+    const painFlags = clearPainArea(prunePainFlags(profile.painFlags, todayIso), id, todayIso);
     handleSaveProfile({ ...profile, painFlags });
   }
 
