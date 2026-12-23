@@ -40,7 +40,7 @@ export function skipToday(todayIso: string, planned: DailySession, move: boolean
   return { moved: skipped.moved };
 }
 
-/** Lo que se apuntó con el antiguo «Hice otra cosa»: ocupaba el sitio de la sesión prevista. Ahora se enseña y se borra en «Por mi cuenta». */
+/** Lo que se apuntó con el antiguo «Hice otra cosa»: ocupaba el sitio de la sesión prevista. Ahora se enseña y se borra en «Actividades». */
 export function isLegacyOther(session: DailySession | null | undefined): boolean {
   return Boolean(session && session.source === 'custom' && session.swapLabel === 'Otra cosa' && !session.skipped);
 }

@@ -69,7 +69,7 @@ export function sendMealToNutrition(text: string, onNutrition: boolean): void {
  * Lo comparten el reparto común y Planificación, que abre las tarjetas por su cuenta.
  */
 export function orderRefusal(kind: 'empezar' | 'cerrar' | 'anotar' | 'otra-cosa', todayIso: string): AskAnswer | null {
-  // «Hice otra cosa» vale siempre: se apunta en «Por mi cuenta», haya sesión, esté hecha o sea descanso.
+  // «Hice otra cosa» vale siempre: se apunta en «Actividades», haya sesión, esté hecha o sea descanso.
   if (kind === 'otra-cosa') return null;
   const toPlan: RexAction[] = [{ label: 'Ir a Sesión', target: 'ir-planificacion' }];
   if (athleteRepository.getHistory().some((h) => h.date === todayIso)) {

@@ -4,7 +4,7 @@ export type SessionTab = 'plan' | 'own';
 export function SessionTabs({ tab, count, onChange }: { tab: SessionTab; count: number; onChange: (tab: SessionTab) => void }) {
   const options: { id: SessionTab; label: string }[] = [
     { id: 'plan', label: 'Plan' },
-    { id: 'own', label: count > 0 ? `Por mi cuenta · ${count}` : 'Por mi cuenta' },
+    { id: 'own', label: count > 0 ? `Actividades · ${count}` : 'Actividades' },
   ];
   return (
     <div className="grid grid-cols-2 gap-1 rounded-xl bg-white/[0.06] p-1" role="tablist" aria-label="Qué entrenos ver">

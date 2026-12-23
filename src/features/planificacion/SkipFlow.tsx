@@ -8,7 +8,7 @@ import { movePlanFor, restoreSkipped, skipToday } from './skipStore';
 
 const choice = 'flex items-center justify-center gap-1.5 rounded-full border px-3 py-3 text-sm font-semibold transition-colors';
 
-/** «No voy a hacerla»: solo qué pasa con la sesión de hoy (a mañana o se queda sin hacer). Lo que hagas en su lugar va en «Por mi cuenta». */
+/** «No voy a hacerla»: solo qué pasa con la sesión de hoy (a mañana o se queda sin hacer). Lo que hagas en su lugar va en «Actividades». */
 export function SkipFlow({
   planned,
   todayIso,

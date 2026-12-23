@@ -256,7 +256,7 @@ export function DaySheet(props: DaySheetProps) {
                 </button>
               </SheetRow>
             )}
-            <SheetRow icon={Plus} tone="bg-warn/15 text-warn" title="Otro entreno" subtitle="Clase, running, fuerza… con sus movimientos, minutos y RPE" onOpen={props.onAddOther} testId="day-sheet-other" />
+            <SheetRow icon={Plus} tone="bg-warn/15 text-warn" title="Otra actividad" subtitle="Clase, running, fuerza… con sus movimientos, minutos y RPE" onOpen={props.onAddOther} testId="day-sheet-other" />
             {!hasAnything && !restMarked && (
               <SheetRow icon={BedDouble} tone="bg-white/10 text-neutral-300" title={isToday ? 'Hoy descanso' : 'Descansé'} subtitle={isToday ? 'Marca el día como descanso y suma energía' : 'Cuenta como descanso, no resta'} onOpen={() => props.onRest(true)} testId="day-sheet-rest-add" />
             )}

@@ -229,7 +229,7 @@ export function WorkoutSheet({
         {editing ? 'Guardar' : 'Añadir'} · {cost > 0 ? '−' : ''}
         {cost} % de energía
       </button>
-      {editing && remove('Borrar este entreno', () => onDelete(editing.id))}
+      {editing && remove('Borrar esta actividad', () => onDelete(editing.id))}
     </div>
   );
 }

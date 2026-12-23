@@ -465,7 +465,7 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
     const { profile: next, undo } = removeWorkoutEntry(todayIso, id);
     setProfile(next);
     setWorkoutSheet(null);
-    toast.show('Entreno borrado', undo ? { action: { label: 'Deshacer', run: () => setProfile(undo()) } } : {});
+    toast.show('Actividad borrada', undo ? { action: { label: 'Deshacer', run: () => setProfile(undo()) } } : {});
   }
   function saveNight(feel: NightFeel) {
     const current = athleteRepository.getProfile();
@@ -1232,7 +1232,7 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
         </Modal>
       )}
       {workoutSheet && (
-        <Modal open onClose={() => setWorkoutSheet(null)} title={workoutSheet.editing ? 'Corregir entreno' : isToday ? 'Añadir entreno' : `Añadir entreno · ${dayLabel(dayIso, todayIso)}`}>
+        <Modal open onClose={() => setWorkoutSheet(null)} title={workoutSheet.editing ? 'Corregir actividad' : isToday ? 'Añadir actividad' : `Añadir actividad · ${dayLabel(dayIso, todayIso)}`}>
           <WorkoutSheet
             dateIso={dayIso}
             editing={workoutSheet.editing}
@@ -1241,7 +1241,7 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
             gainOf={mobilityGain}
             onSaveMobility={(m) => saveMobility(m, workoutSheet.mobility ? 'Movilidad corregida' : 'Movilidad añadida')}
             onDeleteMobility={deleteMobility}
-            onSave={(w) => saveWorkout(w, workoutSheet.editing ? 'Entreno corregido' : 'Entreno añadido')}
+            onSave={(w) => saveWorkout(w, workoutSheet.editing ? 'Actividad corregida' : 'Actividad añadida')}
             onDelete={deleteWorkout}
             onTime={isToday ? (name) => {
               setWorkoutSheet(null);

@@ -262,7 +262,7 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
   function openSkip() {
     setShowSkip(true);
   }
-  /** «Hice otra cosa»: a la pestaña «Por mi cuenta», con la hoja de añadir ya abierta. */
+  /** «Hice otra cosa»: a la pestaña «Actividades», con la hoja de añadir ya abierta. */
   function openOwn() {
     if (correctionRef.current) cancelCorrection();
     setReviewMode(false);
@@ -1755,7 +1755,7 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
       {own && <SessionExtras profile={profile} history={history} session={session} todayIso={todayIso} startAdding={addRequested} onStartedAdding={addOpened} onProfile={setProfile} onReload={reloadToday} onTime={(name) => clockBus.open('other', 'main', name)} />}
       {!own && legacyOther && (
         <div className="card flex flex-col gap-3 p-4" data-testid="legacy-note">
-          <p className="text-sm text-neutral-300">Hoy apuntaste otra cosa en el sitio de la sesión. La tienes en «Por mi cuenta», donde se puede borrar.</p>
+          <p className="text-sm text-neutral-300">Hoy apuntaste otra cosa en el sitio de la sesión. La tienes en «Actividades», donde se puede borrar.</p>
           <button type="button" onClick={() => setTab('own')} className="self-start rounded-full border border-white/15 px-4 py-2 text-sm font-semibold text-white hover:bg-white/5">
             Verla
           </button>

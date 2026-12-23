@@ -38,7 +38,7 @@ function OwnCard({ title, detail, value, tone, lines = [], onEdit, onDelete, tes
 }
 
 /**
- * «Por mi cuenta», la otra mitad de la pestaña Sesión: todo lo que haces fuera del plan, tantas veces como quieras y ordenado por hora, cada cosa
+ * «Actividades», la otra mitad de la pestaña Sesión: todo lo que haces fuera del plan, tantas veces como quieras y ordenado por hora, cada cosa
  * con su «Corregir» y su «Borrar». El gasto sale de la misma cuenta que las filas del Dashboard. La sesión del plan no se rehace desde aquí.
  */
 export function SessionExtras({
@@ -124,7 +124,7 @@ export function SessionExtras({
           tone="warn"
           lines={[...(w.moves ?? []).map(describeMove), ...(w.wod ? [w.wod] : [])]}
           onEdit={() => setSheet({ editing: w })}
-          onDelete={() => remove(() => removeWorkoutEntry(todayIso, w.id, true), 'Entreno borrado')}
+          onDelete={() => remove(() => removeWorkoutEntry(todayIso, w.id, true), 'Actividad borrada')}
           testId="session-extra"
         />
       ),
@@ -170,11 +170,11 @@ export function SessionExtras({
         data-testid="session-add-workout"
       >
         <Plus size={16} strokeWidth={2.5} aria-hidden="true" />
-        {cards.length > 0 ? 'Añadir otro entreno' : 'Añadir entreno'}
+        {cards.length > 0 ? 'Añadir otra actividad' : 'Añadir actividad'}
       </button>
 
       {sheet && (
-        <Modal open onClose={close} title={sheet.editing ? 'Corregir entreno' : sheet.mobility ? 'Corregir movilidad' : 'Añadir entreno'}>
+        <Modal open onClose={close} title={sheet.editing ? 'Corregir actividad' : sheet.mobility ? 'Corregir movilidad' : 'Añadir actividad'}>
           <WorkoutSheet
             dateIso={todayIso}
             editing={sheet.editing}
@@ -184,9 +184,9 @@ export function SessionExtras({
             onSave={(w) => {
               onProfile(saveWorkoutEntry(todayIso, w, true));
               close();
-              toast.show(sheet.editing ? 'Entreno corregido' : 'Entreno añadido');
+              toast.show(sheet.editing ? 'Actividad corregida' : 'Actividad añadida');
             }}
-            onDelete={(id) => remove(() => removeWorkoutEntry(todayIso, id, true), 'Entreno borrado')}
+            onDelete={(id) => remove(() => removeWorkoutEntry(todayIso, id, true), 'Actividad borrada')}
             onSaveMobility={(m) => {
               onProfile(saveMobilityEntry(todayIso, m));
               close();
