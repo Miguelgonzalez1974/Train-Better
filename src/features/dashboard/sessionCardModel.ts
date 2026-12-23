@@ -48,7 +48,7 @@ export interface CardLine {
 }
 
 export interface SessionCardModel {
-  kind: 'pending' | 'done' | 'rest' | 'compete' | 'program' | 'empty' | 'missing';
+  kind: 'pending' | 'skipped' | 'done' | 'rest' | 'compete' | 'program' | 'empty' | 'missing';
   title: string;
   /** Minutos (o minutos y RPE): al final de la última línea; sin cifras, bajo el título. */
   meta?: string;
@@ -57,6 +57,8 @@ export interface SessionCardModel {
   line?: CardLine;
   /** Qué abre al tocarla: la sesión en Planificación, la pantalla del entreno hecho, o nada. */
   action: 'plan' | 'done' | 'none';
+  /** Con `kind: 'skipped'`: la sesión apartada pasó a mañana (si no, se quedó sin hacer). */
+  moved?: boolean;
   /** Es la sesión de recuperación activa del día: se enseña como algo opcional que devuelve energía, no como un entreno. */
   recovery?: boolean;
 }
@@ -267,6 +269,15 @@ export function buildSessionCard(input: SessionCardInput): SessionCardModel {
   }
 }
 
+/** La sesión apartada: la misma tarjeta que tenía pendiente (su peso y su WOD), que se pinta apagada con su etiqueta y el botón de hacerla. */
+function skippedModel(input: SessionCardInput, session: DailySession): SessionCardModel {
+  const moved = Boolean(session.skipped?.moved);
+  const planned = session.skipped?.restore[0];
+  if (!planned || planned.source === 'custom' || planned.blocks.length === 0) return plain('rest', moved ? 'Sesión pasada a mañana' : 'Sesión no hecha', 'toca para verla', 'plan');
+  const { title, figures } = pendingModel(input, planned);
+  return { kind: 'skipped', title: title.replace(/^Hoy: /, ''), figures, moved, action: 'plan' };
+}
+
 function modelFor(input: SessionCardInput): SessionCardModel {
   const { entry, session, isToday, companionDone } = input;
   if (entry) return doneModel(input, entry);
@@ -274,7 +285,7 @@ function modelFor(input: SessionCardInput): SessionCardModel {
   if (program && (!isToday || !session)) return plain('program', 'Programa de fuerza hecho', program.label ?? 'Sesión del programa', 'done');
   if (!isToday) return plain('missing', 'Sin sesión registrada', 'ese día no entrenaste', 'none');
   if (session?.competition?.eventDay) return plain('compete', 'Hoy compites', competitionHeadline(session.competition), 'plan');
-  if (session?.skipped) return plain('rest', session.skipped.moved ? 'Sesión pasada a mañana' : 'Sesión no hecha', 'toca para verla', 'plan');
+  if (session?.skipped) return skippedModel(input, session);
   if (session?.isRestDay) return plain('rest', 'Día de descanso', 'toca recuperar', 'plan');
   if (session) return pendingModel(input, session);
   return plain('empty', 'Elige qué entrenar hoy', 'sin macrociclo ni programa', 'plan');

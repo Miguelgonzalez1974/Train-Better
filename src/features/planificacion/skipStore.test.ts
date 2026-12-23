@@ -19,6 +19,7 @@ const { makeProfile } = await import('../../engine/__fixtures');
 const { generateSessionForDate } = await import('../../engine/generateSession');
 const { isRestMarked } = await import('../../engine/restDays');
 const { addDaysIso } = await import('../../engine/periodization');
+const { buildWeekDays } = await import('./weekDays');
 
 const TODAY = '2026-03-03'; // martes, dentro del macro de prueba
 const TOMORROW = addDaysIso(TODAY, 1);
@@ -112,5 +113,26 @@ describe('lo apuntado antes como «otra cosa»', () => {
     // La prevista: una sesión de entreno del plan, no un texto suelto.
     expect(cached(TODAY)?.source).toBeUndefined();
     expect(cached(TODAY)?.blocks.length).toBeGreaterThan(0);
+  });
+});
+
+describe('la tira de la semana señala lo apartado', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(`${TODAY}T10:00:00`));
+    store.clear();
+    repo.saveProfile(profile());
+    repo.saveCachedSession(gen(TODAY));
+  });
+  afterEach(() => void vi.useRealTimers());
+
+  it('sin hacer o pasada a mañana, y nada en los demás días', () => {
+    const day = () => buildWeekDays(repo.getProfile(), [], [], TODAY, [new Date(`${TODAY}T12:00:00`)])[0];
+    expect(day().skipped).toBeUndefined();
+    skipToday(TODAY, gen(TODAY), false);
+    expect(day().skipped).toBe('sin-hacer');
+    restoreSkipped(TODAY);
+    skipToday(TODAY, gen(TODAY), true);
+    expect(day().skipped).toBe('movida');
   });
 });

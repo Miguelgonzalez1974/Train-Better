@@ -32,6 +32,8 @@ export interface WeekDay {
   test?: LevelTestKey;
   /** Descanso que el atleta marcó a propósito ("Hoy descanso"), no el que toca por la plantilla. */
   chosen?: boolean;
+  /** La sesión de ese día se apartó con «No voy a hacerla»: se quedó sin hacer o pasó al día siguiente. */
+  skipped?: 'sin-hacer' | 'movida';
   /** Esfuerzo (0-100): el real si está hecho, el previsto si no. */
   strain: number;
   emphasis?: 'fuerza' | 'metcon';
@@ -93,7 +95,7 @@ export function plannedForPastDate(profile: AthleteProfile, history: SessionHist
  */
 export function buildWeekDays(profile: AthleteProfile, history: SessionHistoryEntry[], goals: Goal[], todayIso: string, weekDates: Date[]): WeekDay[] {
   const { trainingDaysPerWeek } = profile;
-  return weekDates.map((date, index): WeekDay => {
+  const classify = (date: Date, index: number): WeekDay => {
     const dateIso = toLocalIsoDate(date);
     const entry = history.find((h) => h.date === dateIso);
     const isTrainingDay = getDayPlan(index, trainingDaysPerWeek).isTrainingDay;
@@ -122,5 +124,12 @@ export function buildWeekDays(profile: AthleteProfile, history: SessionHistoryEn
       band: bandInfo,
       test: session.levelTest?.key,
     };
+  };
+  return weekDates.map((date, index) => {
+    const day = classify(date, index);
+    const dateIso = toLocalIsoDate(date);
+    const skipped = profile.sessionCache?.[dateIso]?.skipped;
+    // Con la sesión ya registrada no hay nada apartado que señalar.
+    return skipped && !history.some((h) => h.date === dateIso) ? { ...day, skipped: skipped.moved ? 'movida' : 'sin-hacer' } : day;
   });
 }

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ArrowRight, ChevronLeft, ChevronRight, Minus } from 'lucide-react';
 import type { AthleteProfile, Goal, SessionHistoryEntry } from '../../data/athlete/types';
 import { toLocalIsoDate } from '../../engine/periodization';
 import { buildWeekDays, DAY_LABELS, startOfWeek, weekDatesOf, type WeekDay } from '../planificacion/weekDays';
@@ -15,6 +15,7 @@ function weeksFromToday(iso: string, todayIso: string): number {
 
 /** Lo que dice el día en palabras (para lectores de pantalla y el título). */
 function describe(day: WeekDay): string {
+  if (day.skipped) return day.skipped === 'movida' ? 'Sesión pasada al día siguiente' : 'Sesión no hecha';
   if (day.kind === 'done') return `Hecho, esfuerzo ${day.strain}`;
   if (day.kind === 'missed') return 'Sin registrar';
   if (day.kind === 'planned') return `Por hacer, esfuerzo previsto ${day.strain}`;
@@ -126,7 +127,13 @@ export function WeekRibbon({
               >
                 {done && !isToday ? '✓' : date.getDate()}
               </span>
-              <span className={`num h-3.5 text-[10.5px] leading-none ${done ? 'text-neutral-200' : 'text-neutral-500'}`}>{effort}</span>
+              {day.skipped ? (
+                <span className="flex h-3.5 items-center text-warn" data-testid="ribbon-skipped" aria-hidden="true">
+                  {day.skipped === 'movida' ? <ArrowRight size={12} strokeWidth={3} /> : <Minus size={14} strokeWidth={3.5} />}
+                </span>
+              ) : (
+                <span className={`num h-3.5 text-[10.5px] leading-none ${done ? 'text-neutral-200' : 'text-neutral-500'}`}>{effort}</span>
+              )}
             </button>
           );
         })}

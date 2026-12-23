@@ -1,5 +1,5 @@
 import { Component, type ReactNode } from 'react';
-import { BedDouble, ChevronRight, Dumbbell, Leaf, Play, Trophy, type LucideIcon } from 'lucide-react';
+import { ArrowRight, BedDouble, ChevronRight, Dumbbell, Leaf, Minus, Play, Trophy, type LucideIcon } from 'lucide-react';
 import { RECOVERY_BONUS } from '../../engine/energyBonus';
 import type { SessionCardModel } from './sessionCardModel';
 import type { EnergyItem } from './dayEnergy';
@@ -29,10 +29,12 @@ interface SessionCardProps {
   quiet?: boolean;
   /** «Hoy no la hago»: solo la sesión de recuperación activa la lleva; la quita de «Tu día» sin marcar el día como descanso. */
   onSkip?: () => void;
+  /** «Hacerla»: recupera la sesión apartada y lleva a ella. */
+  onRecover?: () => void;
 }
 
-const ICON: Record<SessionCardModel['kind'], LucideIcon> = { pending: Dumbbell, done: Dumbbell, rest: BedDouble, compete: Trophy, program: Dumbbell, empty: Dumbbell, missing: Dumbbell };
-const TONE: Record<SessionCardModel['kind'], MiniTone> = { pending: 'fuerza', done: 'fuerza', rest: 'descanso', compete: 'coach', program: 'fuerza', empty: 'descanso', missing: 'descanso' };
+const ICON: Record<SessionCardModel['kind'], LucideIcon> = { pending: Dumbbell, skipped: Dumbbell, done: Dumbbell, rest: BedDouble, compete: Trophy, program: Dumbbell, empty: Dumbbell, missing: Dumbbell };
+const TONE: Record<SessionCardModel['kind'], MiniTone> = { pending: 'fuerza', skipped: 'descanso', done: 'fuerza', rest: 'descanso', compete: 'coach', program: 'fuerza', empty: 'descanso', missing: 'descanso' };
 
 /**
  * La sesión del día como una minitarjeta igual que las demás de «Tu día». Antes de hacerla lleva lo previsto («~38 previsto», discontinuo) y el
@@ -49,8 +51,40 @@ export function SessionCard(props: SessionCardProps) {
         </button>
       }
     >
-      <SessionMini {...props} open={open} />
+      {props.model.kind === 'skipped' ? <SkippedMini model={props.model} open={open} onRecover={props.onRecover} /> : <SessionMini {...props} open={open} />}
     </CardGuard>
+  );
+}
+
+/** La sesión que no vas a hacer: etiqueta ámbar para verlo de un vistazo, lo que te dejas en gris y el botón para hacerla. */
+function SkippedMini({ model, open, onRecover }: { model: SessionCardModel; open?: () => void; onRecover?: () => void }) {
+  const Mark = model.moved ? ArrowRight : Minus;
+  return (
+    <div className="flex flex-col gap-2.5 rounded-2xl border border-warn/35 bg-white/[0.045] p-3" data-testid="session-card" data-kind="skipped">
+      <span className="inline-flex items-center gap-1.5 self-start rounded-full bg-warn/15 px-2.5 py-1 text-xs font-semibold text-warn">
+        <Mark size={13} strokeWidth={3} aria-hidden="true" />
+        {model.moved ? 'Pasa a mañana' : 'No hecha'}
+      </span>
+      <button type="button" onClick={open} className="block w-full text-left opacity-50" aria-label={`Ver la sesión: ${model.title}`}>
+        <span className="block text-base font-semibold text-white">{model.title}</span>
+        {model.figures.length > 0 && (
+          <span className="mt-1.5 grid grid-cols-[1fr_1.4fr] gap-3">
+            {model.figures.map((f) => (
+              <span key={f.label} className={f.kind === 'wod' ? 'min-w-0' : 'col-start-1 min-w-0'}>
+                <span className={`block font-semibold text-white ${f.kind === 'wod' ? 'line-clamp-2 text-sm' : 'num text-xl'}`}>{f.value}</span>
+                <span className="block text-[11px] text-neutral-400">{f.label}</span>
+              </span>
+            ))}
+          </span>
+        )}
+      </button>
+      {onRecover && (
+        <button type="button" onClick={onRecover} className="flex min-h-11 items-center justify-center gap-2 rounded-full border-[1.5px] border-brand-orange text-sm font-semibold text-brand-orange transition-colors hover:bg-brand-orange/10" data-testid="session-recover">
+          <Play size={15} strokeWidth={2.5} fill="currentColor" aria-hidden="true" />
+          {model.moved ? 'Hacerla hoy' : 'Hacerla'}
+        </button>
+      )}
+    </div>
   );
 }
 

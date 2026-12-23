@@ -41,6 +41,7 @@ export function DayRows({
   recovery,
   tests,
   onSkipSession,
+  onRecoverSession,
   sessionSkipped = false,
 }: {
   isToday: boolean;
@@ -87,6 +88,8 @@ export function DayRows({
   tests?: ReactNode;
   /** «Hoy no la hago» de la sesión de recuperación activa. */
   onSkipSession?: () => void;
+  /** «Hacerla» en la tarjeta de una sesión apartada. */
+  onRecoverSession?: () => void;
   /** La sesión de recuperación de hoy está dejada de lado: su minitarjeta no sale. */
   sessionSkipped?: boolean;
 }) {
@@ -118,7 +121,8 @@ export function DayRows({
   ) : undefined;
   // La tarjeta sobra cuando su sesión ya es una fila, en un día de descanso, y en un día sin sesión en el que sí hiciste otra cosa.
   const trained = items.some((i) => i.done && isTraining(i));
-  const hideCard = resting || sessionSkipped || (card.kind === 'done' && sessionRow !== undefined) || ((card.kind === 'missing' || card.kind === 'program') && (trained || rows.length > 0));
+  // La sesión apartada se enseña siempre, aunque el día haya quedado como descanso por pasarla a mañana.
+  const hideCard = card.kind !== 'skipped' && (resting || sessionSkipped || (card.kind === 'done' && sessionRow !== undefined) || ((card.kind === 'missing' || card.kind === 'program') && (trained || rows.length > 0)));
 
   return (
     <section className="mt-1 flex flex-col gap-3">
@@ -132,7 +136,7 @@ export function DayRows({
       )}
       {sleep}
       {checkin}
-      {!hideCard && <SessionCard model={card} energy={sessionEnergy} onOpenPlan={onNavigateToPlanificacion} onOpenDone={onOpenDone} quiet={Boolean(checkin)} onSkip={onSkipSession} />}
+      {!hideCard && <SessionCard model={card} energy={sessionEnergy} onOpenPlan={onNavigateToPlanificacion} onOpenDone={onOpenDone} quiet={Boolean(checkin)} onSkip={onSkipSession} onRecover={onRecoverSession} />}
       <ActivityList rows={rows} onEdit={onEditDay} suggestion={suggestion} pulse={loose} after={
           recovery || nutrition || tests ? (
             <>

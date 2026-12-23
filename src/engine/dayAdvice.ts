@@ -96,7 +96,7 @@ export function dayAdvice(input: DayAdviceInput): DayAdvice {
     return { lead: 'Sesión hecha.', reason: care, tone: 'good', icon: 'check' };
   }
   // Lo que tú has decidido manda: si marcaste el día como descanso, el consejo es descansar.
-  if (restMarked) return { lead: 'Hoy descansas.', reason: 'Lo marcaste como descanso: descansar bien también suma para mañana.', tone: 'info', icon: 'moon' };
+  if (restMarked && !session?.skipped) return { lead: 'Hoy descansas.', reason: 'Lo marcaste como descanso: descansar bien también suma para mañana.', tone: 'info', icon: 'moon' };
   const fitText = fitClause(fit, target, input.withProgram);
   const comp = session?.competition;
   const light = session?.dayLight ?? null;

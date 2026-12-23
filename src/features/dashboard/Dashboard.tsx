@@ -56,6 +56,7 @@ import { computeLevel } from '../../engine/levelCategories';
 import { applyGoalAdjustment, buildWeeklyReview, withWeekReviewed, type WeeklyReview } from './weeklyReview';
 import { applyMacroReview, withMacroWeekReviewed } from '../../engine/macroReview';
 import { resolveTodaySession } from './todaySession';
+import { restoreSkipped } from '../planificacion/skipStore';
 import type { StrainView } from './StrainRing';
 import { isoDiffDays, toLocalIsoDate } from '../../engine/periodization';
 import { BalanceBox, DayRing } from './DayRing';
@@ -1136,6 +1137,11 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
         sleep={showSleep ? <SleepMini readiness={shown.readiness} source={dayCheck?.hrvSource === 'pulsera' ? 'pulsera' : 'check-in'} onOpen={() => setFormChip('sueno')} log={profile.readinessLog ?? []} dayIso={dayIso} /> : null}
         recovery={recoveryToday ? <RecoveryMini recovery={recoveryToday} onOpenScanner={() => setScanner('recuperacion')} /> : null}
         onSkipSession={recoveryPending ? skipRecovery : undefined}
+        onRecoverSession={() => {
+          if (!restoreSkipped(todayIso)) return;
+          setProfile(athleteRepository.getProfile());
+          onNavigateToPlanificacion();
+        }}
         sessionSkipped={recoverySkipped}
         nutrition={
           nutrition ? (
