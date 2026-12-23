@@ -1726,6 +1726,7 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
       {/* Sin macro activo hoy (p. ej. empieza mañana) el programa de fuerza también se ve: aún no ha empezado o se ofrece solo. */}
       {!session && <CompanionRecover profile={profile} todayIso={todayIso} commit={commitCompanion} />}
       {!session && <CompanionCard profile={profile} history={history} todayIso={todayIso} commit={commitCompanion} light={null} />}
+      {!session && <SessionExtras profile={profile} history={history} session={null} todayIso={todayIso} closed={history.some((h) => h.date === todayIso)} onProfile={setProfile} onTime={(name) => clockBus.open('other', 'main', name)} />}
 
       {session && (
       <>
@@ -1930,16 +1931,6 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
         </>
       )}
 
-      {/* La barra fija de abajo: «Empezar» y, con la sesión en marcha, «He acabado la sesión» (el mazo de tarjetas para anotar lo hecho, la misma
-          acción que «Anotar lo que hice» de Rex), más «Adaptar», que abre a Rex con lo que cambia la sesión. El hueco deja que el final de la lista
-          no quede tapado por la barra. */}
-      {showSessionBar && (
-        <>
-          <div aria-hidden className="h-20" />
-          <SessionActionBar started={sessionStarted} onStart={startSession} onFinish={() => openReview()} />
-        </>
-      )}
-
       {session.strengthProgramLabel && !session.isRestDay && (
         hasWodBlock ? (
           session.wodTag && <p className="text-xs text-neutral-500">WOD añadido — {session.wodTag}.</p>
@@ -1964,8 +1955,8 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
           light={session?.dayLight ? { color: feltLight(session.dayLight), name: LIGHT_LABEL[feltLight(session.dayLight)].name, reason: session.dayLight.reasons?.[0] } : null}
         />}
 
-      {/* El final del día: con la sesión cerrada, añadir otro entreno (y lo que ya se haya añadido hoy). */}
-      {!editMode && !reviewMode && (
+      {/* El final de la pestaña: «Añadir entreno», siempre en el mismo sitio. */}
+      {!editMode && !reviewMode && !otherDraft && (
         <SessionExtras
           profile={profile}
           history={history}
@@ -1975,6 +1966,16 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
           onProfile={setProfile}
           onTime={(name) => clockBus.open('other', 'main', name)}
         />
+      )}
+
+      {/* La barra fija de abajo: «Empezar» y, con la sesión en marcha, «He acabado la sesión» (el mazo de tarjetas para anotar lo hecho, la misma
+          acción que «Anotar lo que hice» de Rex), más «Adaptar», que abre a Rex con lo que cambia la sesión. El hueco deja que el final de la lista
+          no quede tapado por la barra. */}
+      {showSessionBar && (
+        <>
+          <div aria-hidden className="h-20" />
+          <SessionActionBar started={sessionStarted} onStart={startSession} onFinish={() => openReview()} />
+        </>
       )}
       </>
       )}

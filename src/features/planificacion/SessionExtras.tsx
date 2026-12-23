@@ -9,8 +9,9 @@ import { Modal } from '../shell/Modal';
 import { toast } from '../../lib/toast';
 
 /**
- * El final del día en la pestaña Sesión: con la sesión cerrada, «Añadir entreno»; y lo que se haya añadido hoy (desde aquí o desde el Dashboard), cada
- * cosa en su tarjeta con lo que restó. El gasto sale de la misma cuenta que las filas del Dashboard.
+ * El final de la pestaña Sesión: «Añadir entreno», siempre en el mismo sitio (haya o no sesión, esté empezada o cerrada), y lo que se haya añadido hoy
+ * (desde aquí o desde el Dashboard), cada cosa en su tarjeta con lo que restó. El gasto sale de la misma cuenta que las filas del Dashboard. Desde aquí
+ * la sesión de hoy no se rehace: es la que tienes delante.
  */
 export function SessionExtras({
   profile,
@@ -23,7 +24,8 @@ export function SessionExtras({
 }: {
   profile: AthleteProfile;
   history: SessionHistoryEntry[];
-  session: DailySession;
+  /** La sesión de hoy; null si hoy no hay. */
+  session: DailySession | null;
   todayIso: string;
   /** La sesión de hoy ya está registrada. */
   closed: boolean;
@@ -36,7 +38,8 @@ export function SessionExtras({
   const workouts = (profile.workouts ?? []).filter((w) => w.date === todayIso);
   const mobility = (profile.mobilityLog ?? []).filter((m) => m.date === todayIso);
   const added = workouts.length + mobility.length;
-  if (!closed && added === 0) return null;
+  /** Con la sesión por hacer, se dice que esto se suma aparte y no la sustituye. */
+  const pending = !closed && session !== null && !session.isRestDay;
 
   const energyOf = (next: AthleteProfile) => buildDayEnergy({ profile: next, history, dateIso: todayIso, morning: null, session });
   const day = energyOf(profile);
@@ -76,7 +79,7 @@ export function SessionExtras({
               <button type="button" onClick={() => setSheet({ editing: w })} className="py-1 text-neutral-300 underline underline-offset-4">
                 Corregir
               </button>
-              <button type="button" onClick={() => remove(() => removeWorkoutEntry(todayIso, w.id), 'Entreno borrado')} className="py-1 text-bad underline underline-offset-4">
+              <button type="button" onClick={() => remove(() => removeWorkoutEntry(todayIso, w.id, true), 'Entreno borrado')} className="py-1 text-bad underline underline-offset-4">
                 Borrar
               </button>
             </div>
@@ -102,6 +105,7 @@ export function SessionExtras({
         <Plus size={16} strokeWidth={2.5} aria-hidden="true" />
         {added > 0 ? 'Añadir otro entreno' : 'Añadir entreno'}
       </button>
+      {pending && <p className="text-center text-[11px] text-neutral-500">Se suma aparte: tu sesión de hoy sigue pendiente.</p>}
 
       {sheet && (
         <Modal open onClose={close} title={sheet.editing ? 'Corregir entreno' : 'Añadir entreno'}>
@@ -111,11 +115,11 @@ export function SessionExtras({
             costOf={costOf}
             gainOf={gainOf}
             onSave={(w) => {
-              onProfile(saveWorkoutEntry(todayIso, w));
+              onProfile(saveWorkoutEntry(todayIso, w, true));
               close();
               toast.show(sheet.editing ? 'Entreno corregido' : 'Entreno añadido');
             }}
-            onDelete={(id) => remove(() => removeWorkoutEntry(todayIso, id), 'Entreno borrado')}
+            onDelete={(id) => remove(() => removeWorkoutEntry(todayIso, id, true), 'Entreno borrado')}
             onSaveMobility={(m) => {
               onProfile(saveMobilityEntry(todayIso, m));
               close();

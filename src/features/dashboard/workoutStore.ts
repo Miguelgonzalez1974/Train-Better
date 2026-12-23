@@ -10,26 +10,30 @@ import { resetUpcomingSessions } from '../../lib/sessionCacheReset';
  * Cada función devuelve el perfil ya guardado, para refrescar la pantalla.
  */
 
-function applyWorkouts(todayIso: string, change: (list: DayWorkout[]) => DayWorkout[]): AthleteProfile {
+/**
+ * `keepToday`: la sesión de hoy no se toca (se añade desde la pestaña Sesión, con ella delante). Tampoco se toca si ya la has empezado, se pida o no.
+ */
+function applyWorkouts(todayIso: string, change: (list: DayWorkout[]) => DayWorkout[], keepToday = false): AthleteProfile {
   const current = athleteRepository.getProfile();
   athleteRepository.saveProfile({ ...current, workouts: change(current.workouts ?? []) });
   // Un entreno de más o de menos cambia la carga: lo que queda por generar se rehace.
-  resetUpcomingSessions(todayIso);
+  const started = athleteRepository.getWorkLog().some((w) => w.date === todayIso);
+  resetUpcomingSessions(keepToday || started ? shiftIso(todayIso, 1) : todayIso);
   return athleteRepository.getProfile();
 }
 
-export function saveWorkoutEntry(todayIso: string, workout: DayWorkout): AthleteProfile {
+export function saveWorkoutEntry(todayIso: string, workout: DayWorkout, keepToday = false): AthleteProfile {
   // Si al final entrenas, el día deja de ser un descanso.
   const current = athleteRepository.getProfile();
   if (workout.date === todayIso && isRestMarked(current.restDates, todayIso)) athleteRepository.saveProfile(withRestUnmarked(current, todayIso));
-  return applyWorkouts(todayIso, (list) => [...list.filter((x) => x.id !== workout.id), workout]);
+  return applyWorkouts(todayIso, (list) => [...list.filter((x) => x.id !== workout.id), workout], keepToday);
 }
 
 /** Borra el entreno y devuelve con qué deshacerlo (null si no estaba). */
-export function removeWorkoutEntry(todayIso: string, id: string): { profile: AthleteProfile; undo: (() => AthleteProfile) | null } {
+export function removeWorkoutEntry(todayIso: string, id: string, keepToday = false): { profile: AthleteProfile; undo: (() => AthleteProfile) | null } {
   const removed = athleteRepository.getProfile().workouts?.find((w) => w.id === id);
-  const profile = applyWorkouts(todayIso, (list) => list.filter((x) => x.id !== id));
-  return { profile, undo: removed ? () => applyWorkouts(todayIso, (list) => [...list.filter((x) => x.id !== id), removed]) : null };
+  const profile = applyWorkouts(todayIso, (list) => list.filter((x) => x.id !== id), keepToday);
+  return { profile, undo: removed ? () => applyWorkouts(todayIso, (list) => [...list.filter((x) => x.id !== id), removed], keepToday) : null };
 }
 
 /** La movilidad no rehace el día de hoy, solo los que vienen. */
