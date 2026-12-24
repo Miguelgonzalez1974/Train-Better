@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ArrowRight, ChevronLeft, ChevronRight, Minus } from 'lucide-react';
+import { ArrowRight, CalendarDays, ChevronLeft, ChevronRight, Minus } from 'lucide-react';
 import type { AthleteProfile, Goal, SessionHistoryEntry } from '../../data/athlete/types';
 import { toLocalIsoDate } from '../../engine/periodization';
 import { buildWeekDays, DAY_LABELS, startOfWeek, weekDatesOf, type WeekDay } from '../planificacion/weekDays';
@@ -35,6 +35,7 @@ export function WeekRibbon({
   dayIso,
   onSelectDay,
   onOpenDay,
+  onOpenYear,
   left,
 }: {
   profile: AthleteProfile;
@@ -45,6 +46,8 @@ export function WeekRibbon({
   dayIso: string;
   onSelectDay: (iso: string) => void;
   onOpenDay: (date: Date) => void;
+  /** Tocar las fechas de la semana abre el año entero. */
+  onOpenYear: () => void;
   /** Un botón pequeño a la izquierda de la cabecera de la semana (el del tema), solo en pantallas sin menú lateral. */
   left?: ReactNode;
 }) {
@@ -65,9 +68,10 @@ export function WeekRibbon({
         <button type="button" onClick={() => setWeekOffset((w) => w - 1)} aria-label="Semana anterior" className={nav}>
           <ChevronLeft size={16} />
         </button>
-        <span className="min-w-[8.5rem] text-center text-xs text-neutral-400">
+        <button type="button" onClick={onOpenYear} className="flex h-8 min-w-[8.5rem] items-center justify-center gap-1.5 rounded-full px-2 text-xs text-neutral-400 transition-colors hover:bg-white/10 hover:text-white" aria-label="Ver el calendario del año" data-testid="open-year">
           {SHORT.format(weekDates[0]).replace('.', '')} – {SHORT.format(weekDates[6]).replace('.', '')}
-        </span>
+          <CalendarDays size={13} aria-hidden="true" />
+        </button>
         <button type="button" onClick={() => setWeekOffset((w) => w + 1)} aria-label="Semana siguiente" className={nav}>
           <ChevronRight size={16} />
         </button>

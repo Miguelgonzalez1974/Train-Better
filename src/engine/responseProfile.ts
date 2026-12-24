@@ -196,7 +196,7 @@ export const PR_KEY_LABEL: Record<string, string> = {
   powerClean: 'Power Clean',
 };
 
-const OLY_KEYS = new Set(['clean', 'snatch', 'cleanAndJerk', 'powerSnatch', 'powerClean', 'splitJerk']);
+export const OLY_KEYS = new Set(['clean', 'snatch', 'cleanAndJerk', 'powerSnatch', 'powerClean', 'splitJerk']);
 
 function mean(xs: number[]): number {
   return xs.reduce((a, b) => a + b, 0) / xs.length;

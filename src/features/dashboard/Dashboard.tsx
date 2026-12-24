@@ -72,6 +72,7 @@ import { activePainAreas, mobilitySeed, restRoutine, sessionPatterns, suggestMob
 import { MorningCard, NightCard } from './EnergyCards';
 import { CheckinHero, DayVerdict } from './DayVerdict';
 import { WeekRibbon } from './WeekRibbon';
+import { YearCalendar } from './YearCalendar';
 import { WeekDayModal } from '../planificacion/WeekDayModal';
 import { DaySheet } from './DaySheet';
 import { WorkoutSheet } from './WorkoutSheet';
@@ -214,6 +215,9 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
   // Se abre en ese día si Planificación manda aquí a mirar uno ya hecho (la tira de la semana): `dia:yyyy-mm-dd`. Un día futuro o mal escrito no vale.
   /** El día de la tira de la semana cuya ventana está abierta (uno que falta o uno pasado sin apuntar). */
   const [weekDay, setWeekDay] = useState<Date | null>(null);
+  /** El calendario del año, abierto desde las fechas de la semana. */
+  const [showYear, setShowYear] = useState(false);
+  const closeYear = useCallback(() => setShowYear(false), []);
   /** La hoja del día abierta (sobre el día elegido). */
   const [daySheet, setDaySheet] = useState(false);
   const [dayIso, setDayIso] = useState(() => {
@@ -1002,9 +1006,15 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
           dayIso={dayIso}
           onSelectDay={setDayIso}
           onOpenDay={openDay}
+          onOpenYear={() => setShowYear(true)}
           left={<ThemeToggle round />}
         />
       </PartGuard>
+      {showYear && (
+        <PartGuard name="el calendario" fallback={null}>
+          <YearCalendar profile={profile} history={history} workLog={athleteRepository.getWorkLog()} todayIso={todayIso} onClose={closeYear} />
+        </PartGuard>
+      )}
       {weekDay && (
         <WeekDayModal
           profile={profile}
