@@ -1,5 +1,6 @@
-import type { AthleteProfile, LevelTestKey, SessionHistoryEntry, WorkSetEntry } from '../data/athlete/types';
-import { getMovementById } from '../data/movements';
+import type { AthleteProfile, DayRecord, DayRow, LevelResult, LevelTestKey, SessionHistoryEntry, WorkSetEntry } from '../data/athlete/types';
+import { resolveMovementDisplayName } from '../data/movements';
+import { buildDayRecord, mergeDayRecord, setsText } from './dayLog';
 import { allLevelResults, wodTitleOfKey } from './levelCategories';
 import { OLY_KEYS, PR_KEY_LABEL } from './responseProfile';
 
@@ -24,10 +25,17 @@ export interface YearData {
   prs: Map<string, DayPr[]>;
 }
 
+type DetailSource = Pick<AthleteProfile, 'dayLog' | 'sessionCache' | 'liftArchive' | 'wodArchive' | 'levelLog'>;
+
 type Source = Pick<AthleteProfile, 'trainingDatesLog' | 'workouts' | 'companionLog' | 'prLog' | 'levelLog' | 'levelTests' | 'wodLog' | 'prs'>;
 
 const num = (n: number) => String(Math.round(n * 100) / 100).replace('.', ',');
 const clock = (s: number) => `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`;
+function valueText(r: LevelResult): string {
+  if (r.scoreType === 'time') return clock(r.value);
+  if (r.scoreType === 'rounds+reps') return `${Math.floor(r.value)}+${Math.round((r.value % 1) * 100)}`;
+  return r.scoreType === 'reps' ? `${Math.round(r.value)} reps` : `${num(r.value)} kg`;
+}
 
 /** Marcas de barra: cada vez que una marca supera a la mayor de días anteriores. La primera de cada levantamiento es el punto de partida. */
 function liftPrs(prLog: AthleteProfile['prLog']): DayPr[] {
@@ -132,15 +140,33 @@ export function bestWeekStreak(trained: Set<string>, year: number, min = 3): num
   return best;
 }
 
-/** Qué se hizo un día sin marca, en pocas palabras: la mejor serie de cada bloque de barra, si hubo WOD y los entrenos añadidos. */
-export function dayParts(profile: Source, history: SessionHistoryEntry[], workLog: WorkSetEntry[], iso: string, workoutName: (w: NonNullable<AthleteProfile['workouts']>[number]) => string): string[] {
-  const parts: string[] = [];
-  for (const block of ['strength', 'oly'] as const) {
-    const top = workLog.filter((s) => s.date === iso && s.block === block && s.kg > 0 && s.quality !== 'fallada').sort((a, b) => b.kg - a.kg)[0];
-    if (top) parts.push(`${getMovementById(top.movementId)?.name ?? top.movementId} ${num(top.kg)} kg`);
-  }
+/**
+ * El detalle de un día por apartados. Si la sesión sigue en el historial se rehace ahora (y se completa con lo archivado); si no, lo archivado; y de
+ * los días anteriores a ese archivo, lo que guardan los registros del Escáner: qué levantaste y qué WOD fue. null si de ese día no queda nada.
+ */
+export function dayDetail(profile: DetailSource, history: SessionHistoryEntry[], workLog: WorkSetEntry[], iso: string): DayRecord | null {
+  const archived = (profile.dayLog ?? []).find((d) => d.date === iso);
   const entry = history.find((h) => h.date === iso);
-  if (entry?.wodResult || (profile.wodLog ?? []).some((w) => w.date === iso) || (profile.levelLog ?? []).some((r) => r.date === iso)) parts.push('WOD');
-  parts.push(...(profile.workouts ?? []).filter((w) => w.date === iso).map(workoutName));
-  return parts;
+  if (entry) {
+    const session = profile.sessionCache?.[iso] ?? null;
+    return mergeDayRecord(archived, buildDayRecord(entry, session, workLog), Boolean(session));
+  }
+  if (archived) return archived;
+
+  const rows: DayRow[] = [];
+  for (const [block, part] of [['strength', 'fuerza'], ['oly', 'oly']] as const) {
+    const sets = workLog.filter((s) => s.date === iso && s.block === block);
+    const ids = [...new Set(sets.map((s) => s.movementId))];
+    for (const id of ids) rows.push({ part, name: resolveMovementDisplayName(id), text: setsText(sets.filter((s) => s.movementId === id).sort((a, b) => a.setNumber - b.setNumber)) });
+    for (const f of (profile.liftArchive ?? []).filter((x) => x.date === iso && x.block === block && !ids.includes(x.movementId))) {
+      rows.push({ part, name: resolveMovementDisplayName(f.movementId), ...(f.topKg ? { text: `${num(f.topKg)} kg` } : {}) });
+    }
+  }
+  for (const w of (profile.wodArchive ?? []).filter((x) => x.date === iso)) {
+    const result = (profile.levelLog ?? []).find((r) => r.date === iso && r.part === w.part);
+    const moves = w.movementIds.map((id) => resolveMovementDisplayName(id)).join(', ');
+    const name = w.key ? wodTitleOfKey(w.key) : 'WOD';
+    rows.push({ part: 'wod', name: name.length > 40 ? 'WOD' : name, ...(result ? { text: `${valueText(result)} · Rx` } : {}), ...(moves ? { sub: moves } : {}) });
+  }
+  return rows.length > 0 ? { date: iso, rows } : null;
 }

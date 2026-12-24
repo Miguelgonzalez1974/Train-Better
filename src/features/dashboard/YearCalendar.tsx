@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BedDouble, ChevronLeft, ChevronRight, Dumbbell, X, Zap } from 'lucide-react';
+import { ChevronLeft, ChevronRight, X, Zap } from 'lucide-react';
 import type { AthleteProfile, SessionHistoryEntry, WorkSetEntry } from '../../data/athlete/types';
-import { bestWeekStreak, buildYearData, dayParts, type DayPr, type PrType } from '../../engine/yearCalendar';
-import { workoutName } from './dayEnergy';
+import { bestWeekStreak, buildYearData, type DayPr, type PrType } from '../../engine/yearCalendar';
+import { DayDetailSheet } from './DayDetailSheet';
 
 const MONTHS = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 const LONG = new Intl.DateTimeFormat('es', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -26,10 +26,13 @@ export function YearCalendar({ profile, history, workLog, todayIso, onClose }: {
   const firstYear = useMemo(() => [...data.trained, ...data.prs.keys()].reduce((min, d) => Math.min(min, Number(d.slice(0, 4))), thisYear), [data, thisYear]);
   const [year, setYear] = useState(thisYear);
   const [filter, setFilter] = useState<PrType | 'todo'>('todo');
+  /** El día abierto en el panel; al cerrarlo sigue marcado. */
   const [picked, setPicked] = useState<string | null>(null);
+  const [sheet, setSheet] = useState<string | null>(null);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    // Escape cierra primero el panel del día y después el calendario.
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && (sheet ? setSheet(null) : onClose());
     const overflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     window.addEventListener('keydown', onKey);
@@ -37,45 +40,21 @@ export function YearCalendar({ profile, history, workLog, todayIso, onClose }: {
       document.body.style.overflow = overflow;
       window.removeEventListener('keydown', onKey);
     };
-  }, [onClose]);
+  }, [onClose, sheet]);
 
   const prsOf = (iso: string): DayPr[] => (data.prs.get(iso) ?? []).filter((p) => filter === 'todo' || p.type === filter);
   const inYear = (iso: string) => iso.startsWith(`${year}-`);
   const days = [...data.trained].filter(inYear).length;
   const records = [...data.prs.keys()].filter(inYear).reduce((n, iso) => n + prsOf(iso).length, 0);
   const streak = bestWeekStreak(data.trained, year);
-  // Sin nada tocado se cuenta el último récord del año y, si no hay, hoy.
   const lastPr = [...data.prs.keys()].filter((d) => inYear(d) && prsOf(d).length > 0).sort().pop();
-  const selected = picked && inYear(picked) ? picked : (lastPr ?? (year === thisYear ? todayIso : null));
+  const selected = picked && inYear(picked) ? picked : null;
+  const openDay = (iso: string) => {
+    setPicked(iso);
+    setSheet(iso);
+  };
 
   const nav = 'flex h-11 w-11 items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-30';
-
-  function detail(iso: string) {
-    const prs = prsOf(iso);
-    const trained = data.trained.has(iso);
-    const parts = trained && prs.length === 0 ? dayParts(profile, history, workLog, iso, workoutName) : [];
-    const Icon = prs.length > 0 ? Zap : trained ? Dumbbell : BedDouble;
-    return (
-      <div className="flex min-h-[3.5rem] items-center gap-3 rounded-2xl bg-white/[0.05] p-2.5" data-testid="year-detail">
-        <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] ${prs.length > 0 ? 'bg-brand-gold/15 text-brand-gold' : trained ? 'bg-good/15 text-good' : 'bg-white/10 text-neutral-400'}`} aria-hidden="true">
-          <Icon size={18} strokeWidth={2.25} />
-        </span>
-        <span className="min-w-0 flex-1">
-          {prs.length > 0 ? (
-            prs.map((p) => (
-              <span key={p.title} className="block">
-                <span className="block text-sm font-semibold leading-tight text-white">{p.title}</span>
-                <span className="mt-0.5 block text-xs leading-tight text-neutral-400">{p.gain}</span>
-              </span>
-            ))
-          ) : (
-            <span className="block text-sm font-semibold leading-tight text-white">{trained ? 'Entreno hecho' : 'Sin entreno'}</span>
-          )}
-          <span className="mt-0.5 block text-xs leading-snug text-neutral-400">{[dateText(iso), ...parts].join(' · ')}</span>
-        </span>
-      </div>
-    );
-  }
 
   return (
     <div role="dialog" aria-modal="true" aria-label={`Calendario de ${year}`} className="animate-section-in fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-brand-bg motion-reduce:animate-none" data-testid="year-calendar">
@@ -140,7 +119,7 @@ export function YearCalendar({ profile, history, workLog, todayIso, onClose }: {
                         key={iso}
                         type="button"
                         disabled={future}
-                        onClick={() => setPicked(iso)}
+                        onClick={() => openDay(iso)}
                         aria-label={`${i + 1} de ${name.toLowerCase()}${pr ? ': récord' : trained ? ': entrenado' : ''}`}
                         className={`flex aspect-square min-h-0 w-full items-center justify-center rounded-[3px] p-0 ${fill} ${ring}`}
                         data-day={iso}
@@ -171,8 +150,31 @@ export function YearCalendar({ profile, history, workLog, todayIso, onClose }: {
           </span>
         </div>
 
-        {selected && detail(selected)}
+        {lastPr && (
+          <button type="button" onClick={() => openDay(lastPr)} className="flex min-h-[3.5rem] items-center gap-3 rounded-2xl bg-white/[0.05] p-2.5 text-left" data-testid="year-last-pr">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-brand-gold/15 text-brand-gold" aria-hidden="true">
+              <Zap size={18} strokeWidth={2.25} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-semibold leading-tight text-white">{prsOf(lastPr)[0].title}</span>
+              <span className="mt-0.5 block truncate text-xs leading-tight text-neutral-400">Último récord · {dateText(lastPr)}</span>
+            </span>
+            <ChevronRight size={16} className="text-neutral-600" aria-hidden="true" />
+          </button>
+        )}
       </div>
+      {sheet && (
+        <DayDetailSheet
+          profile={profile}
+          history={history}
+          workLog={workLog}
+          iso={sheet}
+          title={dateText(sheet)}
+          prs={data.prs.get(sheet) ?? []}
+          trained={data.trained.has(sheet)}
+          onClose={() => setSheet(null)}
+        />
+      )}
     </div>
   );
 }

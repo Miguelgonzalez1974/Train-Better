@@ -443,6 +443,8 @@ export interface AthleteProfile {
    * sin que el contador se quede clavado al llegar al limite del historial detallado.
    */
   trainingDatesLog?: string[];
+  /** El resumen de cada día entrenado por apartados, para verlo desde el calendario aunque salga del historial (ver `engine/dayLog.ts`). */
+  dayLog?: DayRecord[];
   /**
    * Registro corto de cómo se hizo el WOD de cada día (qué se escaló y cómo de duro fue). El historial solo guarda las últimas 30 sesiones; esto
    * llega mucho más atrás para ver la evolución en «Tu WOD por zonas». Una entrada por fecha.
@@ -770,7 +772,24 @@ export interface ProgressionSettings {
 /** Cómo salió una serie de fuerza u oly cuando no fue limpia (ver [[WorkSetEntry]]). */
 export type SetQuality = 'justa' | 'fallada';
 
-/** Una serie de trabajo registrada de un levantamiento de fuerza u oly. Clave: date+movementId+setNumber. */
+export type DayPart = 'fuerza' | 'oly' | 'wod' | 'skill' | 'accesorio' | 'nota';
+
+/** Una línea del resumen de un día: «Back Squat» — «5×60 · 3×90 kg». `planned`: no se anotaron series, es lo que estaba previsto. */
+export interface DayRow {
+  part: DayPart;
+  name: string;
+  text?: string;
+  sub?: string;
+  planned?: boolean;
+}
+
+export interface DayRecord {
+  date: string;
+  minutes?: number;
+  rpe?: number;
+  rows: DayRow[];
+}
+
 /**
  * El resumen de un levantamiento en un día, para el informe de fuerza del Escáner. Sale de las series anotadas y se archiva en
  * `AthleteProfile.liftArchive`, porque el registro de series solo guarda las últimas 300.
@@ -796,6 +815,7 @@ export interface LiftFact {
   test?: number;
 }
 
+/** Una serie de trabajo registrada de un levantamiento de fuerza u oly. Clave: date+movementId+setNumber. */
 export interface WorkSetEntry {
   /** Fecha ISO (yyyy-mm-dd). */
   date: string;

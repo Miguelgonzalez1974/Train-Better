@@ -1,5 +1,6 @@
 import { updatedWodArchive } from '../../engine/wodFacts';
 import { updatedLiftArchive, WORK_LOG_LIMIT } from '../../engine/liftFacts';
+import { updatedDayLog } from '../../engine/dayLog';
 import { mergeHeartLog } from '../../engine/wodHeart';
 import { skillOfEntries, skillResultKey, withSkillMiss, withSkillResult } from '../../engine/skillFocus';
 import { AthleteProfile, BodyweightEntry, DailySession, DEFAULT_PROFILE, LevelResult, WodScalingEntry, PrLogEntry, ProgressionRecord, ProgressionSettings, ReadinessCheck, SESSION_GEN_VERSION, SessionHistoryEntry, SetFeedbackEntry, WorkSetEntry } from './types';
@@ -270,6 +271,8 @@ export const localAthleteRepository: AthleteRepository = {
     const trainingDatesLog = [...new Set([...(profile.trainingDatesLog ?? []), entry.date])]
       .sort()
       .slice(-TRAINING_DATES_LOG_LIMIT);
+    // El resumen por apartados de cada día (para el calendario), de todas las sesiones que aún se pueden leer enteras.
+    const dayLog = updatedDayLog(profile.dayLog, [...history, entry], profile.sessionCache, profile.workLog ?? []);
     // Si ese día estaba marcado como descanso elegido y al final se entrenó, la marca sobra.
     const restDates = profile.restDates?.filter((d) => d !== entry.date);
     // Skill marcado como no hecho: se apunta de qué habilidad era, para que una semana entera sin ella no cuente.
@@ -293,7 +296,7 @@ export const localAthleteRepository: AthleteRepository = {
     const levelScaledLog = entry.levelScaled && entry.levelScaled.length > 0
       ? [...(profile.levelScaledLog ?? []).filter((r) => r.date !== entry.date), ...entry.levelScaled].sort((a, b) => a.date.localeCompare(b.date) || a.part - b.part).slice(-LEVEL_LOG_LIMIT)
       : profile.levelScaledLog;
-    localStorage.setItem(PROFILE_KEY, JSON.stringify({ ...profile, trainingDatesLog, ...(wodLog ? { wodLog } : {}), ...(wodGhosts ? { wodGhosts } : {}), ...(levelLog ? { levelLog } : {}), ...(levelScaledLog ? { levelScaledLog } : {}), ...(restDates ? { restDates } : {}), ...(skillFocus ? { skillFocus } : {}), ...(wodArchive.length > 0 ? { wodArchive } : {}), ...(liftArchive.length > 0 ? { liftArchive } : {}) }));
+    localStorage.setItem(PROFILE_KEY, JSON.stringify({ ...profile, trainingDatesLog, dayLog, ...(wodLog ? { wodLog } : {}), ...(wodGhosts ? { wodGhosts } : {}), ...(levelLog ? { levelLog } : {}), ...(levelScaledLog ? { levelScaledLog } : {}), ...(restDates ? { restDates } : {}), ...(skillFocus ? { skillFocus } : {}), ...(wodArchive.length > 0 ? { wodArchive } : {}), ...(liftArchive.length > 0 ? { liftArchive } : {}) }));
   },
   replaceHistory(history) {
     localStorage.setItem(HISTORY_KEY, JSON.stringify(history.slice(-HISTORY_LIMIT)));
@@ -336,7 +339,8 @@ export const localAthleteRepository: AthleteRepository = {
     const levelScaledLog = profile.levelScaledLog?.filter((r) => r.date !== date);
     const wodArchive = profile.wodArchive?.filter((f) => f.date !== date);
     const liftArchive = profile.liftArchive?.filter((f) => f.date !== date);
-    localStorage.setItem(PROFILE_KEY, JSON.stringify({ ...profile, trainingDatesLog, workLog, progressionLog, ...(skillFocus ? { skillFocus } : {}), ...(wodLog ? { wodLog } : {}), ...(wodGhosts ? { wodGhosts } : {}), ...(levelLog ? { levelLog } : {}), ...(levelScaledLog ? { levelScaledLog } : {}), ...(wodArchive ? { wodArchive } : {}), ...(liftArchive ? { liftArchive } : {}) }));
+    const dayLog = profile.dayLog?.filter((d) => d.date !== date);
+    localStorage.setItem(PROFILE_KEY, JSON.stringify({ ...profile, ...(dayLog ? { dayLog } : {}), trainingDatesLog, workLog, progressionLog, ...(skillFocus ? { skillFocus } : {}), ...(wodLog ? { wodLog } : {}), ...(wodGhosts ? { wodGhosts } : {}), ...(levelLog ? { levelLog } : {}), ...(levelScaledLog ? { levelScaledLog } : {}), ...(wodArchive ? { wodArchive } : {}), ...(liftArchive ? { liftArchive } : {}) }));
   },
   updateHistoryScaling(date, scaling, scaled) {
     const history = readJson<SessionHistoryEntry[]>(HISTORY_KEY, []);
@@ -494,6 +498,7 @@ export const localAthleteRepository: AthleteRepository = {
         // Los informes del Escáner salen de aquí: sin entrenos, también vacíos.
         wodArchive: [],
         liftArchive: [],
+        dayLog: [],
         sessionCache: {},
       }),
     );

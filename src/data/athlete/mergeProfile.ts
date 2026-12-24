@@ -1,5 +1,6 @@
 import { WOD_ARCHIVE_LIMIT, wodFactKey } from '../../engine/wodFacts';
 import { LIFT_ARCHIVE_LIMIT, liftFactKey, WORK_LOG_LIMIT } from '../../engine/liftFacts';
+import { DAY_LOG_LIMIT } from '../../engine/dayLog';
 import { mergeHeartLog } from '../../engine/wodHeart';
 import type { AthleteProfile, DailySession, DiagnosisAreaKey, DiagnosisCheck, ExtraFoodEntry, SessionHistoryEntry, StrainTarget, WorkSetEntry } from './types';
 import { REST_DATES_LIMIT } from '../../engine/restDays';
@@ -50,6 +51,8 @@ export interface SyncBase {
   wodArchive?: string[];
   /** `fecha|movimiento` de los resúmenes de fuerza del Escáner (`AthleteProfile.liftArchive`). */
   liftArchive?: string[];
+  /** Fechas de los resúmenes por día del calendario (`AthleteProfile.dayLog`). */
+  dayLog?: string[];
   /** Fecha de inicio de la rampa de vuelta que habia (null si no habia). */
   rampStart?: string | null;
 }
@@ -78,6 +81,7 @@ export function snapshotSyncBase(profile: AthleteProfile, history: SessionHistor
     levelTests: (profile.levelTests ?? []).map(testKey),
     wodArchive: (profile.wodArchive ?? []).map(wodFactKey),
     liftArchive: (profile.liftArchive ?? []).map(liftFactKey),
+    dayLog: (profile.dayLog ?? []).map((d) => d.date),
     rampStart: profile.intensityRamp?.startDate ?? null,
   };
 }
@@ -514,6 +518,11 @@ export function mergeProfile(
     wodGhosts: mergeByKey(remote.wodGhosts, local.wodGhosts, (e) => `${e.date}|${e.part}`, (e) => e.date, 120),
     // Resultados de WOD para «Tu nivel»: uno por fecha y parte, gana el local.
     levelLog: remote.levelLog || local.levelLog ? mergeByKey(remote.levelLog, local.levelLog, (e) => `${e.date}|${e.part}`, (e) => e.date, 400) : undefined,
+    // Resúmenes por día del calendario: uno por fecha (gana el local); los de un día borrado no vuelven.
+    dayLog:
+      remote.dayLog || local.dayLog
+        ? dropDeleted(mergeByKey(remote.dayLog, local.dayLog, (d) => d.date, (d) => d.date, DAY_LOG_LIMIT), (d) => d.date, base?.dayLog, remote.dayLog, local.dayLog)
+        : undefined,
     // Resúmenes de fuerza del Escáner: uno por fecha y movimiento (gana el local); los de un día borrado no vuelven.
     liftArchive:
       remote.liftArchive || local.liftArchive
