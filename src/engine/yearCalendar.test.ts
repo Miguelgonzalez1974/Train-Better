@@ -9,7 +9,7 @@ const result = (date: string, value: number, patch: Partial<LevelResult> = {}): 
 
 describe('el calendario del año', () => {
   it('junta los días entrenados de los registros largos, sin los que aún no han llegado', () => {
-    const data = buildYearData(profile({ trainingDatesLog: ['2026-03-02', '2026-12-30'], workouts: [{ id: 'w', date: '2026-03-04', time: '13:00', kind: 'correr', minutes: 30, rpe: 5 }] }), [], [{ date: '2026-03-06', movementId: 'back-squat', block: 'strength', reps: 3, kg: 80 } as never], TODAY);
+    const data = buildYearData(profile({ trainingDatesLog: ['2026-03-02', '2026-12-30'], workouts: [{ id: 'w', date: '2026-03-04', time: '13:00', kind: 'running', minutes: 30, rpe: 5 }] }), [], [{ date: '2026-03-06', movementId: 'back-squat', block: 'strength', reps: 3, kg: 80 } as never], TODAY);
     expect([...data.trained].sort()).toEqual(['2026-03-02', '2026-03-04', '2026-03-06']);
   });
 
