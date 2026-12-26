@@ -377,6 +377,11 @@ describe('la calidad de cada serie manda sobre el resto', () => {
     expect(evaluateLiftSession({ date: '2026-10-05', kind: 'strength', block, key: 'backSquat', sets: quality(marks), feedback: fb({ actualRpe: 6 }) })).not.toBeNull();
   });
 
+  it('pero una serie marcada como fallada sí cuenta, aunque las demás se den por buenas', () => {
+    const failed = quality([undefined, undefined, undefined, undefined, 'fallada']).map((s, i) => (i === 4 ? s : { ...s, asPlanned: true }));
+    expect(evaluateLiftSession({ date: '2026-10-05', kind: 'strength', block, key: 'backSquat', sets: failed })?.verdict).toBe('fallo');
+  });
+
   it('las rampas y los complejos no se juzgan', () => {
     const marks = [undefined, undefined, undefined, undefined, undefined];
     expect(evaluateLiftSession({ date: '2026-10-05', block: { ...block, setPlan: [{ reps: 5, kg: 80 }, { reps: 3, kg: 90 }] }, key: 'backSquat', sets: quality(marks) })).toBeNull();

@@ -199,6 +199,18 @@ describe('Temporada 2027: las sesiones', () => {
     expect(s.deloadReason).toBeUndefined();
   });
 
+  it('lo que falla dos veces seguidas baja un 5 %, y nada sube por encima del plan', () => {
+    const record = (date: string, verdict: 'fallo' | 'limpia') => ({ date, movementId: 'back-squat', key: 'backSquat', block: 'strength' as const, verdict, prescribedKg: 100, topKg: 100, prescribedSets: 5, prescribedReps: 8 });
+    const kg = (progressionLog: ReturnType<typeof record>[], date = '2027-01-25') =>
+      of(generateSessionForDate({ ...profile, progressionLog }, [], new Date(`${date}T12:00:00`), []), 'strength')[0].loadKg;
+    const plan = roundToNearestPlate(profile.prs.backSquat * 0.72);
+    expect(kg([record('2027-01-11', 'fallo'), record('2027-01-18', 'fallo')])).toBe(roundToNearestPlate(profile.prs.backSquat * 0.72 * 0.95));
+    expect(kg([record('2027-01-11', 'limpia'), record('2027-01-18', 'fallo')])).toBe(plan);
+    expect(kg([record('2027-01-11', 'limpia'), record('2027-01-18', 'limpia')])).toBe(plan);
+    // Se quita solo: a las tres semanas los fallos ya no cuentan.
+    expect(kg([record('2027-01-11', 'fallo'), record('2027-01-18', 'fallo')], '2027-02-08')).toBe(roundToNearestPlate(profile.prs.backSquat * 0.78));
+  });
+
   it('las fases del macro siguen el plan', () => {
     const macro = profile.macrocycles.find((m) => m.plan)!;
     expect(resolveMacrocyclePhase(macro, new Date('2027-01-11T12:00:00')).phaseIndex).toBe(1);

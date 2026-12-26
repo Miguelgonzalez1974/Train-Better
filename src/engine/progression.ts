@@ -121,14 +121,13 @@ export function evaluateLiftSession(input: EvaluateInput): ProgressionRecord | n
 
   const done = input.sets.filter((s) => s.kg > 0);
   if (done.length < prescribedSets || done.some((s) => s.reps < 1)) return null;
-  // Series dadas por buenas con «como estaba previsto» (no medidas): no son evidencia de cómo salió, no se juzga.
-  if (done.some((s) => s.asPlanned)) return null;
-
   const topKg = Math.max(...done.map((s) => s.kg));
   const falladas = done.filter((s) => s.quality === 'fallada').length;
   const justas = done.filter((s) => s.quality === 'justa').length;
   const short = done.some((s) => s.reps < prescribedReps);
   const lighter = topKg < prescribedKg * LIGHTER_TOLERANCE;
+  // Series dadas por buenas con «como estaba previsto» (no medidas): no son evidencia de que saliera bien. Una fallada sí es un dato.
+  if (falladas === 0 && !short && !lighter && done.some((s) => s.asPlanned)) return null;
   const rpe = feedback?.actualRpe;
 
   let verdict: ProgressionVerdict;
@@ -253,6 +252,23 @@ export function progressionFactors(records: ProgressionRecord[] | undefined, prL
     if (f !== 1) out[key] = f;
   }
   return out;
+}
+
+/** Cuántos días atrás cuentan los fallos para aflojar un levantamiento de la temporada. */
+const SEASON_BACKOFF_DAYS = 21;
+
+/**
+ * En una temporada escrita de antemano solo se afloja: si las dos últimas veces (en tres semanas) un levantamiento no salió, hoy va un
+ * escalón por debajo del plan. No sube nunca por encima de lo escrito y se quita solo al pasar esos días o al salir limpio.
+ */
+export function seasonBackOff(records: ProgressionRecord[] | undefined, key: string, prLog: PrLogEntry[] | undefined, dateIso: string): number {
+  const from = new Date(`${dateIso}T12:00:00Z`);
+  from.setUTCDate(from.getUTCDate() - SEASON_BACKOFF_DAYS);
+  const since = from.toISOString().slice(0, 10);
+  const last = relevantRecords(records ?? [], key, prLog)
+    .filter((r) => r.date >= since && r.date < dateIso)
+    .slice(-2);
+  return last.length === 2 && last.every((r) => r.verdict === 'fallo') ? round3(1 - PROGRESSION_RULES.strength.down) : 1;
 }
 
 // ---------- Lo que cuenta la tarjeta al cerrar la sesión ----------

@@ -136,7 +136,7 @@ import { buildMicrocyclePlan, type DayIntensity } from './weekPlan';
 import { ACCESSORY_ROLE_FOR_PATTERN, emphasisLevers, sessionEmphasis } from './programmingEmphasis';
 import { rng, seededRng, withSeededRng } from './rng';
 import { COMBINED_TAIL_PREFIX } from './levelNextStep';
-import { liftProgressionFactor, OLY_PRIMER_REPS, progressionNote } from './progression';
+import { liftProgressionFactor, OLY_PRIMER_REPS, progressionNote, seasonBackOff } from './progression';
 import {
   computeResponseProfile,
   engineResponseProfile,
@@ -4982,15 +4982,24 @@ function generateDailySessionCore(
   }
 
   // Temporada: series y porcentajes del plan; solo cuentan las molestias, la vuelta progresiva y el ajuste de series del día.
-  const seasonCtx = (pattern: MovementPattern, ramp: number) => ({
+  // Lo único que la temporada aprende de tus resultados: aflojar lo que no sale.
+  const seasonEased = new Set<string>();
+  const easeOf = (movementId: string): number => {
+    const movement = getMovementById(movementId)!;
+    const key = resolveStrengthPRKey(movement) ?? resolveOlyPRKey(movement);
+    const factor = key ? seasonBackOff(profile.progressionLog, key, profile.prLog, dateIso) : 1;
+    if (factor < 1) seasonEased.add(`${movement.name}: hoy un ${Math.round((1 - factor) * 100)} % menos que lo escrito, porque las dos últimas veces no salió.`);
+    return factor;
+  };
+  const seasonCtx = (pattern: MovementPattern, ramp: number, ease = 1) => ({
     prs: profile.prs,
-    loadFactor: getPainReintroFactor(painReintro, [pattern]) * ramp * (hardIntensity ? HARDNESS_LOAD[requestedHardness] : 1),
+    loadFactor: getPainReintroFactor(painReintro, [pattern]) * ramp * ease * (hardIntensity ? HARDNESS_LOAD[requestedHardness] : 1),
     setsDelta: (amberToday || soreCut ? -1 : 0) + (hardVolume ? requestedHardness : 0),
   });
   const seasonLifts = temporada?.strength.filter((l) => !avoidsMovement(avoidedPatterns, getMovementById(l.movementId)!)) ?? [];
   const seasonSkipped = (temporada?.strength.length ?? 0) - seasonLifts.length;
   const buildSeasonStrength = (): ReturnType<typeof buildStrengthBlock> => {
-    const blocks = seasonLifts.map((l) => temporadaStrengthBlock(l, seasonCtx(getMovementById(l.movementId)!.pattern, strengthRampFactor)));
+    const blocks = seasonLifts.map((l) => temporadaStrengthBlock(l, seasonCtx(getMovementById(l.movementId)!.pattern, strengthRampFactor, l.max ? 1 : easeOf(l.movementId))));
     const main = seasonLifts[0];
     const pattern = main ? getMovementById(main.movementId)!.pattern : dayPlan.strengthPattern;
     // Sin superserie añadida: el plan ya trae escritos los accesorios que la compensan.
@@ -5038,7 +5047,7 @@ function generateDailySessionCore(
   const buildSeasonOly = (): SessionBlockResult[] => {
     if (!temporada || temporada.oly.length === 0) return [];
     const work = temporada.oly.flatMap((o) => {
-      const ctx = seasonCtx('olyLift', olyRampFactor);
+      const ctx = seasonCtx('olyLift', olyRampFactor, o.max ? 1 : easeOf(o.movementId));
       const complex = temporadaComplex(o);
       // Un complejo con algún paso que toque la molestia se cambia por las series sueltas del levantamiento.
       return complex && complex.steps.every((s) => !avoidsMovement(avoidedPatterns, getMovementById(s.movementId)!))
@@ -5295,7 +5304,7 @@ function generateDailySessionCore(
     : undefined;
   const coachReasons = Array.from(
     new Set([
-      ...(temporada ? [temporadaReason(temporada, TEMPORADA_BLOCK_LABEL[temporada.week.block])] : []),
+      ...(temporada ? [temporadaReason(temporada, TEMPORADA_BLOCK_LABEL[temporada.week.block]), ...seasonEased] : []),
       ...(legsNote ? [legsNote] : []),
       // La recuperación del pulso lleva unas medidas por debajo: solo informa, no cambia la dosis.
       ...(planningPass ? [] : [recoveryTrendReason(recoveryTrend(profile.wodHeartLog, dateIso))].filter((x): x is string => Boolean(x))),

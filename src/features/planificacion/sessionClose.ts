@@ -1,3 +1,5 @@
+import { resetUpcomingSessions } from '../../lib/sessionCacheReset';
+import { toLocalIsoDate } from '../../engine/periodization';
 import type { DailySession, PersonalRecords, RxOrScaled, SessionBlockResult, SessionHistoryEntry, SetFeedbackEntry, VariantPersonalRecords, WodResult, WodSplitsRecord } from '../../data/athlete/types';
 import { athleteRepository } from '../../data/athlete/athleteRepository';
 import { getMovementById } from '../../data/movements';
@@ -91,7 +93,10 @@ export function recordProgressionFor(session: DailySession, skips: Skips): void 
     });
     return record ? [record] : [];
   });
-  if (records.length > 0) athleteRepository.appendProgressionRecords(records);
+  if (records.length === 0) return;
+  athleteRepository.appendProgressionRecords(records);
+  // En la temporada un fallo puede aflojar la semana que viene: lo ya calculado se rehace.
+  if (session.planLabel && records.some((r) => r.verdict === 'fallo')) resetUpcomingSessions(toLocalIsoDate(new Date()));
 }
 
 /**
