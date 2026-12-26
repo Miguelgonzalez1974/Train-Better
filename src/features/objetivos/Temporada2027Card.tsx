@@ -4,21 +4,12 @@ import type { AthleteProfile } from '../../data/athlete/types';
 import { confirmSheet } from '../../lib/confirmSheet';
 import { formatIsoDateShort } from '../../lib/dateFormat';
 import { toLocalIsoDate } from '../../engine/periodization';
-import { TEMPORADA_BLOCK_LABEL, TEMPORADA_END, TEMPORADA_HOLIDAYS, TEMPORADA_WEEKS, temporadaMonday, temporadaWeekAt, type TemporadaBlock, type TemporadaWeek } from '../../engine/temporada2027';
+import { TEMPORADA_END, TEMPORADA_HOLIDAYS, temporadaWeekAt } from '../../engine/temporada2027';
 import { activateTemporada, backupBeforeTemporada, deactivateTemporada, isTemporadaActive, type TemporadaBackup } from '../../engine/temporada2027Setup';
 import { Modal } from '../shell/Modal';
+import { SeasonOverview } from './SeasonOverview';
 
 const BACKUP_KEY = 'tb-temporada-2027-backup';
-
-const DOT: Record<TemporadaBlock, string> = {
-  tests: 'bg-neutral-400',
-  base: 'bg-info',
-  tecnica: 'bg-purple-400',
-  santa: 'bg-good',
-  fuerza: 'bg-brand-gold',
-  pico: 'bg-brand-orange',
-  cierre: 'bg-neutral-600',
-};
 
 function readBackup(): TemporadaBackup | null {
   try {
@@ -27,39 +18,6 @@ function readBackup(): TemporadaBackup | null {
   } catch {
     return null;
   }
-}
-
-function strengthText(w: TemporadaWeek): string {
-  if (w.block === 'tests') return 'Máximos';
-  if (w.block === 'cierre') return 'Descanso';
-  return `${w.sets}×${w.reps} al ${w.pct} %${w.soft ? ' · suave' : ''}`;
-}
-
-/** Las 26 semanas en una lista: semana, lunes, fuerza y oly. */
-function WeekList({ currentWeek }: { currentWeek: number | null }) {
-  return (
-    <ul className="flex flex-col gap-1">
-      {TEMPORADA_WEEKS.map((w, i) => {
-        const newBlock = i === 0 || TEMPORADA_WEEKS[i - 1].block !== w.block;
-        return (
-          <li key={w.n} className="flex flex-col gap-1">
-            {newBlock && (
-              <p className="mt-2 flex items-center gap-2 text-xs font-semibold text-neutral-200">
-                <span aria-hidden="true" className={`h-2 w-2 rounded-full ${DOT[w.block]}`} />
-                {TEMPORADA_BLOCK_LABEL[w.block]}
-              </p>
-            )}
-            <div className={`num grid grid-cols-[28px_64px_1fr_auto] items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs ${currentWeek === w.n ? 'border-brand-orange text-white' : 'border-white/10 text-neutral-300'}`}>
-              <span className="font-semibold">{w.n}</span>
-              <span className="text-neutral-500">{formatIsoDateShort(temporadaMonday(w.n))}</span>
-              <span>{strengthText(w)}</span>
-              <span className="text-neutral-500">{w.olyPct ? `oly ${w.olyPct} %` : ''}</span>
-            </div>
-          </li>
-        );
-      })}
-    </ul>
-  );
 }
 
 /**
@@ -121,6 +79,7 @@ export function Temporada2027Card({ profile, onApply }: { profile: AthleteProfil
 
       <Modal open={open} onClose={() => setOpen(false)} title="Temporada 2027">
         <div className="flex flex-col gap-3 text-sm text-neutral-300">
+          <SeasonOverview prs={profile.prs} currentWeek={active && week ? week.n : null} />
           <p className="text-xs leading-relaxed text-neutral-400">
             26 semanas con series y porcentajes fijados. Los kilos salen de tu 1RM, que se mide la semana 1. Festivos:{' '}
             {Object.entries(TEMPORADA_HOLIDAYS)
@@ -128,7 +87,6 @@ export function Temporada2027Card({ profile, onApply }: { profile: AthleteProfil
               .join(', ')}
             .
           </p>
-          <WeekList currentWeek={active && week ? week.n : null} />
           <div className="mt-1 flex gap-2">
             {active ? (
               <button onClick={deactivate} className="rounded-lg border border-brand-border px-4 py-2 text-sm text-neutral-300 hover:bg-white/5">
