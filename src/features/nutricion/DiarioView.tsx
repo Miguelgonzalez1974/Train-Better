@@ -11,6 +11,7 @@ import { BarcodeScanner } from './BarcodeScanner';
 import { ExtraFoodPanel } from './ExtraFoodPanel';
 import { MacroRing } from './MacroRing';
 import { MisAlimentosPanel } from './MisAlimentosPanel';
+import { SeasonMenuCard } from './SeasonMenuCard';
 import { RexMeal } from './RexMeal';
 import { ScreenRex } from '../dashboard/ScreenRex';
 import { routeAsk } from '../dashboard/rexAskRouter';
@@ -306,6 +307,8 @@ export function DiarioView({ shared, iso, onChangeIso }: DiarioViewProps) {
           </div>
         )}
       </section>
+
+      <SeasonMenuCard iso={iso} todayIso={todayIso} rest={dayType === 'descanso'} prefs={prefs} updatePrefs={updatePrefs} />
 
       {/* Rex: escribes lo que has comido y lo apunta (tras enseñártelo). */}
       <RexMeal

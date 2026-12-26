@@ -155,6 +155,7 @@ export const FOODS: Food[] = [
   },
 
   // ---- fruta (una pieza) ----
+  { id: 'miel', name: 'Miel', group: 'Extra', per100: { p: 0.3, c: 82, f: 0 }, serving: 15 },
   { id: 'platano', name: 'Plátano', group: 'Fruta', per100: { p: 1.1, c: 23, f: 0.3 }, unit: { grams: 120, singular: 'plátano', plural: 'plátanos' } },
   { id: 'manzana', name: 'Manzana', group: 'Fruta', per100: { p: 0.3, c: 14, f: 0.2 }, unit: { grams: 180, singular: 'manzana', plural: 'manzanas' } },
   { id: 'naranja', name: 'Naranja o mandarinas', group: 'Fruta', per100: { p: 0.9, c: 12, f: 0.1 }, unit: { grams: 200, singular: 'naranja', plural: 'naranjas' } },
