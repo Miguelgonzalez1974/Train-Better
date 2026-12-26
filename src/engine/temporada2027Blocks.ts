@@ -52,6 +52,7 @@ export function temporadaStrengthBlock(lift: TemporadaLift, ctx: TemporadaBlockC
       reps: '1',
       loadKg: kg,
       logAsSingle: true,
+      approach: rampText(95),
       notes: `Test de 1RM: calienta con ${rampText(95)} y sube hasta un máximo nuevo con buena técnica. Tu marca de partida: ${kg} kg.`,
     };
   }
@@ -62,6 +63,7 @@ export function temporadaStrengthBlock(lift: TemporadaLift, ctx: TemporadaBlockC
     sets: setsOf(lift.sets, ctx.setsDelta),
     reps: String(lift.reps),
     loadKg: kg,
+    approach: rampText(lift.pct),
     notes: `${lift.pct} % de tu 1RM. Aproximación: ${rampText(lift.pct)}. Descansa ${lift.reps >= 6 ? '2' : '2-3'} min entre series.`,
   };
 }

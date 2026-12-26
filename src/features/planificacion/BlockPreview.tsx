@@ -30,7 +30,7 @@ function Dot() {
 }
 
 /** Qué fracción de su 1RM es la carga de hoy (0-1), o null si el movimiento no tiene PR propio o no hay carga. */
-function pctOfOneRm(entry: SessionBlockResult, progress?: MovementProgressData): number | null {
+export function pctOfOneRm(entry: SessionBlockResult, progress?: MovementProgressData): number | null {
   const movement = getMovementById(entry.movementId);
   if (!movement || !progress || !entry.loadKg) return null;
   const target = resolveLiftPrTarget(movement, progress.variantPrs);

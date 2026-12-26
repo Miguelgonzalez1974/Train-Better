@@ -20,6 +20,9 @@ import { localizeWodText } from '../../engine/wodUnits';
 import { Modal } from '../shell/Modal';
 import { ACCENT_CLASSES, BLOCK_META, BlockTile } from '../shell/blockMeta';
 import { LoadStat, type MovementProgressData } from './LoadStat';
+import { pctOfOneRm } from './BlockPreview';
+import { anyFigure, DoseRow, DoseText, SectionLabel } from './DoseRow';
+import { doseOf, repsText, warmupSections } from './cardDose';
 import { noteHead } from './noteText';
 import { groupWodByPart } from './wodPartGroups';
 import { RpeCheckIn } from './RpeCheckIn';
@@ -64,16 +67,6 @@ function complexHeroIdx(complex: SessionBlockResult[]): number {
     }
   });
   return best;
-}
-
-/** Una columna de la prescripción (series | reps | kg…): cifra y etiqueta sin recuadro, separadas por una línea fina. */
-function StatBox({ value, label }: { value: string | number; label: string }) {
-  return (
-    <div className="flex flex-col border-l border-white/10 px-4 first:border-l-0 first:pl-0">
-      <span className="num whitespace-nowrap text-xl font-extrabold leading-none text-white">{value}</span>
-      <span className="mt-1 text-[11px] font-bold uppercase tracking-wide text-neutral-500">{label}</span>
-    </div>
-  );
 }
 
 /** Una rampa u ola serie a serie: "5 × 159 kg → 3 × 171,5 kg → 1 × 182,5 kg"; la última (la de trabajo) resaltada. */
@@ -159,15 +152,6 @@ function ComplexSteps({ steps, className = '' }: { steps: { movementId: string; 
       ))}
     </ol>
   );
-}
-
-/** El recuadro de "series" de un bloque; con varias olas dice cuántas olas y no el total de series. */
-function SetsStat({ entry }: { entry: { sets?: number; waveSize?: number } }) {
-  if (!entry.sets) return null;
-  if (entry.waveSize && entry.waveSize >= 2 && entry.sets % entry.waveSize === 0 && entry.sets > entry.waveSize) {
-    return <StatBox value={entry.sets / entry.waveSize} label="olas" />;
-  }
-  return <StatBox value={entry.sets} label="series" />;
 }
 
 function FormatBadge({ format }: { format: string }) {
@@ -436,10 +420,13 @@ function BenchmarkWodCard({
                 {swappedTo && (
                   <p className="mt-0.5 text-[11px] text-neutral-400">en vez de {getMovementById(movementId)?.name}</p>
                 )}
-                {!swappedTo && entry.benchmarkLoads?.[movementId] ? (
-                  <p className="mt-0.5 text-[11px] font-medium text-brand-neon/90">Tu carga: {fmtKgValue(entry.benchmarkLoads[movementId])} kg</p>
-                ) : null}
               </div>
+              {!swappedTo && entry.benchmarkLoads?.[movementId] ? (
+                <p className="shrink-0 text-right">
+                  <span className="num block text-sm font-extrabold leading-tight text-brand-neon">{fmtKgValue(entry.benchmarkLoads[movementId])} kg</span>
+                  <span className="text-[11px] text-neutral-500">tu carga</span>
+                </p>
+              ) : null}
               {onUpdateEntry && index !== undefined && (
                 <BenchmarkMovementScalingPicker
                   movementId={movementId}
@@ -627,94 +614,165 @@ function CustomWodCard({
   );
 }
 
-/** Etiqueta corta de pestaña para los subgrupos conocidos del calentamiento — cualquier otro subgrupo usa su propio texto tal cual. */
-const WARMUP_TAB_LABEL: Record<string, string> = {
-  'Específico del WOD': 'Del WOD',
-  'Calentamiento de barra': 'Barra',
-};
+/** Qué parte de la marca son los kilos de la fila: de tu 1RM y, en un complejo, de tu snatch o tu clean & jerk. */
+function pctLabel(entry: SessionBlockResult, progress?: MovementProgressData): string | null {
+  if (!progress || !entry.loadKg) return null;
+  if (entry.complex) {
+    const family = olyFamilyOf(entry.movementId);
+    const pr = family === 'snatch' ? progress.prs.snatch : family === 'clean' ? progress.prs.cleanAndJerk : 0;
+    if (!family || !pr) return null;
+    return `${Math.round((entry.loadKg / pr) * 100)} % de tu ${family === 'snatch' ? 'snatch' : 'clean & jerk'}`;
+  }
+  const pct = pctOfOneRm(entry, progress);
+  return pct === null ? null : `${Math.round(pct * 100)} % de tu 1RM`;
+}
+
+/** La columna derecha de un levantamiento: series × repeticiones, los kilos (tocables) y su %. */
+function LiftDose({ entry, hero, progress }: { entry: SessionBlockResult; hero: boolean; progress?: MovementProgressData }) {
+  const pct = pctLabel(entry, progress);
+  return (
+    <>
+      <DoseText text={doseOf(entry)} strong />
+      {entry.loadKg ? (
+        <LoadStat kg={entry.loadKg} movementId={entry.movementId} block={entry.block} progress={entry.complex ? undefined : progress} size={hero ? 'lg' : 'sm'} />
+      ) : null}
+      {pct && <span className="text-[11px] text-neutral-500">{pct}</span>}
+      {entry.tempo && <span className="text-[11px] text-neutral-400">tempo {entry.tempo}</span>}
+    </>
+  );
+}
+
+/** Un levantamiento de trabajo: su fila y, debajo, la rampa, el descanso, la última vez, cómo salió y cómo se hace. */
+function LiftRow({
+  entry,
+  index,
+  marker,
+  hero,
+  figureSlot,
+  progress,
+  setFeedbackByIndex,
+  onRateSet,
+}: {
+  entry: SessionBlockResult;
+  index?: number;
+  marker?: string;
+  hero: boolean;
+  figureSlot: boolean;
+  progress?: MovementProgressData;
+  setFeedbackByIndex?: Map<number, RpeFeedback>;
+  onRateSet?: (index: number, rpe: number) => void;
+}) {
+  const movement = getMovementById(entry.movementId);
+  if (!movement) return null;
+  const feedback = index !== undefined ? setFeedbackByIndex?.get(index) : undefined;
+  return (
+    <DoseRow
+      movementId={entry.complex ? undefined : entry.movementId}
+      name={entry.complex?.name ?? movement.name}
+      figureSlot={figureSlot}
+      marker={marker}
+      title={NAME_MAIN}
+      sub={
+        <>
+          {entry.format && (
+            <div className="mt-1">
+              <FormatBadge format={entry.format} />
+            </div>
+          )}
+          {entry.repStyle === 'touch-and-go' && (
+            <div className="mt-1">
+              <RepStyleBadge />
+            </div>
+          )}
+        </>
+      }
+      dose={<LiftDose entry={entry} hero={hero} progress={progress} />}
+    >
+      {entry.setPlan && entry.setPlan.length >= 2 && <SetPlanLine plan={entry.setPlan} waveSize={entry.waveSize} notation={entry.complex ? entry.reps : undefined} />}
+      <RestLine entry={entry} />
+      {!entry.complex && <LastTimeHint movementId={entry.movementId} block={entry.block} progress={progress} />}
+      {feedback && onRateSet && index !== undefined && (
+        <div className="mt-2">
+          <RpeCheckIn topSet={feedback.topSet} loggedRpe={feedback.loggedRpe} estimated1rm={feedback.estimated1rm} onRate={(rpe) => onRateSet(index, rpe)} />
+        </div>
+      )}
+      {/* La explicación de este levantamiento (volumen, intensidad, técnica) vive en la pestaña Notas de la sesión. */}
+      {entry.complex ? <ComplexSteps steps={entry.complex.steps} /> : <StandardHint standard={movement.standard} />}
+    </DoseRow>
+  );
+}
+
+/** La aproximación de un levantamiento, como preparación: los escalones hasta el peso de trabajo. */
+function ApproachRow({ entry, named }: { entry: SessionBlockResult; named: boolean }) {
+  if (!entry.approach) return null;
+  return (
+    <DoseRow
+      name={named ? `Aproximación a ${getMovementById(entry.movementId)?.name ?? entry.movementId}` : 'Aproximación'}
+      sub={<p className="num mt-0.5 text-sm text-neutral-300">{entry.approach.split(' · ').join(' → ')}</p>}
+    />
+  );
+}
 
 /**
- * Bloque warm up: el calentamiento trae 2-3 mini-rutinas cortas (activación general, específico del
- * WOD y, en días de programa de fuerza con oly, la barra Burgener) como subgrupos separados. En vez
- * de apilarlas todas (tarjeta larga), una pestaña por subgrupo — solo se ve una a la vez. El porqué de
- * cada movimiento (`Movement.why`) vive en la pestaña Task de toda la sesión (`SessionTaskView`), no
- * aquí — así no se duplica.
+ * Bloque warm up: cada parte con su rótulo, una debajo de otra, y cada ejercicio con lo que toca a la derecha. El del WOD se separa en
+ * lo que sube el pulso, los movimientos parecidos y los del propio WOD (`warmupSections`). El porqué de cada movimiento (`Movement.why`)
+ * vive en la pestaña Notas de toda la sesión, así no se duplica.
  */
 function WarmupRoutineCard({ entries }: { entries: SessionBlockResult[] }) {
-  const groups = groupBySubgroup(entries);
-  const [activeIdx, setActiveIdx] = useState(0);
-  const active = groups[activeIdx] ?? groups[0];
-
+  const slot = anyFigure(entries.map((e) => e.movementId));
   return (
-    <div className="py-0.5">
-      {groups.length > 1 && (
-        <div className="mb-3 flex gap-0.5 rounded-lg bg-white/5 p-0.5">
-          {groups.map((group, gi) => (
-            <button
-              key={gi}
-              onClick={() => setActiveIdx(gi)}
-              className={`flex-1 rounded-md py-1.5 text-center text-[11px] font-semibold uppercase tracking-wide transition-colors duration-200 ${
-                gi === activeIdx ? 'bg-white/10 text-white' : 'text-neutral-500 hover:text-neutral-200'
-              }`}
-            >
-              {(group.subgroup && WARMUP_TAB_LABEL[group.subgroup]) ?? group.subgroup ?? 'Calentamiento'}
-            </button>
-          ))}
+    <div className="flex flex-col gap-3">
+      {warmupSections(entries).map((section, si) => (
+        <div key={si}>
+          {section.label && <SectionLabel>{section.label}</SectionLabel>}
+          <div className="divide-y divide-white/5">
+            {section.items.map((entry, idx) => {
+              const movement = getMovementById(entry.movementId);
+              if (!movement) return null;
+              return (
+                <DoseRow
+                  key={`${entry.movementId}-${idx}`}
+                  movementId={entry.movementId}
+                  name={movement.name}
+                  figureSlot={slot}
+                  sub={<StandardHint standard={movement.standard} />}
+                  dose={
+                    entry.reps ? (
+                      <span className="flex flex-col items-end" data-testid="warmup-dose">
+                        <DoseText text={repsText(entry.reps)} />
+                      </span>
+                    ) : null
+                  }
+                />
+              );
+            })}
+          </div>
+          {section.note && <CoachNote text={section.note} />}
         </div>
-      )}
-      {active && (
-        <div className="flex flex-col gap-2">
-          {active.items.map((entry, idx) => {
-            const movement = getMovementById(entry.movementId);
-            if (!movement) return null;
-            return (
-              <div key={`${entry.movementId}-${idx}`} className="flex items-start gap-2.5">
-                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/10 text-[11px] font-bold text-neutral-300">
-                  {idx + 1}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className={NAME_STEP}>{movement.name}</p>
-                  {/* La dosis del calentamiento específico del WOD («5 a 36 kg · 3 a 60 kg», «2 min»): lo que hay que hacer en cada ronda. */}
-                  {entry.reps && (
-                    <p className="num mt-0.5 text-xs font-semibold text-neutral-300" data-testid="warmup-dose">
-                      {entry.reps}
-                    </p>
-                  )}
-                  <StandardHint standard={movement.standard} />
-                </div>
-                {/* Como en la vuelta a la calma: el muñeco al final de la fila, para que los nombres queden alineados. */}
-                <MovementFigureButton movementId={entry.movementId} name={movement.name} />
-              </div>
-            );
-          })}
-        </div>
-      )}
-      {active?.items[0]?.notes && <CoachNote text={active.items[0].notes} />}
+      ))}
     </div>
   );
 }
 
 /** Bloque cool down: una sola rutina que se enlaza en orden, no una tarjeta por estiramiento. */
 function CooldownRoutineCard({ entries }: { entries: SessionBlockResult[] }) {
+  const slot = anyFigure(entries.map((e) => e.movementId));
   return (
     <div className="py-0.5">
-      <p className="mb-3 text-xs text-neutral-500">Enlaza estos pasos en orden, sin prisa, para bajar pulsaciones.</p>
-      <div className="flex flex-col gap-3">
+      <p className="mb-1 text-xs text-neutral-500">Enlaza estos pasos en orden, sin prisa, para bajar pulsaciones.</p>
+      <div className="divide-y divide-white/5">
         {entries.map((entry, idx) => {
           const movement = getMovementById(entry.movementId);
           if (!movement) return null;
           return (
-            <div key={`${entry.movementId}-${idx}`} className="flex items-start gap-2.5">
-              <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/10 text-[11px] font-bold text-neutral-300">
-                {idx + 1}
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className={NAME_STEP}>{movement.name}</p>
-                <StandardHint standard={movement.standard} />
-              </div>
-              {/* El muñeco va al final de la fila: no todos los estiramientos lo tienen y así los nombres quedan alineados. */}
-              <MovementFigureButton movementId={entry.movementId} name={movement.name} />
-            </div>
+            <DoseRow
+              key={`${entry.movementId}-${idx}`}
+              movementId={entry.movementId}
+              name={movement.name}
+              figureSlot={slot}
+              sub={<StandardHint standard={movement.standard} />}
+              dose={entry.reps ? <DoseText text={repsText(entry.reps)} /> : null}
+            />
           );
         })}
       </div>
@@ -723,8 +781,8 @@ function CooldownRoutineCard({ entries }: { entries: SessionBlockResult[] }) {
 }
 
 /**
- * Bloque con pasos A/B en una sola tarjeta, no dos sueltas: el complejo de oly (primer técnico +
- * levantamiento principal) y la superserie de fuerza (levantamiento principal + A2 antagonista).
+ * Fuerza u oly con varias entradas en una sola tarjeta: primero la preparación (la barra, la aproximación) y después el trabajo, cada
+ * parte con su rótulo: el complejo y su tirón, o el levantamiento principal y su superserie.
  */
 function ComplexCard({
   entries,
@@ -739,149 +797,73 @@ function ComplexCard({
   setFeedbackByIndex?: Map<number, RpeFeedback>;
   onRateSet?: (index: number, rpe: number) => void;
 }) {
-  // Las entradas con `subgroup` (ej. "Calentamiento de barra" del bloque de Oly) son preparación —
-  // van plegadas por defecto para que la tarjeta muestre solo el complejo de trabajo (A/B).
+  // Las entradas con `subgroup` (ej. «Calentamiento de barra» del bloque de Oly) son preparación.
   const prep = entries.filter((e) => e.subgroup);
-  const complex = entries.filter((e) => !e.subgroup);
-  // Mismo filtro que `complex`, pero conservando el índice global de `session.blocks` de cada uno —
-  // hace falta para encontrar su percepción de esfuerzo (`setFeedbackByIndex` va por ese índice).
-  const complexIndices = entries.map((e, i) => ({ entry: e, index: entryIndices?.[i] })).filter((x) => !x.entry.subgroup).map((x) => x.index);
+  const work = entries.filter((e) => !e.subgroup);
+  // Mismo filtro que `work`, conservando el índice global de `session.blocks` de cada uno: la percepción de esfuerzo va por ese índice.
+  const workIndices = entries.map((e, i) => ({ entry: e, index: entryIndices?.[i] })).filter((x) => !x.entry.subgroup).map((x) => x.index);
+  const approaches = work.filter((e) => e.approach);
+  const hasPrep = prep.length > 0 || approaches.length > 0;
   const prepNote = prep.find((e) => e.notes)?.notes;
-  const [prepOpen, setPrepOpen] = useState(false);
+  const slot = anyFigure(work.filter((e) => !e.complex).map((e) => e.movementId));
   // Las dos entradas de un E2MOM emparejado comparten el mismo `format` (la superserie normal nunca
   // repite formato en la segunda entrada) — se pintan juntas en vez de como dos tarjetas A/B.
-  const isPairedFormat = complex.length === 2 && Boolean(complex[0].format) && complex[0].format === complex[1].format;
+  const isPairedFormat = work.length === 2 && Boolean(work[0].format) && work[0].format === work[1].format;
 
   return (
-    <div className="py-0.5">
-      <div className="flex flex-col gap-3">
-        {prep.length > 0 && (
-          <div>
-            <button
-              onClick={() => setPrepOpen((o) => !o)}
-              className="flex w-full items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-neutral-400"
-            >
-              {prepOpen ? <ChevronDown size={13} strokeWidth={2.5} /> : <ChevronRight size={13} strokeWidth={2.5} />}
-              <span className="min-w-0 truncate">{prep[0].subgroup}</span>
-              <span className="shrink-0 font-normal normal-case text-neutral-600">· {prep.length}</span>
-            </button>
-            {prepOpen && (
-              <div className="mt-2 flex flex-col gap-2">
-                {prep.map((entry, idx) => {
-                  const movement = getMovementById(entry.movementId);
-                  if (!movement) return null;
-                  return (
-                    <div key={`${entry.movementId}-${idx}`} className="flex items-start gap-2.5">
-                      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/10 text-[11px] font-bold text-neutral-300">
-                        {idx + 1}
-                      </span>
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <p className={NAME_STEP}>{movement.name}</p>
-                          {entry.reps && <span className="text-xs text-neutral-500">{entry.reps}</span>}
-                          {entry.loadKg ? (
-                            <div className="flex">
-                              <LoadStat kg={entry.loadKg} movementId={entry.movementId} block={entry.block} progress={progress} />
-                            </div>
-                          ) : null}
-                        </div>
-                        <StandardHint standard={movement.standard} />
-                      </div>
-                    </div>
-                  );
-                })}
-                {prepNote && <CoachNote text={prepNote} />}
-              </div>
-            )}
-          </div>
-        )}
-
-        <div className={prep.length > 0 ? 'flex flex-col gap-3 border-t border-white/5 pt-3' : 'flex flex-col gap-3'}>
-          {isPairedFormat ? (
-            <PairedFormatEntry
-              entries={complex}
-              entryIndices={complexIndices}
-              progress={progress}
-              setFeedbackByIndex={setFeedbackByIndex}
-              onRateSet={onRateSet}
-            />
-          ) : (
-            complex.map((entry, idx) => {
+    <div className="flex flex-col gap-3">
+      {hasPrep && (
+        <div>
+          <SectionLabel>Preparación</SectionLabel>
+          <div className="divide-y divide-white/5">
+            {prep.map((entry, idx) => {
               const movement = getMovementById(entry.movementId);
               if (!movement) return null;
-              // La carga protagonista: en fuerza es el levantamiento principal (A); en oly, la entrada
-              // con más carga que no sea el primer técnico ("2-3").
-              const isHero = entry.block === 'strength' ? idx === 0 : idx === complexHeroIdx(complex);
-              const feedbackIndex = complexIndices[idx];
-              const feedback = feedbackIndex !== undefined ? setFeedbackByIndex?.get(feedbackIndex) : undefined;
               return (
-                <div key={`${entry.movementId}-${idx}`} className={idx > 0 ? 'border-t border-white/5 pt-3' : ''}>
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex min-w-0 items-baseline gap-2">
-                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/10 text-[11px] font-bold text-neutral-300">
-                        {String.fromCharCode(65 + idx)}
-                      </span>
-                      <p className={NAME_MAIN}>{entry.complex?.name ?? movement.name}</p>
-                    </div>
-                    {!entry.complex && <MovementFigureButton movementId={entry.movementId} name={movement.name} />}
-                  </div>
-                  {entry.format && (
-                    <div className="ml-7 mt-1">
-                      <FormatBadge format={entry.format} />
-                    </div>
-                  )}
-
-                  {(entry.sets || entry.reps || entry.loadKg || entry.tempo) && (
-                    <div className="ml-7 mt-2 flex flex-wrap items-center gap-y-2">
-                      <SetsStat entry={entry} />
-                      {entry.reps && <StatBox value={entry.reps} label="reps" />}
-                      {entry.loadKg ? (
-                        <LoadStat
-                          kg={entry.loadKg}
-                          movementId={entry.movementId}
-                          block={entry.block}
-                          progress={entry.complex ? undefined : progress}
-                          size={isHero ? 'lg' : 'sm'}
-                        />
-                      ) : null}
-                      {entry.tempo && <StatBox value={entry.tempo} label="tempo" />}
-                      {entry.repStyle === 'touch-and-go' && (
-                        <span className="pl-4">
-                          <RepStyleBadge />
-                        </span>
-                      )}
-                    </div>
-                  )}
-                  {entry.setPlan && entry.setPlan.length >= 2 && (
-                    <div className="ml-7">
-                      <SetPlanLine plan={entry.setPlan} waveSize={entry.waveSize} notation={entry.complex ? entry.reps : undefined} />
-                    </div>
-                  )}
-                  <div className="ml-7">
-                    <RestLine entry={entry} />
-                    {!entry.complex && <LastTimeHint movementId={entry.movementId} block={entry.block} progress={progress} />}
-                  </div>
-
-                  {feedback && onRateSet && feedbackIndex !== undefined && (
-                    <div className="ml-7 mt-2">
-                      <RpeCheckIn
-                        topSet={feedback.topSet}
-                        loggedRpe={feedback.loggedRpe}
-                        estimated1rm={feedback.estimated1rm}
-                        onRate={(rpe) => onRateSet(feedbackIndex, rpe)}
-                      />
-                    </div>
-                  )}
-
-                  {/* La explicación de este levantamiento (volumen/intensidad/técnica) vive en la pestaña
-                      Task de toda la sesión, no aquí — antes salía siempre abierta y era la que más
-                      scroll daba. */}
-                  {entry.complex ? <ComplexSteps steps={entry.complex.steps} className="ml-7" /> : <StandardHint standard={movement.standard} className="ml-7" />}
-                </div>
+                <DoseRow
+                  key={`${entry.movementId}-${idx}`}
+                  name={movement.name}
+                  sub={<StandardHint standard={movement.standard} />}
+                  dose={
+                    <>
+                      <DoseText text={doseOf(entry)} />
+                      {entry.loadKg ? <LoadStat kg={entry.loadKg} movementId={entry.movementId} block={entry.block} progress={progress} /> : null}
+                    </>
+                  }
+                />
               );
-            })
-          )}
+            })}
+            {approaches.map((entry) => (
+              <ApproachRow key={entry.movementId} entry={entry} named={work.length > 1} />
+            ))}
+          </div>
+          {prepNote && <CoachNote text={prepNote} />}
         </div>
+      )}
+
+      <div>
+        {hasPrep && <SectionLabel>Trabajo</SectionLabel>}
+        {isPairedFormat ? (
+          <PairedFormatEntry entries={work} entryIndices={workIndices} progress={progress} setFeedbackByIndex={setFeedbackByIndex} onRateSet={onRateSet} />
+        ) : (
+          <div className="divide-y divide-white/5">
+            {work.map((entry, idx) => (
+              <LiftRow
+                key={`${entry.movementId}-${idx}`}
+                entry={entry}
+                index={workIndices[idx]}
+                marker={work.length > 1 ? String.fromCharCode(65 + idx) : undefined}
+                // La carga protagonista: en fuerza el levantamiento principal (A); en oly, la más pesada que no sea el primer técnico.
+                hero={entry.block === 'strength' ? idx === 0 : idx === complexHeroIdx(work)}
+                // Un complejo no lleva muñeco: sin hueco vacío, su nombre tiene todo el ancho.
+                figureSlot={slot && !entry.complex}
+                progress={progress}
+                setFeedbackByIndex={setFeedbackByIndex}
+                onRateSet={onRateSet}
+              />
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -957,9 +939,8 @@ function GroupedOlyFamiliesCard({
 /**
  * Las dos entradas de un complejo con exactamente el mismo `format` (hoy solo pasa en el E2MOM
  * emparejado: el levantamiento principal + su compañero al mismo intervalo — la superserie normal
- * nunca lleva formato en la segunda entrada) se juntan en una sola cabecera con un único badge de
- * formato, en vez de dos tarjetas A/B que repiten el mismo texto. Debajo, cada movimiento en su
- * propia fila con series/reps/carga — sin letra, ya está claro por el nombre.
+ * nunca lleva formato en la segunda entrada) van bajo un único badge de formato. Debajo, cada
+ * movimiento en su fila — sin letra, ya está claro por el nombre.
  */
 function PairedFormatEntry({
   entries,
@@ -976,40 +957,27 @@ function PairedFormatEntry({
 }) {
   const movements = entries.map((e) => getMovementById(e.movementId));
   if (movements.some((m) => !m)) return null;
+  const slot = anyFigure(entries.map((e) => e.movementId));
 
   return (
     <div>
-      <p className={NAME_MAIN}>{movements.map((m) => m!.name).join(' + ')}</p>
       {entries[0].format && (
         <div className="mt-1">
           <FormatBadge format={entries[0].format} />
         </div>
       )}
-      <div className="mt-2 flex flex-col divide-y divide-white/5">
+      <div className="divide-y divide-white/5">
         {entries.map((entry, idx) => {
-          const movement = movements[idx]!;
           const feedbackIndex = entryIndices?.[idx];
           const feedback = feedbackIndex !== undefined ? setFeedbackByIndex?.get(feedbackIndex) : undefined;
           return (
-            <div key={entry.movementId} className="py-2">
-              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <MovementFigureButton movementId={entry.movementId} name={movement.name} />
-                  <p className={NAME_STEP}>{movement.name}</p>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xs text-neutral-500">
-                    {entry.sets && `${entry.sets} series`}
-                    {entry.sets && entry.reps && ' · '}
-                    {entry.reps && repsLabel(entry.reps)}
-                  </span>
-                  {entry.loadKg ? (
-                    <div className="flex">
-                      <LoadStat kg={entry.loadKg} movementId={entry.movementId} block={entry.block} progress={progress} />
-                    </div>
-                  ) : null}
-                </div>
-              </div>
+            <DoseRow
+              key={entry.movementId}
+              movementId={entry.movementId}
+              name={movements[idx]!.name}
+              figureSlot={slot}
+              dose={<LiftDose entry={entry} hero={false} progress={progress} />}
+            >
               {feedback && onRateSet && feedbackIndex !== undefined && (
                 <div className="mt-2">
                   <RpeCheckIn
@@ -1020,7 +988,7 @@ function PairedFormatEntry({
                   />
                 </div>
               )}
-            </div>
+            </DoseRow>
           );
         })}
       </div>
@@ -1029,61 +997,51 @@ function PairedFormatEntry({
   );
 }
 
-/** Bloque accesorio en giant set/superset: una tarjeta con los movimientos agrupados y la metodologia una sola vez. */
-/** Reps "planas" (solo dígitos/comas/guiones) llevan el sufijo "reps"; "30-45 s" o "10-12/lado" van literales. */
-function repsLabel(reps: string): string {
-  return /^[\d,\-\s]+$/.test(reps) ? `${reps} reps` : reps;
-}
-
+/** Los accesorios y el core: agrupados por su metodología (superserie, circuito), cada movimiento con lo que toca a la derecha. */
 function AccessoryGroupCard({ entries }: { entries: SessionBlockResult[] }) {
-  // Agrupa por `format` conservando el orden (Superserie A / Superserie B / Core...): un bloque de
-  // accesorio con un solo format sigue saliendo como una única tarjeta, igual que antes.
-  const groups: { format?: string; notes?: string; items: SessionBlockResult[] }[] = [];
+  // Agrupa por `format` conservando el orden (Superserie A / Superserie B / Core...).
+  const groups: { format?: string; items: SessionBlockResult[] }[] = [];
   for (const entry of entries) {
     const last = groups[groups.length - 1];
     if (last && last.format === entry.format) last.items.push(entry);
-    else groups.push({ format: entry.format, notes: entry.notes, items: [entry] });
+    else groups.push({ format: entry.format, items: [entry] });
   }
+  const slot = anyFigure(entries.map((e) => e.movementId));
 
   return (
     <div className="flex flex-col gap-3">
       {groups.map((group, gi) => (
-        <div
-          key={gi}
-          className="py-0.5"
-        >
+        <div key={gi}>
           {group.format && <FormatBadge format={group.format} />}
-          <div className="flex flex-col gap-2.5">
+          <div className="divide-y divide-white/5">
             {group.items.map((entry, idx) => {
               const movement = getMovementById(entry.movementId);
               if (!movement) return null;
               return (
-                <div key={`${entry.movementId}-${idx}`} className="flex items-start gap-2.5">
-                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/10 text-[11px] font-bold text-neutral-300">
-                    {idx + 1}
-                  </span>
-                  <MovementFigureButton movementId={entry.movementId} name={movement.name} />
-                  <div>
-                    <p className={NAME_STEP}>{movement.name}</p>
-                    {(entry.sets || entry.reps) && (
-                      <p className="text-xs text-neutral-500">
-                        {entry.sets && `${entry.sets} series`}
-                        {entry.sets && entry.reps && ' · '}
-                        {entry.reps && repsLabel(entry.reps)}
-                      </p>
-                    )}
-                  </div>
-                </div>
+                <DoseRow
+                  key={`${entry.movementId}-${idx}`}
+                  movementId={entry.movementId}
+                  name={movement.name}
+                  figureSlot={slot}
+                  sub={<StandardHint standard={movement.standard} />}
+                  dose={
+                    <>
+                      <DoseText text={doseOf(entry)} strong />
+                      {entry.loadKg ? <LoadStat kg={entry.loadKg} movementId={entry.movementId} block={entry.block} /> : null}
+                    </>
+                  }
+                />
               );
             })}
           </div>
-          {/* La explicación del circuito (incluido el core) vive en la pestaña Task de la sesión. */}
+          {/* La explicación del circuito (incluido el core) vive en la pestaña Notas de la sesión. */}
         </div>
       ))}
     </div>
   );
 }
 
+/** Una entrada sola: el levantamiento del día (con su aproximación delante) o un paso de la gimnasia. */
 function EntryRow({
   entry,
   index,
@@ -1097,57 +1055,29 @@ function EntryRow({
   setFeedbackByIndex?: Map<number, RpeFeedback>;
   onRateSet?: (index: number, rpe: number) => void;
 }) {
-  const movement = getMovementById(entry.movementId);
-  if (!movement) return null;
-
   const isMainLift = entry.block === 'strength' || entry.block === 'oly';
-  const feedback = index !== undefined ? setFeedbackByIndex?.get(index) : undefined;
-  // Esta tarjeta sirve fuerza/oly de un solo levantamiento, skill y el accesorio sin format — los tres
-  // bloques que la pestaña Task de la sesión ya cubre, así que su nota ya no sale aquí.
+  const row = (
+    <LiftRow
+      entry={entry}
+      index={index}
+      hero={isMainLift}
+      figureSlot={!entry.complex && anyFigure([entry.movementId])}
+      progress={progress}
+      setFeedbackByIndex={setFeedbackByIndex}
+      onRateSet={onRateSet}
+    />
+  );
+  if (!entry.approach) return row;
   return (
-    <div className="py-0.5">
-      {entry.format && <FormatBadge format={entry.format} />}
-      <div className="flex items-start justify-between gap-3">
-        <p className={NAME_MAIN}>{entry.complex?.name ?? movement.name}</p>
-        {/* El muñeco del movimiento (si ya está dibujado); un complejo no lleva, porque es una cadena de varios. */}
-        {!entry.complex && <MovementFigureButton movementId={entry.movementId} name={movement.name} />}
+    <div className="flex flex-col gap-3">
+      <div>
+        <SectionLabel>Preparación</SectionLabel>
+        <ApproachRow entry={entry} named={false} />
       </div>
-
-      {(entry.sets || entry.reps || entry.loadKg || entry.tempo) && (
-        <div className="mt-2.5 flex flex-wrap items-center gap-y-2">
-          <SetsStat entry={entry} />
-          {entry.reps && <StatBox value={entry.reps} label="reps" />}
-          {entry.loadKg ? (
-            <LoadStat
-              kg={entry.loadKg}
-              movementId={entry.movementId}
-              block={entry.block}
-              progress={entry.complex ? undefined : progress}
-              size={isMainLift ? 'lg' : 'sm'}
-            />
-          ) : null}
-          {entry.tempo && <StatBox value={entry.tempo} label="tempo" />}
-          {entry.repStyle === 'touch-and-go' && (
-            <span className="pl-4">
-              <RepStyleBadge />
-            </span>
-          )}
-        </div>
-      )}
-      {entry.setPlan && entry.setPlan.length >= 2 && <SetPlanLine plan={entry.setPlan} waveSize={entry.waveSize} notation={entry.complex ? entry.reps : undefined} />}
-      <RestLine entry={entry} />
-      {!entry.complex && <LastTimeHint movementId={entry.movementId} block={entry.block} progress={progress} />}
-      {feedback && onRateSet && index !== undefined && (
-        <div className="mt-2">
-          <RpeCheckIn
-            topSet={feedback.topSet}
-            loggedRpe={feedback.loggedRpe}
-            estimated1rm={feedback.estimated1rm}
-            onRate={(rpe) => onRateSet(index, rpe)}
-          />
-        </div>
-      )}
-      {entry.complex ? <ComplexSteps steps={entry.complex.steps} /> : <StandardHint standard={movement.standard} />}
+      <div>
+        <SectionLabel>Trabajo</SectionLabel>
+        {row}
+      </div>
     </div>
   );
 }
@@ -1549,7 +1479,7 @@ export function SessionBlockCard({
         {asIndex && indexMode && !indexMode.open && indexMode.strip && <div className="pb-3.5 pl-[50px]">{indexMode.strip}</div>}
 
         {(asIndex ? Boolean(indexMode?.open) : !collapsible || open) && (
-        <div className={asIndex ? 'pb-4 pl-[46px]' : undefined}>
+        <div className={asIndex ? 'pb-4' : undefined}>
         {editable && onUpdateEntry && entryIndices ? (
           wodGroups.length > 1 ? (
             // Dia de doble WOD en edicion: cada parte se edita por separado (los movimientos que se anadan o
@@ -1623,7 +1553,7 @@ export function SessionBlockCard({
             setFeedbackByIndex={setFeedbackByIndex}
             onRateSet={onRateSet}
           />
-        ) : block === 'accessory' && results[0]?.format ? (
+        ) : block === 'accessory' ? (
           <AccessoryGroupCard entries={results} />
         ) : (
           <div className="flex flex-col gap-3">

@@ -28,10 +28,9 @@ interface LoadStatProps {
 }
 
 /**
- * La columna "kg" de una serie: cifra en verde sin recuadro, como las demás columnas de la prescripción (series | reps | kg). En
- * fuerza y oly con 1RM propio es tocable y abre la progresión del movimiento (`MovementProgressModal`) — el atleta ve su 1RM y
- * cómo de cerca lo trabaja sesión a sesión; el icono de la gráfica avisa de que se puede tocar. En el resto de bloques es una
- * columna normal, sin interacción.
+ * Los kilos de una fila: cifra en verde bajo la dosis. En fuerza y oly con 1RM propio es tocable y abre la progresión del movimiento
+ * (`MovementProgressModal`) — el atleta ve su 1RM y cómo de cerca lo trabaja sesión a sesión; el icono de la gráfica avisa de que se
+ * puede tocar. En el resto de bloques es una cifra normal, sin interacción.
  *
  * El número que se muestra prioriza lo REAL sobre lo prescrito: si ya hay una serie de hoy
  * registrada en el mazo de anotar para este movimiento, se enseña esa carga (con la etiqueta "kg
@@ -44,34 +43,28 @@ export function LoadStat({ kg, movementId, block, progress, size = 'sm' }: LoadS
   const movement = movementId ? getMovementById(movementId) : undefined;
   const interactive =
     Boolean(progress) && (block === 'strength' || block === 'oly') && Boolean(movement && resolveLiftPrKey(movement));
-  const numClass = `num whitespace-nowrap font-extrabold leading-none text-brand-neon ${size === 'lg' ? 'text-[22px]' : 'text-xl'}`;
-  const col = 'flex flex-col border-l border-white/10 px-4 first:border-l-0 first:pl-0';
+  const numClass = `num whitespace-nowrap font-extrabold leading-tight text-brand-neon ${size === 'lg' ? 'text-lg' : 'text-sm'}`;
 
   if (!interactive) {
     return (
-      <div className={col}>
-        <span className={numClass}>{fmtKgValue(kg)}</span>
-        <span className="mt-1 text-[11px] font-bold uppercase tracking-wide text-neutral-500">{loadUnitLabel(movementId, block)}</span>
-      </div>
+      <span className={numClass}>
+        {fmtKgValue(kg)} {loadUnitLabel(movementId, block)}
+      </span>
     );
   }
 
   const todaySet =
     movementId && progress ? findTopWorkSet(progress.workLog.filter((e) => e.date === toLocalIsoDate(new Date())), movementId) : null;
-  const displayKg = todaySet?.kg ?? kg;
 
   return (
     <>
       <button
         onClick={() => setOpen(true)}
-        className={`${col} text-left transition-opacity duration-200 hover:opacity-80`}
+        className={`flex items-center gap-1 ${numClass} transition-opacity duration-200 hover:opacity-80`}
         aria-label={`Ver progresión de ${movement?.name ?? 'este movimiento'}`}
       >
-        <span className={`flex items-center gap-1.5 ${numClass}`}>
-          {fmtKgValue(displayKg)}
-          <ChartSpline size={13} strokeWidth={2.5} className="text-brand-neon/70" aria-hidden="true" />
-        </span>
-        <span className="mt-1 text-[11px] font-bold uppercase tracking-wide text-neutral-500">{todaySet ? 'kg real · ver' : 'kg · ver'}</span>
+        {fmtKgValue(todaySet?.kg ?? kg)} {todaySet ? 'kg real' : 'kg'}
+        <ChartSpline size={13} strokeWidth={2.5} className="text-brand-neon/70" aria-hidden="true" />
       </button>
       {open && progress && movementId && (
         <MovementProgressModal
