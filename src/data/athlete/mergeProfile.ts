@@ -2,7 +2,7 @@ import { WOD_ARCHIVE_LIMIT, wodFactKey } from '../../engine/wodFacts';
 import { LIFT_ARCHIVE_LIMIT, liftFactKey, WORK_LOG_LIMIT } from '../../engine/liftFacts';
 import { DAY_LOG_LIMIT } from '../../engine/dayLog';
 import { mergeHeartLog } from '../../engine/wodHeart';
-import type { AthleteProfile, DailySession, DiagnosisAreaKey, DiagnosisCheck, ExtraFoodEntry, SessionHistoryEntry, StrainTarget, WorkSetEntry } from './types';
+import type { AthleteProfile, DailySession, DiagnosisAreaKey, DiagnosisCheck, ExtraFoodEntry, MenuSwap, SessionHistoryEntry, StrainTarget, WorkSetEntry } from './types';
 import { REST_DATES_LIMIT } from '../../engine/restDays';
 import { mergePrs } from './prSync';
 
@@ -215,7 +215,16 @@ function mergeNutritionPrefs(remote: AthleteProfile['nutritionPrefs'], local: At
       local?.customFoods,
     ),
     extraFoods: mergeExtraFoods(remote?.extraFoods, local?.extraFoods, base?.extraFoods),
+    ...mergeMenuSwaps(remote?.menuSwaps, local?.menuSwaps),
   };
+}
+
+/** Los cambios del menú, uno por clave: gana el último hecho, en el dispositivo que sea. */
+function mergeMenuSwaps(remote: Record<string, MenuSwap> | undefined, local: Record<string, MenuSwap> | undefined): { menuSwaps?: Record<string, MenuSwap> } {
+  if (!remote && !local) return {};
+  const merged: Record<string, MenuSwap> = { ...remote };
+  for (const [key, swap] of Object.entries(local ?? {})) if (!merged[key] || swap.at >= merged[key].at) merged[key] = swap;
+  return { menuSwaps: merged };
 }
 
 /** El registro de cambios de marcas de los dos dispositivos, unido. */

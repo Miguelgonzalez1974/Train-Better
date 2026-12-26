@@ -391,6 +391,14 @@ export interface NutritionPrefs {
    * Siempre cuentan como ya tomados: no hay un estado "pendiente" para un antojo.
    */
   extraFoods?: Record<string, ExtraFoodEntry[]>;
+  /** Alimentos cambiados en el menú del plan: `*|alimento` (siempre) o `fecha|toma|alimento` (solo ese día). Ver `engine/menuSwaps`. */
+  menuSwaps?: Record<string, MenuSwap>;
+}
+
+/** Un cambio del menú: por qué alimento (`null` = deshecho) y cuándo, para que entre dispositivos gane el último. */
+export interface MenuSwap {
+  to: string | null;
+  at: number;
 }
 
 /** Grupo de un alimento propio — el mismo criterio que el selector al montar una comida (`BuilderGroup` en engine/mealBuilder.ts). */

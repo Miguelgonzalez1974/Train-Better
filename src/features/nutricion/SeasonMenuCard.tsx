@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { Check, ChevronDown, Plus } from 'lucide-react';
 import type { CustomMealItem, NutritionPrefs } from '../../data/athlete/types';
-import { FOODS } from '../../data/nutrition/foods';
+import type { Food } from '../../data/nutrition/foods';
+import { makeFoodResolver } from '../../engine/customFoods';
+import { applySwaps, setSwap, swapOptions, type SwappedItem, type SwappedTake, type SwapScope } from '../../engine/menuSwaps';
 import { seasonMenuFor, type MenuChoice } from '../../engine/seasonMenu';
 import { TEMPORADA_START } from '../../engine/temporada2027';
-import type { MenuTake } from '../../data/nutrition/seasonMenu';
+import { Modal } from '../shell/Modal';
 import { withExtra, withoutExtra } from './nutritionData';
 
 /** Nombres cortos para leer el menú; el resto, el del catálogo en minúscula. */
@@ -21,9 +23,9 @@ const SHORT: Record<string, string> = {
   avena: 'avena',
 };
 
-function itemText({ foodId, grams }: CustomMealItem): string {
-  const food = FOODS.find((f) => f.id === foodId);
+function itemText({ grams }: CustomMealItem, food: Food | undefined): string {
   if (!food) return '';
+  const foodId = food.id;
   if (food.unit && foodId !== 'proteina-polvo' && grams % food.unit.grams === 0) {
     const n = grams / food.unit.grams;
     return `${n} ${n === 1 ? food.unit.singular : food.unit.plural}`;
@@ -48,13 +50,43 @@ export function SeasonMenuCard({
   updatePrefs: (change: (p: NutritionPrefs) => NutritionPrefs) => void;
 }) {
   const [picked, setPicked] = useState<{ iso: string; choice: MenuChoice } | null>(null);
+  /** El alimento que se está cambiando: la toma y la posición dentro de ella. */
+  const [editing, setEditing] = useState<{ take: string; index: number } | null>(null);
+  const [scope, setScope] = useState<SwapScope>('day');
   const menu = seasonMenuFor(iso, rest, picked?.iso === iso ? picked.choice : undefined);
   if (!menu) return null;
+  const resolve = makeFoodResolver(prefs.customFoods);
+  const takes = applySwaps(menu.takes, prefs.menuSwaps, iso, resolve);
   const logged = new Set((prefs.extraFoods?.[iso] ?? []).map((e) => e.id));
+  const editTake = takes.find((t) => t.key === editing?.take);
+  const editItem = editTake?.items[editing?.index ?? -1];
+  const today = iso === todayIso;
 
-  function toggle(t: MenuTake) {
+  function toggle(t: SwappedTake) {
     const id = `menu-${iso}-${t.key}`;
-    updatePrefs((p) => (logged.has(id) ? withoutExtra(p, iso, id) : withExtra(p, iso, { id, hour: t.hour, items: t.items })));
+    const items = t.items.map(({ foodId, grams }) => ({ foodId, grams }));
+    updatePrefs((p) => (logged.has(id) ? withoutExtra(p, iso, id) : withExtra(p, iso, { id, hour: t.hour, items })));
+  }
+
+  /** Guarda el cambio y lo pone también en las tomas de ese día que ya estuvieran apuntadas. */
+  function choose(take: string, item: SwappedItem, to: string) {
+    updatePrefs((p) => {
+      const menuSwaps = setSwap(p.menuSwaps, { iso, take, planned: item.planned.foodId, to, scope, now: Date.now() });
+      const before = applySwaps(menu!.takes, p.menuSwaps, iso, resolve);
+      const after = applySwaps(menu!.takes, menuSwaps, iso, resolve);
+      const entries = (p.extraFoods?.[iso] ?? []).map((entry) => {
+        const t = before.findIndex((x) => entry.id === `menu-${iso}-${x.key}`);
+        if (t < 0) return entry;
+        const items = entry.items.map((it) => {
+          const i = before[t].items.findIndex((x) => x.foodId === it.foodId);
+          const next = after[t].items[i];
+          return next && next.foodId !== it.foodId ? { foodId: next.foodId, grams: next.grams } : it;
+        });
+        return { ...entry, items };
+      });
+      return { ...p, menuSwaps, ...(p.extraFoods?.[iso] ? { extraFoods: { ...p.extraFoods, [iso]: entries } } : {}) };
+    });
+    setEditing(null);
   }
 
   return (
@@ -62,7 +94,7 @@ export function SeasonMenuCard({
       <div className="flex items-center justify-between gap-2">
         <div>
           <h2 className="text-base font-extrabold text-white">{iso === todayIso ? 'Menú de hoy' : 'Menú del día'}</h2>
-          <p className="text-xs text-neutral-400">{menu.title}</p>
+          <p className="text-xs text-neutral-400">{menu.title} · toca un alimento para cambiarlo</p>
         </div>
         {menu.choice && (
           <div className="flex gap-0.5 rounded-lg bg-white/5 p-0.5" role="group" aria-label="Menú A o B">
@@ -82,7 +114,7 @@ export function SeasonMenuCard({
       {iso < TEMPORADA_START && <p className="mt-1.5 text-xs leading-snug text-neutral-500">El plan empieza el 4 de enero; hasta entonces los anillos siguen como antes.</p>}
 
       <ul className="mt-2 divide-y divide-white/10">
-        {menu.takes.map((t) => {
+        {takes.map((t) => {
           const done = logged.has(`menu-${iso}-${t.key}`);
           return (
             <li key={t.key} className="flex items-start gap-3 py-2.5">
@@ -90,7 +122,30 @@ export function SeasonMenuCard({
                 <p className="text-sm font-bold text-white">
                   {t.label} <span className="num font-normal text-neutral-500">{hourLabel(t.hour)}</span>
                 </p>
-                <p className="mt-0.5 text-[13px] leading-snug text-neutral-300">{t.items.map(itemText).join(' · ')}</p>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {t.items.map((it, index) => {
+                    const text = itemText(it, resolve(it.foodId));
+                    const swapped = it.foodId !== it.planned.foodId;
+                    const chip = `rounded-lg px-2 py-1 text-left text-[13px] leading-snug ${swapped ? 'bg-brand-gold/15 text-brand-gold' : 'bg-white/[0.06] text-neutral-200'}`;
+                    return swapOptions(it.planned, prefs.customFoods).length > 1 ? (
+                      <button
+                        key={it.planned.foodId}
+                        onClick={() => {
+                          setScope('day');
+                          setEditing({ take: t.key, index });
+                        }}
+                        aria-label={`Cambiar ${text}`}
+                        className={`${chip} transition-colors hover:bg-white/10`}
+                      >
+                        {text}
+                      </button>
+                    ) : (
+                      <span key={it.planned.foodId} className={chip}>
+                        {text}
+                      </span>
+                    );
+                  })}
+                </div>
               </div>
               <button
                 onClick={() => toggle(t)}
@@ -104,6 +159,47 @@ export function SeasonMenuCard({
           );
         })}
       </ul>
+
+      {editTake && editItem && (
+        <Modal open onClose={() => setEditing(null)} title={`Cambiar · ${editTake.label.toLowerCase()}`}>
+          <div className="flex gap-0.5 rounded-lg bg-white/5 p-0.5" role="group" aria-label="Para cuándo">
+            {(['day', 'always'] as const).map((s) => (
+              <button
+                key={s}
+                aria-pressed={scope === s}
+                onClick={() => setScope(s)}
+                className={`flex-1 rounded-md py-2 text-xs font-bold transition-colors ${scope === s ? 'bg-white/10 text-white' : 'text-neutral-500'}`}
+              >
+                {s === 'day' ? (today ? 'Solo hoy' : 'Solo ese día') : 'Siempre'}
+              </button>
+            ))}
+          </div>
+          <p className="mt-2 text-xs leading-snug text-neutral-500">Los gramos ya van calculados para que te salgan las mismas cuentas.</p>
+          <ul className="mt-2 max-h-[55vh] divide-y divide-white/10 overflow-y-auto pr-3">
+            {swapOptions(editItem.planned, prefs.customFoods).map(({ food, grams }) => {
+              const current = food.id === editItem.foodId;
+              return (
+                <li key={food.id}>
+                  <button
+                    onClick={() => choose(editTake.key, editItem, food.id)}
+                    aria-pressed={current}
+                    className="flex w-full items-center gap-3 py-2.5 text-left"
+                  >
+                    <span className={`min-w-0 flex-1 text-sm ${current ? 'font-bold text-emerald-300' : 'text-neutral-100'}`}>
+                      {itemText({ foodId: food.id, grams }, food)}
+                      {food.id === editItem.planned.foodId && <span className="ml-1.5 text-[11px] font-normal text-neutral-500">lo del plan</span>}
+                    </span>
+                    <span className="num shrink-0 text-[11px] text-neutral-500">
+                      {Math.round((food.per100.p * grams) / 100)} P · {Math.round((food.per100.c * grams) / 100)} H
+                    </span>
+                    {current && <Check size={15} strokeWidth={3} className="shrink-0 text-emerald-300" aria-hidden />}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </Modal>
+      )}
 
       <details className="group border-t border-white/10 pt-2">
         <summary className="flex cursor-pointer list-none items-center justify-between py-1 text-xs font-bold text-neutral-400">
