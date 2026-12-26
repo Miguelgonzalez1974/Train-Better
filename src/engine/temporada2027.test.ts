@@ -39,6 +39,10 @@ describe('Temporada 2027: el plan', () => {
         for (const o of day.oly) expect(o.pct).toBeLessThanOrEqual(80);
       }
     }
+    // También en fuerza: semana 13 pesado el martes, semana 14 el lunes; en la descarga (17), ninguno.
+    expect(temporadaDay('2027-03-30')).toMatchObject({ olyFirst: true, oly: [{ movementId: 'clean-and-jerk', pct: 70 }] });
+    expect(temporadaDay('2027-04-05')?.olyFirst).toBe(true);
+    expect(temporadaDay('2027-04-26')?.olyFirst).toBe(false);
     expect(temporadaDay('2027-05-10')?.olyFirst).toBe(false); // semana 19: el pesado es el martes
     expect(temporadaDay('2027-05-11')).toMatchObject({ olyFirst: true, oly: [{ movementId: 'clean-and-jerk', pct: 83 }] });
   });

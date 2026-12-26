@@ -248,8 +248,8 @@ export function temporadaDay(dateIso: string): TemporadaDay | null {
 
   const { sets, reps, pct } = week;
   const afterWod = Math.min(week.olyPct, OLY_AFTER_WOD_MAX_PCT);
-  // Pico: un día a la semana el oly pesado va antes de la fuerza, alternando snatch (lunes) y clean & jerk (martes).
-  const heavyDay = week.block === 'pico' && !week.soft ? (week.n % 2 === 0 ? 0 : 1) : null;
+  // Fuerza y pico: un día a la semana el oly va fresco, antes de la fuerza y al % entero, alternando snatch (lunes) y clean & jerk (martes).
+  const heavyDay = (week.block === 'fuerza' || week.block === 'pico') && !week.soft ? (week.n % 2 === 0 ? 0 : 1) : null;
   const olyFirst = heavyDay === weekday;
   const main = olyFirst ? week.olyPct : afterWod;
 
