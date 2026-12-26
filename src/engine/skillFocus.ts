@@ -276,7 +276,7 @@ export function skillPosition(settings: SkillFocusSettings | undefined, skill: S
   return calendarPosition(settings, skill, effectiveTrack(settings, skill, dateIso), dateIso);
 }
 
-function entriesFor(settings: SkillFocusSettings | undefined, skill: SkillFocusKey, dateIso: string): SessionBlockResult[] {
+function entriesFor(settings: SkillFocusSettings | undefined, skill: SkillFocusKey, dateIso: string, ownPlanLine?: string): SessionBlockResult[] {
   const muKind = settings?.muKind ?? 'bar';
   const ladder = skillLadder(skill, muKind);
   const pos = skillPosition(settings, skill, dateIso);
@@ -286,7 +286,7 @@ function entriesFor(settings: SkillFocusSettings | undefined, skill: SkillFocusK
   const name = skillLabel(skill, muKind);
   const isTest = pos.waveWeek === SKILL_WAVE_WEEKS - 1;
   const atTop = pos.stepIndex >= pos.stepCount - 1;
-  const planLine = `Esta semana: ${split.mu} de muscle-up y ${split.hsw} de handstand walk; la semana que viene, al revés.`;
+  const planLine = ownPlanLine ?? `Esta semana: ${split.mu} de muscle-up y ${split.hsw} de handstand walk; la semana que viene, al revés.`;
   const testLine = isTest
     ? atTop
       ? ' Semana de test: anota tu marca; la ola vuelve a empezar la semana que viene con más exigencia.'
@@ -327,6 +327,22 @@ function lightEntriesFor(settings: SkillFocusSettings | undefined, skill: SkillF
       notes: `${skillLabel(skill, muKind)} · día de recuperación: técnica ligera (${step.label}), sin buscar fatiga ni marca. ${step.cue}`,
     },
   ];
+}
+
+/**
+ * El skill de una habilidad concreta un día (para un plan que dice él qué toca cada día): su paso de hoy o, en día suave, solo técnica ligera.
+ * `planLine` sustituye a la frase del reparto semanal. Vacío si la molestia lo impide.
+ */
+export function skillEntriesOf(
+  settings: SkillFocusSettings | undefined,
+  skill: SkillFocusKey,
+  dateIso: string,
+  isAvoided: (movementId: string) => boolean,
+  light: boolean,
+  planLine: string,
+): SessionBlockResult[] {
+  const entries = light ? lightEntriesFor(settings, skill, dateIso) : entriesFor(settings, skill, dateIso, planLine);
+  return entries.some((e) => isAvoided(e.movementId)) ? [] : entries;
 }
 
 /**

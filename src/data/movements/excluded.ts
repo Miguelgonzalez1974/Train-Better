@@ -25,3 +25,10 @@ const EXCLUDED_TEXT = /pistol/i;
 export function usesExcludedMovement(movementIds: readonly string[], text = ''): boolean {
   return movementIds.some(isExcludedMovement) || EXCLUDED_TEXT.test(text);
 }
+
+/** El atleta entrena solo: los WODs en parejas o por equipos tampoco se programan (siguen en el catálogo por el historial). */
+const TEAM_TEXT = /\bparejas?\b|\bpartner\b|\bequipos?\s+de\s+\d|\bpersonas\b|sincronizad|compa[nñ]er|you go, i go/i;
+
+export function isTeamWod(text: string): boolean {
+  return TEAM_TEXT.test(text);
+}

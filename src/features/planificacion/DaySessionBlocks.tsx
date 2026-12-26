@@ -18,6 +18,7 @@ import { resolveMovementDisplayName } from '../../data/movements';
 import { estimateBlockMinutes } from '../../lib/sessionDuration';
 import { sessionBus } from '../../lib/sessionBus';
 import { BlockStrip, stripItems } from './BlockStrip';
+import { WOD_WARMUP_SUBGROUP } from '../../engine/warmupSubgroups';
 
 export const BLOCK_ORDER: Block[] = ['warmup', 'strength', 'wod', 'oly', 'accessory', 'skill', 'cooldown'];
 /** En un día de test de nivel el WOD (el test) va antes de la fuerza. */
@@ -29,6 +30,30 @@ export function blockOrderOf(session: Pick<DailySession, 'levelTest' | 'planLabe
     return [...own, ...BLOCK_ORDER.filter((b) => b !== 'cooldown' && !own.includes(b)), 'cooldown'];
   }
   return session.levelTest ? TEST_BLOCK_ORDER : BLOCK_ORDER;
+}
+
+/** Una tarjeta del día: un tipo de bloque, o el calentamiento del WOD, que va aparte justo antes de él. */
+export interface BlockGroup {
+  key: string;
+  block: Block;
+  title?: string;
+  results: SessionBlockResult[];
+  entryIndices: number[];
+}
+
+/** Las tarjetas del día en orden, cada una con sus entradas y la posición de cada una en `session.blocks`. */
+export function blockGroupsOf(session: Pick<DailySession, 'levelTest' | 'planLabel' | 'blocks'>): BlockGroup[] {
+  const groupOf = (key: string, block: Block, keep: (e: SessionBlockResult) => boolean, title?: string): BlockGroup => {
+    const own = session.blocks.map((entry, index) => ({ entry, index })).filter(({ entry }) => entry.block === block && keep(entry));
+    return { key, block, ...(title ? { title } : {}), results: own.map((w) => w.entry), entryIndices: own.map((w) => w.index) };
+  };
+  const forWod = (e: SessionBlockResult) => e.subgroup === WOD_WARMUP_SUBGROUP;
+  const order = blockOrderOf(session);
+  const groups = order.map((block) => groupOf(block, block, block === 'warmup' ? (e) => !forWod(e) : () => true));
+  const wodWarmup = groupOf('wod-warmup', 'warmup', forWod, WOD_WARMUP_SUBGROUP);
+  const wodAt = order.indexOf('wod');
+  groups.splice(wodAt < 0 ? groups.length : wodAt, 0, wodWarmup);
+  return groups.filter((g) => g.results.length > 0);
 }
 
 /**
@@ -121,7 +146,7 @@ export function DaySessionBlocks({
   // orden) — se reinicia a "Sesión" al cambiar de día para no quedarse en Task de un día anterior.
   const [tab, setTab] = useState<'session' | 'task'>('session');
   // Todo plegado por defecto: un bloque abierto a la vez (al abrir otro se cierra el anterior), o todos con "Abrir todo".
-  const [openBlocks, setOpenBlocks] = useState<Set<Block>>(new Set());
+  const [openBlocks, setOpenBlocks] = useState<Set<string>>(new Set());
   const mainBlock = ((session.levelTest ? (['wod'] as Block[]) : (['strength', 'oly', 'wod'] as Block[])).find((b) => session.blocks.some((x) => x.block === b)));
   useEffect(() => {
     setTab('session');
@@ -176,10 +201,7 @@ export function DaySessionBlocks({
     );
   }
 
-  const blocksWithResults = blockOrderOf(session).map((block) => {
-    const withIndex = session.blocks.map((entry, index) => ({ entry, index })).filter(({ entry }) => entry.block === block);
-    return { block, results: withIndex.map((w) => w.entry), entryIndices: withIndex.map((w) => w.index) };
-  }).filter((group) => group.results.length > 0);
+  const blocksWithResults = blockGroupsOf(session);
 
   // Task no tiene sentido en edición (ahí se necesitan los bloques para poder tocarlos) ni si hoy no
   // hay ninguna nota de las que se sacaron de la tarjeta — en ese caso ni se muestra el interruptor.
@@ -217,15 +239,17 @@ export function DaySessionBlocks({
       ) : !editable ? (
         <div className="flex flex-col">
           <button
-            onClick={() => setOpenBlocks(openBlocks.size === blocksWithResults.length ? new Set() : new Set(blocksWithResults.map((g) => g.block)))}
+            onClick={() => setOpenBlocks(openBlocks.size === blocksWithResults.length ? new Set() : new Set(blocksWithResults.map((g) => g.key)))}
             className="mb-2 ml-auto block text-[11px] font-medium text-neutral-500 transition-colors duration-200 hover:text-neutral-300"
           >
             {openBlocks.size === blocksWithResults.length ? 'Cerrar todo' : 'Abrir todo'}
           </button>
-          {blocksWithResults.map(({ block, results, entryIndices }) => (
-            <Fragment key={block}>
+          {blocksWithResults.map(({ key, block, title, results, entryIndices }) => (
+            <Fragment key={key}>
             <SessionBlockCard
               block={block}
+              title={title}
+              cardKey={key}
               results={results}
               entryIndices={entryIndices}
               isLast={false}
@@ -238,18 +262,19 @@ export function DaySessionBlocks({
               indexMode={{
                 preview: <BlockPreview block={block} results={results} progress={progress} />,
                 strip: stripItems(block, results).length > 0 ? <BlockStrip block={block} results={results} /> : undefined,
-                open: openBlocks.has(block),
-                minutes: minutes[block],
+                open: openBlocks.has(key),
+                // El calentamiento partido en dos reparte sus minutos (1,5 por ejercicio, como en `sessionDuration`).
+                minutes: block === 'warmup' ? Math.max(1, Math.round(results.length * 1.5)) : minutes[block],
                 done: done[block],
                 skipped: skippedSet.has(block),
                 onToggle: () =>
                   setOpenBlocks((prev) => {
-                    if (prev.has(block)) {
+                    if (prev.has(key)) {
                       const next = new Set(prev);
-                      next.delete(block);
+                      next.delete(key);
                       return next;
                     }
-                    return new Set([block]);
+                    return new Set([key]);
                   }),
               }}
             />
@@ -264,10 +289,11 @@ export function DaySessionBlocks({
           ))}
         </div>
       ) : (
-        blocksWithResults.map(({ block, results, entryIndices }, index) => (
+        blocksWithResults.map(({ key, block, title, results, entryIndices }, index) => (
           <SessionBlockCard
-            key={block}
+            key={key}
             block={block}
+            title={title}
             results={results}
             entryIndices={entryIndices}
             isLast={index === blocksWithResults.length - 1}

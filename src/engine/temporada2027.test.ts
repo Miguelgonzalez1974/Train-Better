@@ -3,7 +3,7 @@ import { generateSessionForDate, planWeekLocks } from './generateSession';
 import { makeProfile } from './__fixtures';
 import { resolveMacrocyclePhase, totalMacrocycleWeeks } from './periodization';
 import { testNotice, upcomingTests } from './levelTestPlan';
-import { blockOrderOf } from '../features/planificacion/DaySessionBlocks';
+import { blockGroupsOf, blockOrderOf } from '../features/planificacion/DaySessionBlocks';
 import { roundToNearestPlate } from './oneRepMaxTables';
 import { TEMPORADA_END, TEMPORADA_START, TEMPORADA_WEEKS, temporadaDay, temporadaMonday, temporadaWeekAt } from './temporada2027';
 import { activateTemporada, backupBeforeTemporada, deactivateTemporada, isTemporadaActive } from './temporada2027Setup';
@@ -14,6 +14,9 @@ const profile = activateTemporada(base, '2026-12-26');
 const at = (iso: string): DailySession => generateSessionForDate(profile, [], new Date(`${iso}T12:00:00`), []);
 const of = (s: DailySession, block: string) => s.blocks.filter((b) => b.block === block);
 const order = (s: DailySession) => [...new Set(s.blocks.map((b) => b.block))].filter((b) => b === 'strength' || b === 'wod' || b === 'oly');
+/** El oly de trabajo, sin el calentamiento de barra. */
+const work = (s: DailySession) => of(s, 'oly').filter((b) => !b.subgroup);
+const ids = (s: DailySession, block: string) => of(s, block).map((b) => b.movementId);
 
 describe('Temporada 2027: el plan', () => {
   it('son 26 semanas del 4 de enero al 30 de junio', () => {
@@ -55,12 +58,12 @@ describe('Temporada 2027: las sesiones', () => {
     const lunes = at('2027-01-11');
     expect(lunes.planLabel).toBe('Semana 2 · Base');
     expect(of(lunes, 'strength')[0]).toMatchObject({ movementId: 'back-squat', sets: 5, reps: '8', loadKg: roundToNearestPlate(profile.prs.backSquat * 0.65) });
-    expect(of(lunes, 'oly')).toEqual([expect.objectContaining({ movementId: 'snatch', sets: 5, reps: '3', loadKg: roundToNearestPlate(profile.prs.snatch * 0.65) })]);
     expect(order(lunes)).toEqual(['strength', 'wod', 'oly']);
     expect(of(at('2027-01-12'), 'strength')[0].movementId).toBe('bench-press');
     expect(of(at('2027-01-13'), 'strength')[0].movementId).toBe('strict-press');
     expect(of(at('2027-01-15'), 'strength')[0]).toMatchObject({ movementId: 'deadlift', sets: 4 });
-    expect(of(at('2027-01-15'), 'oly').map((b) => b.movementId)).toEqual(['snatch', 'clean-and-jerk']);
+    expect(work(at('2027-01-15')).map((b) => b.movementId)).toEqual(['snatch', 'clean-and-jerk']);
+    expect(work(at('2027-01-13'))).toEqual([expect.objectContaining({ movementId: 'snatch', sets: 5, reps: '3', loadKg: roundToNearestPlate(profile.prs.snatch * 0.55) })]);
     const sabado = at('2027-01-16');
     expect(of(sabado, 'strength')[0].movementId).toBe('front-squat');
     expect(of(sabado, 'wod').length).toBeGreaterThan(0);
@@ -84,7 +87,7 @@ describe('Temporada 2027: las sesiones', () => {
   it('semana 1: máximos, con Fran, remo y 5 km como tests', () => {
     const lunes = at('2027-01-04');
     expect(of(lunes, 'strength')).toEqual([expect.objectContaining({ movementId: 'back-squat', format: 'Test 1RM' })]);
-    expect(of(lunes, 'oly')).toEqual([expect.objectContaining({ movementId: 'snatch', format: 'Test 1RM' })]);
+    expect(work(lunes)).toEqual([expect.objectContaining({ movementId: 'snatch', format: 'Test 1RM' })]);
     expect(of(lunes, 'wod')).toHaveLength(0);
     expect(order(lunes)).toEqual(['oly', 'strength']);
     expect(at('2027-01-05').levelTest).toEqual({ key: 'fran' });
@@ -97,7 +100,63 @@ describe('Temporada 2027: las sesiones', () => {
     expect(blockOrderOf(at('2027-01-04')).slice(0, 3)).toEqual(['warmup', 'oly', 'strength']);
     expect(blockOrderOf(at('2027-01-05')).slice(0, 4)).toEqual(['warmup', 'oly', 'strength', 'wod']);
     expect(blockOrderOf(at('2027-01-07')).slice(0, 3)).toEqual(['warmup', 'skill', 'wod']);
-    expect(blockOrderOf(at('2027-01-11')).slice(0, 4)).toEqual(['warmup', 'strength', 'wod', 'oly']);
+    expect(blockOrderOf(at('2027-01-11')).slice(0, 6)).toEqual(['warmup', 'skill', 'strength', 'wod', 'oly', 'accessory']);
+  });
+
+  it('el día entero: gimnasia, fuerza, calentamiento del WOD en su tarjeta, WOD, oly, accesorios y calma', () => {
+    for (const iso of ['2027-01-11', '2027-01-12', '2027-01-13', '2027-01-15']) {
+      expect(blockGroupsOf(at(iso)).map((g) => g.key), iso).toEqual(['warmup', 'skill', 'strength', 'wod-warmup', 'wod', 'oly', 'accessory', 'cooldown']);
+    }
+    expect(blockGroupsOf(at('2027-01-16')).map((g) => g.key)).toEqual(['warmup', 'strength', 'wod-warmup', 'wod', 'accessory', 'cooldown']);
+    const lunes = at('2027-01-11');
+    const groups = blockGroupsOf(lunes);
+    const ofWod = groups.find((g) => g.key === 'wod-warmup')!;
+    expect(ofWod.title).toBe('Calentamiento del WOD');
+    // Sube el pulso y acaba con los movimientos del WOD.
+    expect(ofWod.results[0].reps).toBe('2 min');
+    expect(ofWod.results.length).toBeGreaterThan(2);
+    expect(ofWod.results.every((b) => b.reps)).toBe(true);
+    expect(ofWod.entryIndices.map((i) => lunes.blocks[i])).toEqual(ofWod.results);
+    expect(groups.find((g) => g.key === 'warmup')!.results.some((b) => b.subgroup === 'General')).toBe(true);
+  });
+
+  it('gimnasia: handstand walk lunes y miércoles, muscle-up martes y viernes, las dos suaves el jueves y nada el sábado', () => {
+    const skills = (iso: string) => ids(at(iso), 'skill').join(' ');
+    for (const iso of ['2027-01-11', '2027-01-13']) expect(skills(iso), iso).toMatch(/handstand|wall|shoulder/);
+    for (const iso of ['2027-01-12', '2027-01-15']) expect(skills(iso), iso).toMatch(/muscle|pull|kip/);
+    const jueves = of(at('2027-01-14'), 'skill');
+    expect(jueves).toHaveLength(2);
+    expect(jueves.every((b) => b.notes?.includes('técnica ligera'))).toBe(true);
+    expect(of(at('2027-01-14'), 'accessory')).toHaveLength(0);
+    expect(of(at('2027-01-16'), 'skill')).toHaveLength(0);
+  });
+
+  it('lunes, complejo de snatch con su tirón; martes, de clean & jerk; sin mezclar', () => {
+    const [snatch, snatchPull] = work(at('2027-01-11'));
+    expect(snatch).toMatchObject({ format: 'Complejo', sets: 5, complex: { id: 'sn-tres-alturas' }, loadKg: roundToNearestPlate(profile.prs.snatch * 0.6) });
+    expect(snatch.setPlan?.map((s) => s.kg)).toEqual([0.56, 0.56, 0.56, 0.6, 0.6].map((p) => roundToNearestPlate(profile.prs.snatch * p)));
+    expect(snatchPull).toMatchObject({ movementId: 'snatch-pull', sets: 4, reps: '3', loadKg: roundToNearestPlate(profile.prs.snatch * 0.9) });
+    const [clean, cleanPull] = work(at('2027-01-12'));
+    expect(clean.complex?.id).toBe('cl-hang-escalera');
+    expect(cleanPull).toMatchObject({ movementId: 'clean-pull', loadKg: roundToNearestPlate(profile.prs.clean * 0.9) });
+    // El mismo mientras dura el bloque; en la semana suave, 3 series y sin tirón; en el pico, series sueltas.
+    expect(work(at('2027-01-18'))[0].complex?.id).toBe('sn-tres-alturas');
+    expect(work(at('2027-02-15'))).toEqual([expect.objectContaining({ sets: 3, format: 'Complejo' })]);
+    expect(work(at('2027-05-10'))[0].complex).toBeUndefined();
+  });
+
+  it('con molestia, el complejo que toca esa zona se cambia por series y los accesorios se filtran', () => {
+    const sore = { ...profile, painFlags: [{ id: 'p', area: 'rodilla' as const, createdDate: '2027-01-10', until: '2027-01-20' }] };
+    const s = generateSessionForDate(sore, [], new Date('2027-01-11T12:00:00'), []);
+    expect(work(s).every((b) => !b.complex)).toBe(true);
+    expect(ids(s, 'accessory')).not.toContain('reverse-lunge');
+  });
+
+  it('los accesorios completan lo del día', () => {
+    expect(ids(at('2027-01-11'), 'accessory')).toEqual(['romanian-deadlift', 'reverse-lunge', 'hollow-hold', 'side-plank-hold']);
+    expect(ids(at('2027-01-12'), 'accessory')).toContain('chest-supported-row');
+    expect(of(at('2027-02-15'), 'accessory').every((b) => b.sets === 2)).toBe(true);
+    expect(of(at('2027-01-04'), 'accessory')).toHaveLength(0);
   });
 
   it('los tests son los del plan y los de cada 4 semanas no salen pegados a ellos', () => {
@@ -118,9 +177,10 @@ describe('Temporada 2027: las sesiones', () => {
   });
 
   it('en la fase de fuerza el oly va en olas y la semana suave baja las series', () => {
-    const olas = of(at('2027-03-29'), 'oly')[0];
+    expect(work(at('2027-03-29'))[0].complex?.id).toBe('sn-pull-hang-ohs');
+    const olas = work(at('2027-03-31'))[0];
     expect(olas).toMatchObject({ waveSize: 3, sets: 6, reps: '3-2-1' });
-    expect(olas.setPlan?.[olas.setPlan.length - 1]?.kg).toBe(roundToNearestPlate(profile.prs.snatch * 0.75));
+    expect(olas.setPlan?.[olas.setPlan.length - 1]?.kg).toBe(roundToNearestPlate(profile.prs.snatch * 0.65));
     expect(of(at('2027-03-22'), 'strength')[0]).toMatchObject({ sets: 3, reps: '3' });
   });
 

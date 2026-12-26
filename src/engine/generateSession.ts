@@ -7,9 +7,9 @@ import {
   olyMovements,
   skillMovements,
 } from '../data/movements';
-import { usesExcludedMovement } from '../data/movements/excluded';
+import { isTeamWod, usesExcludedMovement } from '../data/movements/excluded';
 import { getSkillProgressionFor, skillProgressionStepAt, type SkillProgression } from '../data/movements/skillProgressions';
-import { buildSkillFocusEntries, SKILL_FOCUS_TARGETS, treeAdjustment, type SkillFocusSettings, type SkillResult } from './skillFocus';
+import { buildSkillFocusEntries, SKILL_FOCUS_TARGETS, skillEntriesOf, treeAdjustment, type SkillFocusSettings, type SkillResult } from './skillFocus';
 import { benchmarkHasExplicitScheme } from '../data/movements/benchmarkCompleteness';
 import type {
   AthleteProfile,
@@ -174,7 +174,17 @@ import {
 } from './painFlags';
 import { getRampFactor, isWodRampActive } from './intensityRamp';
 import { TEMPORADA_BLOCK_LABEL, TEMPORADA_ID, temporadaDay } from './temporada2027';
-import { temporadaGymTestBlocks, temporadaOlyBlock, temporadaReason, temporadaStrengthBlock } from './temporada2027Blocks';
+import {
+  temporadaAccessoryBlocks,
+  temporadaComplex,
+  temporadaComplexBlocks,
+  temporadaGymTestBlocks,
+  temporadaOlyBlock,
+  temporadaOlyPrep,
+  temporadaReason,
+  temporadaStrengthBlock,
+} from './temporada2027Blocks';
+import { WOD_WARMUP_SUBGROUP } from './warmupSubgroups';
 
 export { OLY_ROOT_PR_MAP, resolveOlyPRKey, resolveStrengthPRKey, resolveVariantPRKey, STRENGTH_ROOT_PR_MAP } from './prResolution';
 
@@ -1844,8 +1854,8 @@ function findRetestCandidate(
     const benchmarkId = entry.movementIds.find((id) => id.startsWith('benchmark:'))?.replace('benchmark:', '');
     if (!benchmarkId) continue;
     const wod = benchmarkWorkouts.find((w) => w.id === benchmarkId);
-    // Un benchmark con un movimiento excluido (pistol) no se vuelve a servir, así que tampoco cuenta como retest pendiente.
-    if (!wod || wod.category === 'custom' || usesExcludedMovement(wod.movements, wod.format)) continue;
+    // Un benchmark con un movimiento excluido (pistol) o en equipo no se vuelve a servir, así que tampoco cuenta como retest pendiente.
+    if (!wod || wod.category === 'custom' || usesExcludedMovement(wod.movements, wod.format) || isTeamWod(wod.format)) continue;
     lastAttempt.set(benchmarkId, { date: entry.date, result: entry.wodResult });
   }
   if (lastAttempt.size === 0) return null;
@@ -2377,7 +2387,8 @@ function buildWodBlock(
     // Aviso de molestia: un benchmark es una pieza unica de formato fijo, asi que si lleva algo que el aviso
     // evita (comba, carrera, saltos, sentadillas con rodilla...) no se sirve — ni el bloqueado, ni el retest, ni
     // el sembrado —: se elige otro, y si ninguno vale, hoy es un WOD generado que ya respeta el aviso.
-    const isUsable = (w: BenchmarkWorkout) => !usesExcludedMovement(w.movements, w.format) && !benchmarkConflictsWithPain(w, painAvoided, getMovementById);
+    const isUsable = (w: BenchmarkWorkout) =>
+      !usesExcludedMovement(w.movements, w.format) && !isTeamWod(w.format) && !benchmarkConflictsWithPain(w, painAvoided, getMovementById);
     const rawRetest = !isTaper ? findRetestCandidate(history) : null;
     const retestCandidate = rawRetest && isUsable(rawRetest.wod) ? rawRetest : null;
     const isRetestDue = retestCandidate ? benchmarkDaysSince(history, retestCandidate.prevDate) >= RETEST_INTERVAL : false;
@@ -3840,6 +3851,38 @@ function buildWarmupBlock(
 }
 
 /**
+ * Calentamiento de un día de la temporada, en dos partes: el general al principio (activación y patrón de hoy) y el del WOD aparte, justo
+ * antes de él (pulso, movimientos parecidos y los del WOD hasta su peso). Sin movimientos con los que hacer la rampa solo queda el general.
+ */
+function buildSeasonWarmup(
+  strengthPattern: MovementPattern,
+  recentIds: Set<string>,
+  wodRamp: WodRampInfo | null,
+  avoidedPatterns: Set<MovementPattern>,
+  prehab: PrehabNeed[],
+): { warmupBlock: SessionBlockResult[]; wodWarmup: SessionBlockResult[] } {
+  const warmupBlock = buildWarmupBlock(strengthPattern, recentIds, null, avoidedPatterns, prehab).map((b) =>
+    b.subgroup === 'Específico del WOD' ? { ...b, subgroup: 'General', notes: 'Sube temperatura y activa el patrón de hoy antes de la gimnasia y la barra.' } : b,
+  );
+  // Solo la rampa de verdad lleva dosis; sin ella lo «específico» sería otro general.
+  const wodWarmup = buildWarmupBlock(strengthPattern, recentIds, wodRamp, avoidedPatterns)
+    .filter((b) => b.subgroup === 'Específico del WOD' && b.reps !== undefined)
+    .map((b) => ({ ...b, subgroup: WOD_WARMUP_SUBGROUP }));
+  // Un WOD solo de cardio no tiene rampa de movimientos: se sube el pulso en lo mismo que va a tocar.
+  const cardio = wodRamp?.movementIds.find((id) => getMovementById(id)?.pattern === 'monostructural');
+  if (wodWarmup.length === 0 && cardio) {
+    wodWarmup.push({
+      block: 'warmup',
+      movementId: cardio,
+      subgroup: WOD_WARMUP_SUBGROUP,
+      reps: '4 min de suave a ritmo de WOD',
+      notes: 'Vienes parado de la fuerza: sube el pulso poco a poco y acaba con dos aceleraciones de 15 s.',
+    });
+  }
+  return { warmupBlock, wodWarmup };
+}
+
+/**
  * Prep de barra Burgener (arranque o envion) para los dias de olimpico de un programa de fuerza
  * (haltero / mayhem): `buildWarmupBlock` solo cubre el patron general, asi que en un dia de snatch o
  * clean se antepone la secuencia Burgener real con PVC — down&up, codos altos, muscle snatch, snatch
@@ -4577,17 +4620,26 @@ function generateDailySessionCore(
             true,
           )
         : null;
-    const recoverySkillBlock = thursdaySkill ?? buildRecoverySkillBlock(recentIds, avoidedPatterns);
+    // En la temporada manda el plan: el jueves, las dos habilidades en versión ligera.
+    const seasonSkills =
+      temporada && !comp?.recoverySession
+        ? temporada.skills.flatMap((skill) =>
+            skillEntriesOf(profile.skillFocus, skill, dateIso, (id) => avoidsMovement(avoidedPatterns, getMovementById(id)!), true, ''),
+          )
+        : null;
+    const recoverySkillBlock = seasonSkills ?? thursdaySkill ?? buildRecoverySkillBlock(recentIds, avoidedPatterns);
     // El día de recuperación activa (calendario de 6) lleva además el remate de brazos: bajo SNC,
     // aislado, sin robar sitio a los días principales. En un día rojo no: hoy no se añade nada.
-    const armsBlock = naturalRecovery ? buildArmsBlock(avoidedPatterns) : [];
+    // En la temporada tampoco: el jueves es suave de verdad.
+    const armsBlock = naturalRecovery && !temporada ? buildArmsBlock(avoidedPatterns) : [];
     const cooldownBlock = buildCooldownBlock(dayPlan.strengthPattern, recentIds, avoidedPatterns);
 
     return {
       date: dateIso,
       mesocycleWeek: calendarWeek,
       isRestDay: false,
-      blocks: [...warmupBlock, ...recoveryWodBlock, ...recoverySkillBlock, ...armsBlock, ...cooldownBlock],
+      // En la temporada la gimnasia va siempre al principio, con la cabeza fresca.
+      blocks: [...warmupBlock, ...(temporada ? [...recoverySkillBlock, ...recoveryWodBlock] : [...recoveryWodBlock, ...recoverySkillBlock]), ...armsBlock, ...cooldownBlock],
       ...(light ? { dayLight: light, coachReasons: [lightReason(light, { push: false, hasAccessory: false })] } : {}),
       ...(planLabel ? { planLabel } : {}),
       ...(() => {
@@ -4783,12 +4835,13 @@ function generateDailySessionCore(
   // consecutivos. Accesorios: 2 días de menor carga (no en un día ligero, que ya prioriza el WOD).
   // Core: hasta 3 días no consecutivos, puede solaparse con skill/accesorios. Brazos: 2º día de
   // accesorios cuando no hay día de recuperación (calendarios de 3-5 días).
-  const skillToday = !temporada?.isTest && SKILL_DAY_INDICES[n].includes(idx);
+  // En la temporada la gimnasia, los accesorios y el core vienen escritos en el plan (ver `temporada2027.ts`).
+  const skillToday = !temporada && SKILL_DAY_INDICES[n].includes(idx);
   // Con el split semanal cada dia de fuerza ya lleva su complemento (A2), asi que el bloque de accesorios completo
   // queda para el ultimo dia de entreno de la semana (el sabado de 6 dias, que sigue como antes).
   const accessoryDays = weeklySplit ? [n - 1] : ACCESSORY_DAY_INDICES[n];
-  const accessoryToday = !technicalLight && !temporada?.isTest && accessoryDays.includes(idx);
-  const coreToday = !levelTest && !temporada?.isTest && CORE_DAY_INDICES[n].includes(idx);
+  const accessoryToday = !technicalLight && !temporada && accessoryDays.includes(idx);
+  const coreToday = !levelTest && !temporada && CORE_DAY_INDICES[n].includes(idx);
   const armsToday = accessoryToday && n < 6 && idx === accessoryDays[accessoryDays.length - 1];
 
   // Control de dosis por acumulación: si hoy caen varios bloques secundarios, se recortan un poco el
@@ -4974,10 +5027,22 @@ function generateDailySessionCore(
   );
   const { blocks: strengthBlock, pattern: trainedStrengthPattern, reasons: strengthReasons } = strengthResult;
 
+  const buildSeasonOly = (): SessionBlockResult[] => {
+    if (!temporada || temporada.oly.length === 0) return [];
+    const work = temporada.oly.flatMap((o) => {
+      const ctx = seasonCtx('olyLift', olyRampFactor);
+      const complex = temporadaComplex(o);
+      // Un complejo con algún paso que toque la molestia se cambia por las series sueltas del levantamiento.
+      return complex && complex.steps.every((s) => !avoidsMovement(avoidedPatterns, getMovementById(s.movementId)!))
+        ? temporadaComplexBlocks(o, complex, ctx, (id) => getMovementById(id)?.name ?? id)
+        : [temporadaOlyBlock(o, ctx)];
+    });
+    return [...temporadaOlyPrep(temporada.oly[0], !temporada.olyFirst), ...work];
+  };
   const seasonOly = temporada
     ? temporada.oly.length > 0 && avoidedPatterns.has('olyLift')
       ? { blocks: [] as SessionBlockResult[], reasons: ['Oly saltado hoy — tienes un aviso de molestia activo que afecta a hombro o cadera.'] }
-      : { blocks: temporada.oly.map((o) => temporadaOlyBlock(o, seasonCtx('olyLift', olyRampFactor), !temporada.olyFirst)), reasons: [] as string[] }
+      : { blocks: buildSeasonOly(), reasons: [] as string[] }
     : null;
   const { blocks: olyBlock, reasons: olyReasons } = seasonOly ?? (strengthOnlyDay ? { blocks: [] as SessionBlockResult[], reasons: [] as string[] } : buildOlyBlock(
     dayPlan,
@@ -5023,7 +5088,17 @@ function generateDailySessionCore(
   const accessoryExclude = new Set([...recentIds, ...strengthBlock.map((b) => b.movementId)]);
   // El patron con margen del diagnostico refuerza el accesorio dos dias a la semana (los dias de entreno impares).
   const emphasisAccessoryRole = emphasisNow?.pattern && accessoryToday && dayPlan.trainingDayIndex % 2 === 1 ? ACCESSORY_ROLE_FOR_PATTERN[emphasisNow.pattern] : undefined;
-  const accessoryWork = accessoryToday
+  // Temporada: los accesorios y el core escritos para hoy; en ámbar, solo los dos primeros.
+  const seasonAccessory = temporada
+    ? temporadaAccessoryBlocks(
+        temporada.accessory
+          // Sin repetir lo que ya va en superserie con la fuerza.
+          .filter((a) => !avoidsMovement(avoidedPatterns, getMovementById(a.movementId)!) && !strengthBlock.some((b) => b.movementId === a.movementId))
+          .slice(0, amberToday ? 2 : undefined),
+        (id) => suggestAccessoryLoadKg(id, { prs: profile.prs, bodyweightKg: latestBodyweightKg(profile.bodyweightLog), week, loadFactor: 1, doseLoad: 1 }),
+      )
+    : null;
+  const accessoryWork = seasonAccessory ?? (accessoryToday
     ? buildAccessoryBlock(
         trainedStrengthPattern,
         accessoryExclude,
@@ -5038,7 +5113,7 @@ function generateDailySessionCore(
         soreRoleLevels(soreZonesToday),
         emphasisAccessoryRole,
       )
-    : [];
+    : []);
   const wodKindOut: { kind?: WodFormatKind; reasons?: string[]; lockSkipped?: boolean } = { reasons: [] };
   // En la semana de tests solo hay WOD los días que el WOD es el test.
   const wodBlockRaw = strengthOnlyDay || (temporada?.isTest && !seasonTest) ? [] : withWodVariant(macro.id, dateIso, () => buildWodBlock(
@@ -5092,6 +5167,17 @@ function generateDailySessionCore(
   for (const [pattern, factor] of painReintro) if (factor < SKILL_REINTRO_MIN_FACTOR) skillAvoided.add(pattern);
   const skillBlock = temporada?.gymTest
     ? temporadaGymTestBlocks().filter((b) => !avoidsMovement(skillAvoided, getMovementById(b.movementId)!))
+    : temporada
+    ? temporada.skills.flatMap((skill) =>
+        skillEntriesOf(
+          profile.skillFocus,
+          skill,
+          dateIso,
+          (id) => avoidsMovement(skillAvoided, getMovementById(id)!),
+          Boolean(temporada.lightSkills),
+          'Unos 10 minutos, fresco y antes de la barra.',
+        ),
+      )
     : skillToday
     ? buildSkillBlock(history, goals, skillAvoided, date, { settings: profile.skillFocus, slot: skillSlotOf(n, idx), thursday: getWeekdayIndex(date) === 3 })
     : [];
@@ -5099,7 +5185,9 @@ function generateDailySessionCore(
   // estiramientos genericos — ver `buildWarmupBlock`. En dia de benchmark el WOD es una pieza unica
   // conocida, asi que no hay rampa y cae al calentamiento clasico.
   const wodRamp = wodRampOf(wodBlock);
-  const warmupBlock = buildWarmupBlock(trainedStrengthPattern, recentIds, wodRamp, avoidedPatterns, prehab);
+  const { warmupBlock, wodWarmup } = temporada
+    ? buildSeasonWarmup(trainedStrengthPattern, recentIds, wodRamp, avoidedPatterns, prehab)
+    : { warmupBlock: buildWarmupBlock(trainedStrengthPattern, recentIds, wodRamp, avoidedPatterns, prehab), wodWarmup: [] as SessionBlockResult[] };
   const cooldownBlock = buildCooldownBlock(trainedStrengthPattern, recentIds, avoidedPatterns);
 
   // Mismos fragmentos ya visibles en cada bloque, deduplicados (fuerza y oly casi siempre comparten
@@ -5168,7 +5256,7 @@ function generateDailySessionCore(
       : undefined;
   const wodTargetForReason = wodBlock.find((b) => b.wodTarget?.calibration !== undefined)?.wodTarget;
   const accessoryFamilyReason =
-    accessoryWork.length > 0
+    accessoryWork.length > 0 && !temporada
       ? `El accesorio complementa lo que menos has trabajado esta semana: ${STRENGTH_FAMILY_LABEL[leastTrainedFamily(microPlan.strengthPattern)]}.`
       : undefined;
   const accessoryLoadReason = accessoryWork.some((b) => b.loadKg !== undefined)
@@ -5235,15 +5323,19 @@ function generateDailySessionCore(
     isRestDay: false,
     blocks: [
       ...warmupBlock,
-      ...(temporada?.gymTest ? skillBlock : []),
-      // En la temporada el orden lo marca el plan: el oly va después del WOD salvo en el día pesado del pico y en los tests.
+      // En la temporada el orden lo marca el plan: la gimnasia al principio, el calentamiento del WOD justo antes de él y el oly
+      // después, salvo en el día pesado del pico y en los tests.
       ...(temporada
-        ? temporada.olyFirst
-          ? [...olyBlock, ...strengthBlock, ...wodBlock]
-          : [...strengthBlock, ...wodBlock, ...olyBlock]
+        ? [
+            ...skillBlock,
+            ...(temporada.olyFirst ? [...olyBlock, ...strengthBlock] : strengthBlock),
+            ...wodWarmup,
+            ...wodBlock,
+            ...(temporada.olyFirst ? [] : olyBlock),
+          ]
         : [...(levelTest ? [...wodBlock, ...strengthBlock] : [...strengthBlock, ...wodBlock]), ...olyBlock]),
       ...accessoryBlock,
-      ...(temporada?.gymTest ? [] : skillBlock),
+      ...(temporada ? [] : skillBlock),
       ...cooldownBlock,
     ],
     ...(planLabel ? { planLabel } : {}),

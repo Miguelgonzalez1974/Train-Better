@@ -35,7 +35,7 @@ import { costOfSrpe } from '../../engine/energy';
 import { dayHeart, dayHeartSummary } from '../../engine/wodHeart';
 import { useWodHeart } from './WodHeartCard';
 import { useVisibleViewport } from '../../lib/useVisibleViewport';
-import { blockOrderOf } from './DaySessionBlocks';
+import { blockGroupsOf } from './DaySessionBlocks';
 import { groupWodByPart } from './wodPartGroups';
 import { WodResultBig } from './WodResultBig';
 import { describeWodIntervals, wodIntervalsOf } from '../../engine/wodIntervals';
@@ -96,7 +96,7 @@ type Indexed = { entry: SessionBlockResult; index: number };
 
 type Card =
   | { kind: 'start'; key: string }
-  | { kind: 'list'; key: string; block: Block; entries: Indexed[] }
+  | { kind: 'list'; key: string; block: Block; entries: Indexed[]; title?: string }
   | { kind: 'lift'; key: string; block: 'strength' | 'oly'; entry: SessionBlockResult; index: number; plan: LiftPlan; ordinal: number; total: number }
   | { kind: 'wod'; key: string; part: 1 | 2; entries: Indexed[] }
   | { kind: 'end'; key: string };
@@ -214,9 +214,9 @@ export function ReviewDeck(p: ReviewDeckProps) {
 
   const cards = useMemo<Card[]>(() => {
     const out: Card[] = [{ kind: 'start', key: 'start' }];
-    for (const block of blockOrderOf(session)) {
-      const entries = session.blocks.map((entry, index) => ({ entry, index })).filter((e) => e.entry.block === block);
-      if (entries.length === 0) continue;
+    for (const group of blockGroupsOf(session)) {
+      const { block, title } = group;
+      const entries = group.results.map((entry, k) => ({ entry, index: group.entryIndices[k] }));
       if (block === 'wod') {
         for (const g of groupWodByPart(entries.map((e) => e.entry), entries.map((e) => e.index))) {
           out.push({ kind: 'wod', key: `wod-${g.part ?? 1}`, part: g.part ?? 1, entries: g.entries.map((entry, k) => ({ entry, index: g.indices![k] })) });
@@ -226,7 +226,7 @@ export function ReviewDeck(p: ReviewDeckProps) {
         lifts.forEach((l, i) => out.push({ kind: 'lift', key: `${block}-${l.plan.mid}`, block, entry: l.entry, index: l.index, plan: l.plan, ordinal: i + 1, total: lifts.length }));
         if (lifts.length === 0) out.push({ kind: 'list', key: `${block}-list`, block, entries: entries.filter((e) => !e.entry.subgroup) });
       } else {
-        out.push({ kind: 'list', key: `${block}-list`, block, entries });
+        out.push({ kind: 'list', key: `${group.key}-list`, block, entries, title });
       }
     }
     out.push({ kind: 'end', key: 'end' });
@@ -415,7 +415,7 @@ export function ReviewDeck(p: ReviewDeckProps) {
               const th = cardTheme(c);
               const block: Block = c.kind === 'wod' ? 'wod' : c.kind === 'lift' || c.kind === 'list' ? c.block : 'warmup';
               const Icon = BLOCK_ICON[block];
-              const title = c.kind === 'lift' ? (c.entry.complex?.name ?? resolveName(c.entry.movementId)) : c.kind === 'wod' ? (c.part === 2 || p.scoreTypes[2] ? `WOD · parte ${c.part}` : 'WOD') : th.label;
+              const title = c.kind === 'lift' ? (c.entry.complex?.name ?? resolveName(c.entry.movementId)) : c.kind === 'wod' ? (c.part === 2 || p.scoreTypes[2] ? `WOD · parte ${c.part}` : 'WOD') : c.kind === 'list' && c.title ? c.title : th.label;
               return (
                 <button key={c.key} onClick={() => goTo(i)} className="flex min-h-[5.5rem] flex-col items-center justify-center gap-1.5 rounded-2xl px-2 py-3 text-center transition-transform active:scale-[0.97]" style={{ background: `${th.accent}26`, color: th.accent }}>
                   <Icon size={26} strokeWidth={2.3} aria-hidden />
@@ -514,7 +514,7 @@ export function ReviewDeck(p: ReviewDeckProps) {
     const done = indices.filter((index) => !undone.has(index)).length;
     return (
       <>
-        {header(th.label, th.accent, BLOCK_ICON[c.block], `${done} de ${indices.length}`)}
+        {header(c.title ?? th.label, th.accent, BLOCK_ICON[c.block], `${done} de ${indices.length}`)}
         <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto px-5 pb-3 pt-3" data-testid="review-checklist">
           {c.entries.map((e, k) => {
             const on = !undone.has(e.index);

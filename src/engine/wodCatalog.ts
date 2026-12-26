@@ -1,7 +1,7 @@
 import type { BenchmarkWorkout, Movement } from '../data/movements/types';
 import { benchmarkWorkouts, getMovementById } from '../data/movements';
 import { benchmarkHasExplicitScheme } from '../data/movements/benchmarkCompleteness';
-import { usesExcludedMovement } from '../data/movements/excluded';
+import { isTeamWod, usesExcludedMovement } from '../data/movements/excluded';
 import { libraryWods, type LibraryWod } from '../data/library/libraryWods';
 import type { PainArea } from '../data/athlete/types';
 import { benchmarkConflictsWithPain, getAvoidedPatterns } from './painFlags';
@@ -27,7 +27,7 @@ export type CatalogFormat = 'forTime' | 'amrap' | 'emom' | 'interval' | 'ladder'
 export type DurationBasis = 'cap' | 'goal' | 'header' | 'format' | 'tag' | 'estimate';
 const DECLARED_BASIS: DurationBasis[] = ['cap', 'goal', 'header', 'format'];
 
-export type ExclusionReason = 'movimientos-desconocidos' | 'sin-pauta-clara' | 'varias-partes' | 'movimiento-excluido' | 'sin-duracion';
+export type ExclusionReason = 'movimientos-desconocidos' | 'sin-pauta-clara' | 'varias-partes' | 'movimiento-excluido' | 'sin-duracion' | 'en-equipo';
 
 export interface CatalogWod {
   /** `lib:<id>` (biblioteca PushJerk) o `bm:<id>` (catálogo de benchmarks/programaciones). */
@@ -251,6 +251,7 @@ function fromLibrary(w: LibraryWod): CatalogWod {
     goal !== null ? { min: goal, basis: 'goal' } : header !== null ? { min: header, basis: 'header' } : estimated !== null ? { min: estimated, basis: 'estimate' } : { min: null, basis: null };
   const info = analyse(w.lines.map(([id]) => id), []);
   const extra: ExclusionReason[] = usesExcludedMovement(info.movementIds, w.original) ? ['movimiento-excluido'] : [];
+  if (isTeamWod(w.original)) extra.push('en-equipo');
   return finish(
     {
       id: `lib:${w.id}`,
@@ -276,6 +277,7 @@ function fromBenchmark(w: BenchmarkWorkout): CatalogWod {
   if (!benchmarkHasExplicitScheme(w)) extra.push('sin-pauta-clara');
   if (MULTI_PART.test(w.format)) extra.push('varias-partes');
   if (usesExcludedMovement(w.movements, w.format)) extra.push('movimiento-excluido');
+  if (isTeamWod(w.format)) extra.push('en-equipo');
   return finish(
     {
       id: `bm:${w.id}`,
@@ -354,7 +356,7 @@ const DOMAINS: WodDomain[] = ['weighted', 'gymnastics', 'monostructural'];
 
 export function summarizeCatalog(catalog: CatalogWod[]): CatalogCoverage {
   const bySource = Object.fromEntries(WOD_SOURCES.map((s) => [s, { total: 0, usable: 0 }])) as CatalogCoverage['bySource'];
-  const exclusions = { 'movimientos-desconocidos': 0, 'sin-pauta-clara': 0, 'varias-partes': 0, 'movimiento-excluido': 0, 'sin-duracion': 0 } as CatalogCoverage['exclusions'];
+  const exclusions = { 'movimientos-desconocidos': 0, 'sin-pauta-clara': 0, 'varias-partes': 0, 'movimiento-excluido': 0, 'sin-duracion': 0, 'en-equipo': 0 } as CatalogCoverage['exclusions'];
   const energyByDomain = Object.fromEntries(ENERGIES.map((e) => [e, Object.fromEntries(DOMAINS.map((d) => [d, 0]))])) as CatalogCoverage['energyByDomain'];
   const buckets = Object.fromEntries(DURATION_BUCKETS.map((b) => [b, 0])) as CatalogCoverage['durationBuckets'];
   const unresolved = new Map<string, number>();

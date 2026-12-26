@@ -1407,10 +1407,16 @@ interface SessionBlockCardProps {
   clockScope?: ClockScope;
   /** Sin el botón del crono: la tarjeta es solo para leerla (una sesión apartada). */
   noClock?: boolean;
+  /** Otro nombre para la tarjeta (el «Calentamiento del WOD»); sin él, el del bloque. */
+  title?: string;
+  /** Con dos tarjetas del mismo bloque, la que la distingue. */
+  cardKey?: string;
 }
 
 export function SessionBlockCard({
   block,
+  title,
+  cardKey,
   results,
   isLast,
   entryIndices,
@@ -1427,7 +1433,8 @@ export function SessionBlockCard({
 }: SessionBlockCardProps) {
   if (results.length === 0) return null;
   const asIndex = Boolean(indexMode) && !editable;
-  const { label, Icon, accent, color } = BLOCK_META[block];
+  const { label: blockLabel, Icon, accent, color } = BLOCK_META[block];
+  const label = title ?? blockLabel;
   const accentClasses = ACCENT_CLASSES[accent];
   const isBenchmarkWod = block === 'wod' && results[0].movementId.startsWith('benchmark:');
   // Un dia de doble WOD trae dos partes en el mismo bloque: se pintan como dos tarjetas con el descanso en medio.
@@ -1460,7 +1467,7 @@ export function SessionBlockCard({
     // En la lista del día cada bloque es una tarjeta: su color en la tesela y la etiqueta, los minutos y un círculo de estado (✓ si ya está hecho);
     // el abierto lleva un borde de su color. En edición sigue la lista de siempre.
     <div
-      data-testid={asIndex ? `block-card-${block}` : undefined}
+      data-testid={asIndex ? `block-card-${cardKey ?? block}` : undefined}
       className={
         asIndex
           ? `mb-2.5 rounded-2xl border bg-white/[0.045] px-4 transition-opacity duration-200 ${indexMode?.done && !indexMode.open ? 'opacity-60' : ''}`

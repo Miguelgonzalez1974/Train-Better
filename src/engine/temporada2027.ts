@@ -134,6 +134,16 @@ export interface TemporadaOly {
   /** Olas 3-2-1 (dos olas); `pct` es el de la última serie. */
   waves?: boolean;
   max?: boolean;
+  /** Complejo del bloque (`data/complexes.ts`): sustituye a las series; `sets` y `reps` son las de reserva si una molestia lo quita. */
+  complexId?: string;
+  /** Tirón después del complejo, al % del 1RM. */
+  pullPct?: number;
+}
+
+export interface TemporadaAccessory {
+  movementId: string;
+  sets: number;
+  reps: string;
 }
 
 export interface TemporadaDay {
@@ -148,7 +158,35 @@ export interface TemporadaDay {
   testWod?: 'fran' | 'row2k' | 'run5k';
   /** Jueves de tests: muscle-ups seguidos y metros de handstand walk. */
   gymTest?: boolean;
+  /** Gimnasia del principio, unos 10 minutos (`hsw` handstand walk, `mu` muscle-up). */
+  skills: ('hsw' | 'mu')[];
+  /** La gimnasia de hoy es técnica suave (jueves). */
+  lightSkills?: boolean;
+  /** Accesorios y core que completan lo del día. */
+  accessory: TemporadaAccessory[];
 }
+
+// Cada habilidad 3 días: handstand walk lunes y miércoles, muscle-up martes y viernes, y las dos suaves el jueves.
+const SKILLS_BY_WEEKDAY: TemporadaDay['skills'][] = [['hsw'], ['mu'], ['hsw'], ['hsw', 'mu'], ['mu'], []];
+
+/** Un complejo por bloque: lunes de snatch y martes de clean & jerk, sin mezclar, y el mismo mientras dura el bloque. */
+const COMPLEX_BY_BLOCK: Partial<Record<TemporadaBlock, { snatch: string; 'clean-and-jerk': string; pull: number }>> = {
+  base: { snatch: 'sn-tres-alturas', 'clean-and-jerk': 'cl-hang-escalera', pull: 90 },
+  tecnica: { snatch: 'sn-pausa', 'clean-and-jerk': 'cl-clean-2jerk', pull: 95 },
+  santa: { snatch: 'sn-pausa', 'clean-and-jerk': 'cl-clean-2jerk', pull: 0 },
+  fuerza: { snatch: 'sn-pull-hang-ohs', 'clean-and-jerk': 'cl-clasico', pull: 100 },
+};
+
+const acc = (movementId: string, sets: number, reps: string): TemporadaAccessory => ({ movementId, sets, reps });
+
+const ACCESSORY_BY_WEEKDAY: TemporadaAccessory[][] = [
+  [acc('romanian-deadlift', 3, '10'), acc('reverse-lunge', 3, '8 por pierna'), acc('hollow-hold', 3, '30 s'), acc('side-plank-hold', 3, '30 s por lado')],
+  [acc('chest-supported-row', 4, '10'), acc('face-pull', 3, '15'), acc('overhead-triceps-extension', 3, '12')],
+  [acc('strict-pull-up', 4, '5-8'), acc('lateral-raise', 3, '12-15'), acc('dead-bug', 3, '10 por lado')],
+  [],
+  [acc('pallof-press', 3, '10 por lado'), acc('farmers-carry', 3, '40 m'), acc('ab-wheel-rollout', 3, '8-10')],
+  [acc('ghd-hip-extension', 3, '12'), acc('hanging-leg-raise', 3, '10'), acc('band-pull-apart', 3, '20')],
+];
 
 const lift = (movementId: TemporadaLift['movementId'], sets: number, reps: number, pct: number): TemporadaLift => ({ movementId, sets, reps, pct });
 const maxLift = (movementId: TemporadaLift['movementId']): TemporadaLift => ({ movementId, sets: 0, reps: 1, pct: 100, max: true });
@@ -163,13 +201,27 @@ function olySet(week: TemporadaWeek, movementId: TemporadaOly['movementId'], pct
   return { ...base, sets: week.n === 24 ? 4 : 6, reps: 1 };
 }
 
+/** El oly de lunes (snatch) y martes (clean & jerk): el complejo del bloque, algo más ligero que las series sueltas. */
+function olyComplex(week: TemporadaWeek, movementId: TemporadaOly['movementId'], pct: number): TemporadaOly {
+  const block = COMPLEX_BY_BLOCK[week.block];
+  if (!block) return olySet(week, movementId, pct);
+  return {
+    movementId,
+    pct: pct - 5,
+    sets: week.soft ? 3 : 5,
+    reps: 2,
+    complexId: block[movementId],
+    ...(week.soft || !block.pull ? {} : { pullPct: block.pull }),
+  };
+}
+
 /** Qué toca un día de la temporada; `null` si la fecha no es de la temporada o es domingo. */
 export function temporadaDay(dateIso: string): TemporadaDay | null {
   const week = temporadaWeekAt(dateIso);
   if (!week) return null;
   const weekday = daysFrom(TEMPORADA_START, dateIso) % 7; // 0 = lunes
   if (weekday === 6) return null;
-  const empty: TemporadaDay = { week, isTest: false, strength: [], oly: [], olyFirst: false };
+  const empty: TemporadaDay = { week, isTest: false, strength: [], oly: [], olyFirst: false, skills: [], accessory: [] };
 
   const holiday = TEMPORADA_HOLIDAYS[dateIso];
   if (holiday) return { ...empty, rest: `Festivo (${holiday}): hoy movilidad. No se recupera nada, el plan sigue mañana.` };
@@ -185,6 +237,7 @@ export function temporadaDay(dateIso: string): TemporadaDay | null {
       case 2:
         return { ...test, oly: [{ movementId: 'snatch', sets: 4, reps: 2, pct: 65 }] };
       case 3:
+        // La gimnasia del jueves de tests es el propio máximo (`gymTest`).
         return { ...test, testWod: 'row2k', gymTest: true };
       case 4:
         return { ...test, strength: [maxLift('deadlift'), maxLift('strict-press')] };
@@ -200,22 +253,30 @@ export function temporadaDay(dateIso: string): TemporadaDay | null {
   const olyFirst = heavyDay === weekday;
   const main = olyFirst ? week.olyPct : afterWod;
 
+  const day: TemporadaDay = {
+    ...empty,
+    skills: SKILLS_BY_WEEKDAY[weekday],
+    ...(weekday === 3 ? { lightSkills: true } : {}),
+    // En las semanas suaves, dos series de cada accesorio.
+    accessory: ACCESSORY_BY_WEEKDAY[weekday].map((a) => (week.soft ? { ...a, sets: 2 } : a)),
+  };
+
   switch (weekday) {
     case 0:
-      return { ...empty, strength: [lift('back-squat', sets, reps, pct)], oly: [olySet(week, 'snatch', main)], olyFirst };
+      return { ...day, strength: [lift('back-squat', sets, reps, pct)], oly: [olyComplex(week, 'snatch', main)], olyFirst };
     case 1:
-      return { ...empty, strength: [lift('bench-press', sets, reps, pct)], oly: [olySet(week, 'clean-and-jerk', main)], olyFirst };
+      return { ...day, strength: [lift('bench-press', sets, reps, pct)], oly: [olyComplex(week, 'clean-and-jerk', main)], olyFirst };
     case 2:
-      return { ...empty, strength: [lift('strict-press', sets, reps, pct)], oly: [olySet(week, 'snatch', afterWod - 10)] };
+      return { ...day, strength: [lift('strict-press', sets, reps, pct)], oly: [olySet(week, 'snatch', afterWod - 10)] };
     case 3:
-      return empty;
+      return day;
     case 4:
       return {
-        ...empty,
+        ...day,
         strength: [lift('deadlift', Math.max(2, sets - 1), reps, pct)],
         oly: [olySet(week, 'snatch', afterWod - 5), olySet(week, 'clean-and-jerk', afterWod - 5)],
       };
     default:
-      return { ...empty, strength: [lift('front-squat', sets, reps, pct)] };
+      return { ...day, strength: [lift('front-squat', sets, reps, pct)] };
   }
 }
