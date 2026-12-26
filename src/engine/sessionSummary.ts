@@ -61,9 +61,11 @@ export function findE1rmSuggestions(session: DailySession, entry: SessionHistory
   return suggestions;
 }
 
-/** «Nuevo PR registrado: Back Squat a 130 kg.» si hoy se anotó alguno, o null. Sale del registro de PRs del perfil. */
+/** «Nuevo PR registrado: Back Squat a 130 kg.» si hoy se superó alguno, o null. Sale del registro de PRs del perfil. */
 export function prMessageOfDay(profile: AthleteProfile, dateIso: string): string | null {
-  const today = (profile.prLog ?? []).filter((e) => e.date === dateIso);
+  const log = profile.prLog ?? [];
+  // Una marca que baja (un test) o que no llega a una anterior no es un récord.
+  const today = log.filter((e) => e.date === dateIso && !log.some((x) => x.key === e.key && x.date < dateIso && x.kg >= e.kg));
   if (today.length === 0) return null;
   const last = new Map(today.map((e) => [e.key, e]));
   const parts = [...last.values()].map((e) => `${PR_KEY_LABEL[e.key] ?? e.key} a ${e.kg} kg`);

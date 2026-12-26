@@ -20,6 +20,10 @@ import { isHistorySorted, sortHistoryByDate } from './pastDayLog';
 import { ReviewDeck } from './ReviewDeck';
 import { buildClosedEntry, liftRpeEntry, patchBlock, recordProgressionFor, withLoggedBlocks, type BlockLog } from './sessionClose';
 import type { WodScaleState } from './WodScaleBox';
+import { qualifiesForE1RMEstimate } from '../../engine/e1rm';
+import type { TestResult } from '../../engine/testResults';
+import { toast } from '../../lib/toast';
+import { saveTestMarks } from './saveTestMarks';
 
 const longDay = (iso: string) => new Intl.DateTimeFormat('es', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(`${iso}T12:00:00`));
 
@@ -126,6 +130,7 @@ export function SessionDeck({
   const [freeWod, setFreeWod] = useState<FreeWod>(initial?.score ?? NO_FREE_WOD);
   const commitRef = useRef<(() => SessionBlockResult[] | undefined) | null>(null);
   const accessoryLogs = useRef<Record<number, BlockLog>>({});
+  const testResults = useRef<TestResult[]>([]);
 
   const wod: WodScaleState | undefined =
     wodMovements.length > 0
@@ -167,6 +172,8 @@ export function SessionDeck({
     });
     saveEntry(added ? withFreeWod(closed, freeWod) : closed);
     recordProgressionFor(session, skips);
+    const testNote = saveTestMarks(session, testResults.current, qualifiesForE1RMEstimate(rxOrScaled, rpe));
+    if (testNote) toast.show(testNote.text, { tone: testNote.tone, ttlMs: 12000 });
     // Se marca como «esto pasó de verdad», igual que al cerrar la sesión de hoy: otro dispositivo no la pisa al sincronizar.
     athleteRepository.saveCachedSession({ ...logged, editedByAthlete: true });
     onSaved();
@@ -188,6 +195,9 @@ export function SessionDeck({
         })
       }
       commitRef={commitRef}
+      onTests={(results) => {
+        testResults.current = results;
+      }}
       marks={{ prs: profile.prs, variantPrs: profile.variantPrs }}
       onLogBlock={(index, logged) => {
         accessoryLogs.current[index] = logged;

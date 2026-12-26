@@ -43,8 +43,6 @@ import {
   isCachedSessionOrphaned,
   isCachedSessionStale,
   peekRetestHeadsUp,
-  resolveOlyPRKey,
-  resolveStrengthPRKey,
   wodMovementsOfSession,
   type SessionOverrideType,
 } from '../../engine/generateSession';
@@ -55,7 +53,6 @@ import {
   buildWodResult,
   EMPTY_WOD_FORM,
   formFromWodResult,
-  getTestDayBlock,
   getWodParts,
   getWodScoreType,
   type WodResultForm,
@@ -68,6 +65,8 @@ import { describeRampStatus, suggestReturnRamp } from '../../engine/intensityRam
 import { applyMacroReview, buildWeeklyMacroReview, withMacroWeekReviewed } from '../../engine/macroReview';
 import { buildNextMacroSuggestion } from '../../engine/nextMacroSuggestion';
 import { qualifiesForE1RMEstimate } from '../../engine/e1rm';
+import type { TestResult } from '../../engine/testResults';
+import { saveTestMarks } from './saveTestMarks';
 import { findTopWorkSet } from '../../engine/setFeedback';
 import { blockDoneMap, DaySessionBlocks } from './DaySessionBlocks';
 import { SessionSummaryCard } from './SessionSummaryCard';
@@ -296,7 +295,6 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
     if (!correctionRef.current) setOwnWod(freeWodFromClock(readClockRuns(todayIso)));
     setReviewMode(true);
     // El cierre (minutos, resultado del WOD…) arranca ya: con los minutos de una corrección si venían de ahí.
-    setTestedLoadKg(testDayBlock?.loadKg ?? 0);
     setShowCompletePanel(true);
   }
   /** Una corrección en curso («Ver y corregir»): cómo estaba el día antes de quitar el registro, para devolverlo si se cancela. */
@@ -332,7 +330,8 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
   const [clockParts, setClockParts] = useState<(1 | 2)[]>([]);
   /** Partes del WOD cuyo cronómetro siguió más allá de su última parada (o no se paró): el cierre ofrece ese tiempo (ver `clockSeenHint`). */
   const [clockSeen, setClockSeen] = useState<Partial<Record<1 | 2, { seen: number; stoppedAt: number }>>>({});
-  const [testedLoadKg, setTestedLoadKg] = useState(0);
+  /** Lo que salió en cada máximo del día, tal como está en las tarjetas al guardar. */
+  const testResults = useRef<TestResult[]>([]);
   const [showCustomEditor, setShowCustomEditor] = useState(false);
   const [customEditorMode, setCustomEditorMode] = useState<'replace' | 'append'>('replace');
   const [customTitleDraft, setCustomTitleDraft] = useState('');
@@ -582,8 +581,8 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
     setProfile(athleteRepository.getProfile());
     return true;
   }
-  const testDayBlock = useMemo(() => (session ? getTestDayBlock(session) : undefined), [session]);
-  const testDayMovement = testDayBlock ? getMovementById(testDayBlock.movementId) : undefined;
+
+
   // Referencia para el cierre de sesión: lo que el coach calculó, a múltiplos de 5 y sin salirse de lo razonable.
   // Una sesión propia no tiene bloques que sumar: se propone una hora.
   const estimatedMin = useMemo(() => (session && session.source !== 'custom' ? Math.min(120, Math.max(20, Math.round(estimateSessionMinutes(session) / 5) * 5)) : 60), [session]);
@@ -626,7 +625,6 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showCompletePanel]);
-  const resolveTestDayPRKey = testDayBlock?.block === 'oly' ? resolveOlyPRKey : resolveStrengthPRKey;
 
   /**
    * Bloques de fuerza/oly de hoy con una serie ya registrada en `workLog` (mazo de anotar) — solo esos
@@ -946,24 +944,6 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
   /** `added`: los ejercicios que se añadieron en las tarjetas a una sesión escrita por el atleta. */
   function handleConfirmComplete(added?: SessionBlockResult[]) {
     if (!session) return;
-    let nextMessage: string | null = null;
-
-    if (testDayBlock && testDayMovement && testedLoadKg > 0) {
-      const prKey = resolveTestDayPRKey(testDayMovement);
-      if (prKey && testedLoadKg > profile.prs[prKey]) {
-        // Un test de verdad exige la misma evidencia que ya le pedimos a una simple estimacion de
-        // e1RM en un dia normal (Rx + RPE alto) — si no, un intento escalado o a medio gas podria
-        // sobreescribir el PR con menos garantia que una serie de trabajo cualquiera.
-        if (qualifiesForE1RMEstimate(rxOrScaled, rpe)) {
-          const nextProfile = { ...profile, prs: { ...profile.prs, [prKey]: testedLoadKg } };
-          athleteRepository.saveProfile(nextProfile);
-          setProfile(nextProfile);
-          nextMessage = `Nuevo PR registrado: ${testDayMovement.name} a ${testedLoadKg} kg. A partir de hoy tus sesiones se calculan sobre esta marca.`;
-        } else {
-          nextMessage = `Anotado ${testedLoadKg} kg en ${testDayMovement.name}, pero no se ha actualizado tu PR — un test real solo cuenta si vas a Rx y con RPE alto (cerca del límite).`;
-        }
-      }
-    }
 
     // La sesión con lo anotado en las tarjetas. El historial solo recoge lo que se hizo (lo mismo que cerrar un día pasado: ver `sessionClose.ts`).
     const logged: DailySession = added ? withAddedLifts(session, added) : { ...session, blocks: withLoggedBlocks(session.blocks, accessoryLogs.current) };
@@ -976,7 +956,8 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
         durationMin,
         wodResults: { 1: buildPartResult(1), 2: buildPartResult(2) },
         wodParts,
-        testedLoadKg: testDayBlock && testedLoadKg > 0 && !skips[testDayBlock.block as 'strength' | 'oly'] ? testedLoadKg : undefined,
+        // Con dos máximos en un día, un único peso de test se atribuiría a todos: en la temporada quedan en las marcas.
+        testedLoadKg: session.planLabel ? undefined : testResults.current[0]?.kg || undefined,
         wodDetail: wodDetailFor(),
         wodSplits: splitRecordsToday(),
         // La hora de cierre sitúa la sesión en «Tu energía»; al corregirla se conserva la original.
@@ -985,6 +966,8 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
     });
     athleteRepository.appendHistoryEntry(added ? withFreeWod(closed, ownWod) : closed);
     recordProgressionFor(session, skips);
+    const testNote = saveTestMarks(session, testResults.current, qualifiesForE1RMEstimate(rxOrScaled, rpe));
+    testResults.current = [];
     // Marca la sesion como "esto paso de verdad" en el mismo instante de completarla — no basta con
     // que el historial/workLog ya esten protegidos: sin esto, otro dispositivo que sincronice antes
     // de enterarse del entreno de hoy podia seguir ganando el empate y pisar la tarjeta del plan
@@ -1003,8 +986,8 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
     correctionRef.current = null;
     dropPendingCorrection();
     toast.show('Sesión registrada');
-    // Un test que no actualizó el PR no deja rastro en el registro de PRs: se dice aquí, antes de pasar al Dashboard.
-    if (nextMessage && !nextMessage.startsWith('Nuevo PR')) toast.show(nextMessage, { tone: 'warn', ttlMs: 12000 });
+    // Lo que ha pasado con las marcas se dice aquí, antes de pasar al Dashboard.
+    if (testNote) toast.show(testNote.text, { tone: testNote.tone, ttlMs: 12000 });
     // El entreno acaba en el Dashboard: ahí están los aros con lo realizado frente a lo previsto y el resumen de la sesión.
     appNav.goTo('dashboard');
   }
@@ -1039,7 +1022,6 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
     correctionRef.current = { snapshot, sessionBefore };
     setHistory(athleteRepository.getHistory());
     setWorkLog(athleteRepository.getWorkLog());
-    setTestedLoadKg(testDayBlock?.loadKg ?? 0);
     openReview();
     toast.show('Corrigiendo tu sesión: al guardar se vuelve a registrar', { action: { label: 'Dejarlo como estaba', run: () => cancelCorrection() }, ttlMs: 8000 });
   }
@@ -1559,7 +1541,9 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
           onRpe={setRpe}
           durationMin={durationMin}
           onDuration={setDurationMin}
-          test={testDayBlock && testDayMovement ? { movementName: testDayMovement.name, loadKg: testedLoadKg, onChange: setTestedLoadKg } : undefined}
+          onTests={(results) => {
+            testResults.current = results;
+          }}
           // Se guardan las series de la pantalla justo antes de registrar la sesión (el registro y la progresión las leen del almacén).
           onSave={() => {
             const added = reviewCommit.current?.();

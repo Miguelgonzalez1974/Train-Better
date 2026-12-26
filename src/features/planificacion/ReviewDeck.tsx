@@ -29,6 +29,7 @@ import {
   type LiftEdit,
   type LiftPlan,
 } from '../../engine/liftSets';
+import { testBlocksOf, testKgOf, type TestResult } from '../../engine/testResults';
 import { clockBus } from '../../lib/clockState';
 import { fmtKgValue } from '../../lib/format';
 import { costOfSrpe } from '../../engine/energy';
@@ -180,7 +181,8 @@ export interface ReviewDeckProps {
   onRpe: (v: number) => void;
   durationMin: number;
   onDuration: (v: number) => void;
-  test?: { movementName: string; loadKg: number; onChange: (kg: number) => void };
+  /** Lo que ha salido en cada levantamiento a máximo del día; se avisa justo antes de guardar. */
+  onTests?: (results: TestResult[]) => void;
   onSave: () => void;
   onExit: () => void;
   onOtherThing?: () => void;
@@ -280,7 +282,27 @@ export function ReviewDeck(p: ReviewDeckProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [acc]);
 
+  // Los máximos del día: la cifra es la de su tarjeta (la misma casilla en los dos sitios). Sin tarjeta, se escribe al final.
+  const tests = testBlocksOf(session).filter(({ entry }) => !skips[entry.block as 'strength' | 'oly']);
+  const [looseTests, setLooseTests] = useState<Record<number, number>>({});
+  const testCardOf = (index: number) => lifts.find((l) => l.index === index);
+  const testKg = (entry: SessionBlockResult, index: number): number | null => {
+    const card = testCardOf(index);
+    return card ? testKgOf(editOf(card)) : looseTests[index] ?? entry.loadKg ?? null;
+  };
+  const writeTestKg = (index: number, kg: number) => {
+    const card = testCardOf(index);
+    if (!card) {
+      setLooseTests((prev) => ({ ...prev, [index]: kg }));
+      return;
+    }
+    const edit = editOf(card);
+    const row = topDoneSet(edit)?.index ?? 0;
+    setEdits((prev) => ({ ...prev, [card.plan.mid]: markDoneThrough(adjustOnly(edit, row, kg - edit.rows[row].kg), row) }));
+  };
+
   commitRef.current = () => {
+    p.onTests?.(tests.map(({ entry, index }) => ({ movementId: entry.movementId, block: entry.block as 'strength' | 'oly', kg: testKg(entry, index) ?? 0 })));
     session.blocks.forEach((entry, index) => {
       if ((entry.block === 'warmup' || entry.block === 'cooldown') && undone.has(index) !== Boolean(entry.notDone)) p.onLogBlock?.(index, { notDone: undone.has(index) });
     });
@@ -1063,13 +1085,21 @@ export function ReviewDeck(p: ReviewDeckProps) {
             </div>
           )}
 
-          {p.test && (
-            <div className="mt-5 rounded-2xl p-3.5" style={{ background: 'rgba(255,255,255,0.08)' }}>
-              <p className="mb-2 text-sm font-bold text-white">Test 1RM · {p.test.movementName}</p>
-              <div className="flex items-center gap-2">
-                <input type="number" min={0} step={2.5} inputMode="decimal" value={p.test.loadKg} onChange={(e) => p.test!.onChange(Number(e.target.value))} className="w-24 rounded-lg px-2 py-1.5 text-center text-base font-bold" style={{ background: 'rgba(0,0,0,0.4)', color: white, border: '1px solid rgba(255,255,255,0.3)' }} aria-label="Kilos levantados en el test" />
-                <span className="text-sm" style={{ color: soft }}>kg levantados</span>
-              </div>
+          {tests.length > 0 && (
+            <div className="mt-5 rounded-2xl p-3.5" style={{ background: 'rgba(255,255,255,0.08)' }} data-testid="review-tests">
+              <p className="mb-2 text-sm font-bold text-white">{tests.length > 1 ? 'Resultados de los tests' : 'Resultado del test'}</p>
+              {tests.map(({ entry, index }) => (
+                <label key={index} className="mt-2 flex items-center gap-2">
+                  <span className="min-w-0 flex-1 text-sm font-semibold text-white">{resolveName(entry.movementId)}</span>
+                  <input type="number" min={0} step={2.5} inputMode="decimal" value={testKg(entry, index) || ''} placeholder="—" onChange={(e) => writeTestKg(index, Number(e.target.value))} className="w-24 rounded-lg px-2 py-1.5 text-center text-base font-bold" style={{ background: 'rgba(0,0,0,0.4)', color: white, border: '1px solid rgba(255,255,255,0.3)' }} aria-label={`Kilos levantados en el test de ${resolveName(entry.movementId)}`} />
+                  <span className="text-sm" style={{ color: soft }}>kg</span>
+                </label>
+              ))}
+              <p className="mt-2 text-xs leading-snug" style={{ color: soft }}>
+                {session.planLabel
+                  ? 'Pon lo que hayas levantado hoy: se guarda como tu marca, suba o baje, y de ella salen los kilos de lo que viene.'
+                  : 'Pon lo que hayas levantado hoy. Si supera tu marca y el esfuerzo fue alto, pasa a ser tu nueva marca.'}
+              </p>
             </div>
           )}
         </div>
