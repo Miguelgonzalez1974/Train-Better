@@ -956,8 +956,7 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
         durationMin,
         wodResults: { 1: buildPartResult(1), 2: buildPartResult(2) },
         wodParts,
-        // Con dos máximos en un día, un único peso de test se atribuiría a todos: en la temporada quedan en las marcas.
-        testedLoadKg: session.planLabel ? undefined : testResults.current[0]?.kg || undefined,
+        tests: testResults.current,
         wodDetail: wodDetailFor(),
         wodSplits: splitRecordsToday(),
         // La hora de cierre sitúa la sesión en «Tu energía»; al corregirla se conserva la original.

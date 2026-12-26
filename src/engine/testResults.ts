@@ -77,6 +77,12 @@ export function applyTestResults(
   return out;
 }
 
+/** Los resultados que valen para el historial: con peso y, en la temporada, sin los que parecen un error al teclear. */
+export function loggableTests(prs: PersonalRecords, results: TestResult[], season: boolean): TestResult[] {
+  if (!season) return results.filter((r) => r.kg > 0);
+  return results.filter((r) => r.kg > 0 && applyTestResults(prs, [r], { season, evidence: true, date: '' }).doubtful.length === 0);
+}
+
 const kg = (n: number): string => String(n).replace('.', ',');
 const label = (key: string): string => PR_KEY_LABEL[key] ?? key;
 

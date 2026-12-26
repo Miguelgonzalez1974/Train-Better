@@ -9,6 +9,7 @@ import { feelFromRpe, parseWorkingReps } from '../../engine/setFeedback';
 import { applySkips, skippedParts, type Skips } from '../../engine/sessionParts';
 import { classifyWod } from '../../engine/wodCategory';
 import type { buildWodDetail } from '../../engine/wodMovements';
+import { loggableTests, type TestResult } from '../../engine/testResults';
 
 /**
  * Cerrar una sesión (la de hoy o la de un día pasado): lo que se escribe en el historial y en la progresión es EXACTAMENTE lo mismo, venga de donde
@@ -25,8 +26,8 @@ export interface CloseInput {
   /** El resultado de cada parte del WOD (ya sin las partes no hechas). */
   wodResults: Partial<Record<1 | 2, WodResult | undefined>>;
   wodParts: (1 | 2)[];
-  /** El kilo del test de 1RM del día, si se hizo y no se saltó la parte. */
-  testedLoadKg?: number;
+  /** Lo levantado en cada máximo del día. */
+  tests?: TestResult[];
   wodDetail?: ReturnType<typeof buildWodDetail>;
   wodSplits?: WodSplitsRecord[];
   /** La hora a la que se cierra («19:40»), solo al cerrar la sesión del mismo día. */
@@ -49,8 +50,12 @@ export function buildClosedEntry(i: CloseInput): SessionHistoryEntry {
     const verdict = classifyWod(session, part, { prs: i.prs });
     if (verdict.category) wodCategories[part] = verdict.category;
   }
+  const tests = loggableTests(i.prs, i.tests ?? [], Boolean(session.planLabel))
+    .filter((t) => !skips[t.block])
+    .map(({ movementId, kg }) => ({ movementId, kg }));
   const built: SessionHistoryEntry = {
-    ...toHistoryEntry(applySkips(session, skips), i.rxOrScaled, i.rpe, i.durationMin, i.wodResults[1], i.testedLoadKg && i.testedLoadKg > 0 ? i.testedLoadKg : undefined, i.wodParts.includes(2) ? i.wodResults[2] : undefined, i.wodDetail),
+    ...toHistoryEntry(applySkips(session, skips), i.rxOrScaled, i.rpe, i.durationMin, i.wodResults[1], tests[0]?.kg, i.wodParts.includes(2) ? i.wodResults[2] : undefined, i.wodDetail),
+    ...(tests.length > 0 ? { tests } : {}),
     ...(notDone.length > 0 ? { skipped: notDone } : {}),
     ...(i.closedAt ? { closedAt: i.closedAt } : {}),
     ...(i.skillOutcome && !skips.skill ? { skillOutcome: i.skillOutcome } : {}),

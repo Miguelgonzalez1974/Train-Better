@@ -1,7 +1,7 @@
 import { getMovementById } from '../data/movements';
 import type { Movement } from '../data/movements/types';
 import type { PersonalRecords, SessionHistoryEntry } from '../data/athlete/types';
-import { resolveOlyPRKey, resolveStrengthPRKey } from './prResolution';
+import { testMarksOf } from './testMarks';
 
 export type WeakPointStatus = 'a-trabajar' | 'vigilar' | 'en-progreso' | 'sin-datos';
 
@@ -89,10 +89,12 @@ export function computeWeakPoints(history: SessionHistoryEntry[]): PatternStrain
     const avgRpe = matching.reduce((sum, e) => sum + e.rpe, 0) / matching.length;
     const scaledRate = matching.filter((e) => e.rxOrScaled === 'scaled').length / matching.length;
 
-    const tests = matching.filter((e) => e.testLoadKg != null).sort((a, b) => a.date.localeCompare(b.date));
+    const tests = [...matching]
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .flatMap((e) => testMarksOf(e).filter((t) => category.match(getMovementById(t.movementId)!)).slice(0, 1));
     const loadTrend: LoadTrend =
       tests.length >= 2
-        ? tests[tests.length - 1].testLoadKg! > tests[tests.length - 2].testLoadKg!
+        ? tests[tests.length - 1].kg > tests[tests.length - 2].kg
           ? 'subida'
           : 'estancado'
         : null;
@@ -135,17 +137,7 @@ export function computePrTrends(history: SessionHistoryEntry[]): Partial<Record<
   const testsByKey: Partial<Record<keyof PersonalRecords, { date: string; load: number }[]>> = {};
 
   for (const entry of history) {
-    if (entry.testLoadKg == null) continue;
-    const keysToday = new Set<keyof PersonalRecords>();
-    for (const id of entry.movementIds) {
-      if (id.startsWith('benchmark:')) continue;
-      const movement = getMovementById(id);
-      const key = movement && (resolveStrengthPRKey(movement) ?? resolveOlyPRKey(movement));
-      if (key) keysToday.add(key);
-    }
-    for (const key of keysToday) {
-      (testsByKey[key] ??= []).push({ date: entry.date, load: entry.testLoadKg });
-    }
+    for (const t of testMarksOf(entry)) (testsByKey[t.key] ??= []).push({ date: entry.date, load: t.kg });
   }
 
   const trends: Partial<Record<keyof PersonalRecords, PrTrendDirection>> = {};

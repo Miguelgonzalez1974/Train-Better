@@ -1,8 +1,7 @@
 import type { AthleteProfile, DiagnosisAreaKey, DiagnosisCheck, PersonalRecords, SessionHistoryEntry } from '../data/athlete/types';
-import { getMovementById } from '../data/movements';
-import { resolveOlyPRKey, resolveStrengthPRKey } from './prResolution';
 import { computeYearConsistency } from './yearConsistency';
 import { wodPerformanceSamples } from './wodTargets';
+import { testMarksOf } from './testMarks';
 
 /**
  * Diagnóstico del atleta: lo que el coach deduce de ti con tus marcas, tus series y tus WODs, por áreas (fuerza, halterofilia,
@@ -176,12 +175,7 @@ function realPrs(profile: AthleteProfile, history: SessionHistoryEntry[]): RealP
   for (const e of history) {
     if (e.testLoadKg == null) continue;
     tests++;
-    for (const id of e.movementIds) {
-      if (id.startsWith('benchmark:')) continue;
-      const m = getMovementById(id);
-      const k = m && (resolveStrengthPRKey(m) ?? resolveOlyPRKey(m));
-      if (k) tested.add(k);
-    }
+    for (const t of testMarksOf(e)) tested.add(t.key);
   }
   const logged = new Set((profile.prLog ?? []).map((l) => l.key));
   // Con el alta hecha, las marcas las puso el atleta; sin ella, solo cuentan las cambiadas o probadas.

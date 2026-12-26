@@ -1,7 +1,6 @@
 import type { PersonalRecords, SessionHistoryEntry, VariantPersonalRecords } from '../data/athlete/types';
-import { getMovementById } from '../data/movements';
 import type { OlyFamily } from './periodization';
-import { resolveOlyPRKey, resolveStrengthPRKey } from './prResolution';
+import { testMarksOf } from './testMarks';
 
 export type ImbalanceStatus = 'desbalance' | 'equilibrado' | 'faltan-datos';
 
@@ -177,13 +176,7 @@ const GROUPS: ImbalanceGroupDef[] = [
 function getTestedRootKeys(history: SessionHistoryEntry[]): Set<keyof PersonalRecords> {
   const tested = new Set<keyof PersonalRecords>();
   for (const entry of history) {
-    if (entry.testLoadKg == null) continue;
-    for (const id of entry.movementIds) {
-      if (id.startsWith('benchmark:')) continue;
-      const movement = getMovementById(id);
-      const key = movement && (resolveStrengthPRKey(movement) ?? resolveOlyPRKey(movement));
-      if (key) tested.add(key);
-    }
+    for (const t of testMarksOf(entry)) tested.add(t.key);
   }
   return tested;
 }

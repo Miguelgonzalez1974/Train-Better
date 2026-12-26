@@ -1334,6 +1334,8 @@ export interface SessionHistoryEntry {
   closedAt?: string;
   /** Carga real levantada en un dia de test 1RM (fuerza u oly), si la sesion incluia uno */
   testLoadKg?: number;
+  /** El peso de cada máximo del día (hay días con dos). `testLoadKg` repite el primero; ver `testMarksOf`. */
+  tests?: { movementId: string; kg: number }[];
   /**
    * movementIds solo del bloque WOD de esa sesion (no toda la sesion) — para el analisis de
    * dominios de acondicionamiento sin tener que re-inferir que movimientos eran del metcon.

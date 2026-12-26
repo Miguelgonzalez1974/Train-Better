@@ -3,7 +3,8 @@ import type { PersonalRecords } from '../data/athlete/types';
 import type { LiftEdit } from './liftSets';
 import { temporadaDay } from './temporada2027';
 import { temporadaStrengthBlock, temporadaOlyBlock } from './temporada2027Blocks';
-import { applyTestResults, seasonTestMessage, testBlocksOf, testKgOf, type TestResult } from './testResults';
+import { testMarksOf } from './testMarks';
+import { applyTestResults, loggableTests, seasonTestMessage, testBlocksOf, testKgOf, type TestResult } from './testResults';
 
 const prs = { backSquat: 140, frontSquat: 115, benchPress: 100, deadlift: 180, strictPress: 60, clean: 100, snatch: 70, cleanAndJerk: 95 } as PersonalRecords;
 const season = { season: true, evidence: false, date: '2027-01-04' };
@@ -57,6 +58,18 @@ describe('las marcas que salen de un test', () => {
     const weak = applyTestResults(prs, [squat(145)], { ...other, evidence: false });
     expect(weak.prs.backSquat).toBe(140);
     expect(weak.noEvidence).toHaveLength(1);
+  });
+
+  it('cada máximo llega al historial con su marca, y el peso suelto de antes se reparte como siempre', () => {
+    const movementIds = ['snatch', 'back-squat'];
+    const two = { movementIds, testLoadKg: 67.5, tests: [{ movementId: 'snatch', kg: 67.5 }, { movementId: 'back-squat', kg: 132.5 }] };
+    expect(testMarksOf(two).map((t) => [t.key, t.kg])).toEqual([['snatch', 67.5], ['backSquat', 132.5]]);
+    expect(testMarksOf({ movementIds, testLoadKg: 70 }).map((t) => t.kg)).toEqual([70, 70]);
+    expect(testMarksOf({ movementIds })).toEqual([]);
+  });
+
+  it('un error al teclear no llega al historial', () => {
+    expect(loggableTests(prs, [squat(14), snatch(72.5)], true).map((t) => t.kg)).toEqual([72.5]);
   });
 
   it('el máximo es la serie hecha más pesada que no se falló', () => {

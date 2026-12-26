@@ -1,8 +1,8 @@
 import type { AthleteProfile, LiftFact, ProgressionRecord, SessionHistoryEntry, WorkSetEntry } from '../data/athlete/types';
 import { getMovementById } from '../data/movements';
 import { estimate1rm } from './levelCategories';
-import { resolveOlyPRKey, resolveStrengthPRKey } from './prResolution';
 import { liftLogOf } from './workoutMoves';
+import { testMarksOf } from './testMarks';
 
 /**
  * El resumen por día de cada levantamiento, para el informe de fuerza del Escáner: cuántas series, cómo salieron, lo más pesado, el 1RM
@@ -63,12 +63,14 @@ function factsOfDates(dates: Set<string>, workLog: WorkSetEntry[], progressionLo
 function withTests(facts: LiftFact[], history: SessionHistoryEntry[]): LiftFact[] {
   const byKey = new Map(facts.map((f) => [liftFactKey(f), f]));
   for (const e of history) {
-    if (e.testLoadKg == null || e.testLoadKg <= 0) continue;
-    const movement = e.movementIds.map((id) => getMovementById(id)).find((m) => m && (resolveStrengthPRKey(m) ?? resolveOlyPRKey(m)));
-    if (!movement) continue;
-    const key = liftFactKey({ date: e.date, movementId: movement.id });
-    const fact = byKey.get(key) ?? { date: e.date, movementId: movement.id, block: movement.pattern === 'olyLift' ? 'oly' : 'strength', sets: 0 };
-    byKey.set(key, { ...fact, test: e.testLoadKg });
+    // Las entradas antiguas traen un solo peso sin dueño: se le pone a la primera barra del día.
+    const marks = testMarksOf(e);
+    for (const t of e.tests ? marks : marks.slice(0, 1)) {
+      const movement = getMovementById(t.movementId)!;
+      const key = liftFactKey({ date: e.date, movementId: movement.id });
+      const fact = byKey.get(key) ?? { date: e.date, movementId: movement.id, block: movement.pattern === 'olyLift' ? 'oly' : 'strength', sets: 0 };
+      byKey.set(key, { ...fact, test: t.kg });
+    }
   }
   return [...byKey.values()];
 }

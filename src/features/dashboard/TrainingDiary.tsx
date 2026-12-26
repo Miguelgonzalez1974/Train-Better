@@ -10,6 +10,7 @@ import { wodResultsOf } from '../../engine/wodScoring';
 import { describeSkipped } from '../../engine/sessionParts';
 import { getMonthlyStats } from './stats';
 import { EmptyState } from '../shell/EmptyState';
+import { getMovementById } from '../../data/movements';
 
 interface TrainingDiaryProps {
   history: SessionHistoryEntry[];
@@ -138,7 +139,9 @@ function DiaryRow({ day, sets, onDelete }: { day: DiaryDay; sets: WorkSetEntry[]
               {entry.mesocycleWeek > 0 && <span>Semana {entry.mesocycleWeek} de mesociclo</span>}
               <span>{entry.durationMin} min</span>
               {entry.energySystem && <span>{ENERGY_LABEL[entry.energySystem]}</span>}
-              {entry.testLoadKg != null && entry.testLoadKg > 0 && <span>Test: {entry.testLoadKg} kg</span>}
+              {entry.testLoadKg != null && entry.testLoadKg > 0 && (
+                <span>Test: {entry.tests ? entry.tests.map((t) => `${getMovementById(t.movementId)?.name ?? t.movementId} ${t.kg} kg`).join(' · ') : `${entry.testLoadKg} kg`}</span>
+              )}
             </div>
           )}
           {programs.length > 0 && (

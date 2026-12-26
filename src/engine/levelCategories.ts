@@ -1,12 +1,13 @@
 import type { AthleteProfile, LevelResult, PersonalRecords, SessionBlockResult, SessionHistoryEntry, WodResult } from '../data/athlete/types';
 import { benchmarkWorkouts, getMovementById } from '../data/movements';
 import { MAX_SCALED_FACTOR, partScaling, type PartScaling } from './scaling';
-import { OLY_ROOT_PR_MAP, resolveOlyPRKey, resolveStrengthPRKey, STRENGTH_ROOT_PR_MAP } from './prResolution';
+import { OLY_ROOT_PR_MAP, STRENGTH_ROOT_PR_MAP } from './prResolution';
 import { toLocalIsoDate } from './periodization';
 import { classifyWodBlocks, WOD_CATEGORY_LABEL, type WodCategory } from './wodCategory';
 import { historyWodKey, parseTimeSeconds, wodKeyOfBlocks } from './wodGhost';
 import { getCatalogWod } from './wodCatalog';
 import { computeYearConsistency } from './yearConsistency';
+import { testMarksOf } from './testMarks';
 
 /**
  * «Tu nivel» con las 8 categorías de BTWB, medido contra TUS PROPIAS marcas (no contra otros atletas): Power lifts y Olímpicos salen de tus marcas de barra; las otras seis
@@ -221,13 +222,7 @@ export function liftMarks(profile: AthleteProfile, history: SessionHistoryEntry[
   const keys = new Set<string>([...POWER_KEYS, ...OLY_KEYS]);
   for (const l of profile.prLog ?? []) if (keys.has(l.key) && l.kg > 0) marks.push({ key: l.key as keyof PersonalRecords, date: l.date, kg: l.kg });
   for (const e of history) {
-    if (e.testLoadKg == null || e.testLoadKg <= 0) continue;
-    for (const id of e.movementIds) {
-      if (id.startsWith('benchmark:')) continue;
-      const m = getMovementById(id);
-      const k = m && (resolveStrengthPRKey(m) ?? resolveOlyPRKey(m));
-      if (k && keys.has(k)) marks.push({ key: k, date: e.date, kg: e.testLoadKg });
-    }
+    for (const t of testMarksOf(e)) if (keys.has(t.key)) marks.push({ key: t.key, date: e.date, kg: t.kg });
   }
   const bestPerDay = new Map<string, LiftMark>();
   for (const s of profile.workLog ?? []) {
@@ -589,11 +584,8 @@ export function recentOfCategory(input: { profile: AthleteProfile; history: Sess
       else if (est > cur.est) Object.assign(cur, { kg: s.kg, reps: s.reps, est });
     }
     for (const e of history) {
-      if (e.testLoadKg == null || e.testLoadKg <= 0) continue;
-      for (const id of e.movementIds) {
-        const m = id.startsWith('benchmark:') ? undefined : getMovementById(id);
-        const k = m && (resolveStrengthPRKey(m) ?? resolveOlyPRKey(m));
-        if (k && keys.has(k) && !sets.some((x) => x.date === e.date && x.lift === k && x.test)) sets.push({ date: e.date, lift: k, kg: e.testLoadKg, reps: 1, est: e.testLoadKg, test: true });
+      for (const { key: k, kg } of testMarksOf(e)) {
+        if (keys.has(k) && !sets.some((x) => x.date === e.date && x.lift === k && x.test)) sets.push({ date: e.date, lift: k, kg, reps: 1, est: kg, test: true });
       }
     }
     return sets

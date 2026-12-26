@@ -2,6 +2,7 @@ import type { Goal, PersonalRecords, SessionHistoryEntry } from '../data/athlete
 import { getMovementById } from '../data/movements';
 import { goalPrKey } from './goalTarget';
 import { resolveOlyPRKey, resolveStrengthPRKey } from './prResolution';
+import { testMarksOf } from './testMarks';
 
 /**
  * Progreso (0-1) del objetivo entre su fecha de creacion y su fecha objetivo — el suelo que
@@ -47,16 +48,10 @@ export function getPerformanceProgress(goal: Goal, history: SessionHistoryEntry[
   if (!prKey) return null;
 
   const loads = history
-    .filter((entry) => entry.testLoadKg && entry.date >= goal.createdAt)
-    .filter((entry) =>
-      entry.movementIds.some((id) => {
-        const movement = getMovementById(id);
-        if (!movement) return false;
-        return (resolveStrengthPRKey(movement) ?? resolveOlyPRKey(movement)) === prKey;
-      }),
-    )
+    .filter((entry) => entry.date >= goal.createdAt)
     .sort((a, b) => a.date.localeCompare(b.date))
-    .map((entry) => entry.testLoadKg as number);
+    .flatMap((entry) => testMarksOf(entry).filter((t) => t.key === prKey))
+    .map((t) => t.kg);
 
   if (loads.length < 2) return null;
 

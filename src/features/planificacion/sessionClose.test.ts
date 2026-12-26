@@ -29,7 +29,7 @@ describe('cerrar una sesión (hoy o un día pasado)', () => {
   });
 
   it('el kilo de un test solo entra si se pasa (parte no saltada)', () => {
-    expect(buildClosedEntry({ ...base, session, skips: {}, wodParts: [], testedLoadKg: 0 }).testLoadKg).toBeUndefined();
+    expect(buildClosedEntry({ ...base, session, skips: {}, wodParts: [], tests: [{ movementId: 'back-squat', block: 'strength', kg: 0 }] }).testLoadKg).toBeUndefined();
   });
 });
 
