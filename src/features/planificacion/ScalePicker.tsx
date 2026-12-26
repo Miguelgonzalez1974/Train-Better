@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { RxOrScaled, WodScalingEntry } from '../../data/athlete/types';
 import { getMovementById } from '../../data/movements';
+import { GYM_DOSES } from '../../data/library/temporada2027Wods';
 import { partFactor } from '../../engine/scaling';
 import { isLoadable, scalingAlternatives } from '../../engine/wodMovements';
 
@@ -218,6 +219,8 @@ export function ScalePicker({
                 }}
               >
                 <option value="">No lo cambié</option>
+                {/* El mismo movimiento como «sustituto» quiere decir que se hizo, pero menos. */}
+                {GYM_DOSES[m.movementId] && <option value={m.movementId}>Hice menos repeticiones</option>}
                 {scalingAlternatives(m.movementId).map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.name}

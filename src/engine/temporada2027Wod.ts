@@ -6,7 +6,7 @@
 import { getMovementById } from '../data/movements';
 import type { Movement, MovementPattern } from '../data/movements/types';
 import type { SessionBlockResult } from '../data/athlete/types';
-import { seasonWodText, type SeasonWod } from '../data/library/temporada2027Wods';
+import { GYM_DOSES, GYM_MAX, gymPerRound, roundsOf, seasonWodText, type SeasonWod } from '../data/library/temporada2027Wods';
 import { avoidsMovement } from './painFlags';
 import { WOD_LEVEL_STEP } from './seasonWodLevel';
 import { parsePublishedGoal } from './wodTargets';
@@ -36,6 +36,8 @@ const SWAPS: Record<string, string[]> = {
   'hand-release-push-up': ['abmat-situp'],
   'wall-walk': ['abmat-situp'],
   'farmers-carry': ['abmat-situp'],
+  'ghd-situp': ['abmat-situp', 'v-up'],
+  'bar-muscle-up': ['chest-to-bar-pull-up', 'ring-row', 'abmat-situp'],
 };
 
 /** Metros de carrera que equivalen a una unidad de cada máquina, para cambiar de una a otra. */
@@ -94,11 +96,29 @@ function scaleQty(qty: string, factor: number): string {
   return `${m[1].split('-').map((n) => scaleOne(Number(n), unit, factor)).join('-')}${m[2] ?? ''}`;
 }
 
-/** Las vueltas que se dan a la lista: las de la cabecera, las del objetivo en un AMRAP o las del EMOM. */
-function roundsOf(w: SeasonWod): number {
-  if (w.scoreType === 'rounds+reps') return Number(/(\d+) rounds/.exec(w.goal ?? '')?.[1] ?? 1);
-  if (w.scoreType === 'reps') return Math.round(Number(/^(\d+)/.exec(w.header)?.[1] ?? 0) / w.lines.length) || 1;
-  return Number(/^(\d+) rounds/.exec(w.header)?.[1] ?? 1);
+/** El WOD con la cantidad de GHD y muscle-ups que toca hoy. */
+function withDoses(w: SeasonWod, doseOf: ((id: string) => number) | undefined): SeasonWod {
+  if (!doseOf || !w.lines.some(([id]) => GYM_DOSES[id])) return w;
+  const rounds = roundsOf(w.header, w.goal, w.lines.length);
+  const lines = w.lines.map(([id, qty]): [string, string] => (GYM_DOSES[id] ? [id, String(gymPerRound(doseOf(id), rounds, GYM_MAX[id]))] : [id, qty]));
+  return { ...w, lines, original: seasonWodText(w.header, lines, w.cap) };
+}
+
+/** El aviso corto de la tarjeta del WOD cuando lleva GHD o muscle-ups; `null` si no lleva. */
+export function gymCaution(movementIds: string[]): string | null {
+  if (movementIds.includes('ghd-situp')) return 'GHD: si dudas, haz menos y márcalo al cerrar. El daño muscular no se nota hasta uno o dos días después.';
+  if (movementIds.includes('bar-muscle-up')) return 'Muscle-ups sueltos. Si no salen limpios, cámbialos por dominadas y márcalo al cerrar.';
+  return null;
+}
+
+/** Lo que conviene saber antes de hacer GHD o muscle-ups con fatiga. */
+function gymNotes(w: SeasonWod, lines: [string, string][]): string[] {
+  const rounds = roundsOf(w.header, w.goal, w.lines.length);
+  const total = (id: string) => Number(lines.find(([m]) => m === id)?.[1] ?? 0) * rounds;
+  return [
+    total('ghd-situp') > 0 ? `GHD: unos ${total('ghd-situp')} en total. Si dudas, haz menos y márcalo al cerrar: el daño muscular no se nota hasta uno o dos días después.` : '',
+    total('bar-muscle-up') > 0 ? `Muscle-ups: unos ${total('bar-muscle-up')} en total, sueltos. Si no salen limpios, cámbialos por dominadas y márcalo.` : '',
+  ];
 }
 
 /** El WOD con más o menos repeticiones según tu escalón (ver `seasonWodLevel`). */
@@ -110,10 +130,12 @@ function atLevel(w: SeasonWod, level: number): SeasonWod {
   const ladder = /^(\d+(?:-\d+)+)/.exec(w.header)?.[1];
   const header = ladder ? w.header.replace(ladder, scaleQty(ladder, factor)) : w.header;
   const lines = w.lines.map(([id, qty]): [string, string] => {
+    // El GHD y el muscle-up llevan su propia dosis.
+    if (GYM_DOSES[id]) return [id, qty];
     const scaled = scaleQty(qty, factor);
     const cap = SESSION_CAP[id];
     if (cap === undefined || qty.includes('-')) return [id, scaled];
-    const most = Math.max(Number(qty), Math.floor(cap / roundsOf(w)));
+    const most = Math.max(Number(qty), Math.floor(cap / roundsOf(w.header, w.goal, w.lines.length)));
     return [id, String(Math.min(Number(scaled), most))];
   });
   return { ...w, header, lines, original: seasonWodText(header, lines, w.cap) };
@@ -147,19 +169,21 @@ export interface SeasonWodServe {
 
 export function serveSeasonWod(
   written: SeasonWod,
-  opts: { avoided: Set<MovementPattern>; loadOf: (m: Movement) => number | undefined; easy?: boolean; level?: number },
+  opts: { avoided: Set<MovementPattern>; loadOf: (m: Movement) => number | undefined; easy?: boolean; level?: number; doseOf?: (id: string) => number },
 ): SeasonWodServe | null {
   const easy = Boolean(opts.easy);
   const level = easy ? 0 : (opts.level ?? 0);
-  const w = atLevel(written, level);
+  const levelled = atLevel(written, level);
+  const w = withDoses(levelled, opts.doseOf);
   const adapted = adaptLines(w.lines, opts.avoided);
   if (!adapted) return null;
   const original = adapted.swaps.length > 0 ? seasonWodText(w.header, adapted.lines, w.cap) : w.original;
   const goal = parsePublishedGoal(w.goal, w.scoreType);
   const swaps = adapted.swaps.map(([from, to]) => `${from.name} → ${to.name}`);
-  const changed = w === written ? 0 : Math.round((w.scoreType === 'reps' ? Math.min(level, 1) : level) * WOD_LEVEL_STEP * 100);
+  const changed = levelled === written ? 0 : Math.round((w.scoreType === 'reps' ? Math.min(level, 1) : level) * WOD_LEVEL_STEP * 100);
   const notes = [
     paceFor(w, easy),
+    ...gymNotes(w, adapted.lines),
     changed > 0 ? `Un ${changed} % más de repeticiones: vienes pasando de sobra los objetivos.` : '',
     changed < 0 ? `Un ${-changed} % menos de repeticiones, según tus últimos resultados.` : '',
     goal ? `Objetivo: ${goal.display}.` : '',

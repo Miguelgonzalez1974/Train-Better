@@ -38,7 +38,9 @@ export function zoneOf(movementId: string): WodZone | null {
 export function scalingAlternatives(movementId: string): { id: string; name: string }[] {
   const m = getMovementById(movementId);
   if (!m) return [];
-  return m.scaling.easier.map((id) => getMovementById(id)).filter((x): x is NonNullable<typeof x> => Boolean(x)).map((x) => ({ id: x.id, name: x.name }));
+  // Para el muscle-up en barra, además de sus progresiones, lo que se suele hacer en un WOD: dominadas.
+  const extra = movementId === 'bar-muscle-up' ? ['chest-to-bar-pull-up', 'strict-pull-up'] : [];
+  return [...m.scaling.easier, ...extra].map((id) => getMovementById(id)).filter((x): x is NonNullable<typeof x> => Boolean(x)).map((x) => ({ id: x.id, name: x.name }));
 }
 
 export type WodClass = 'rx' | 'peso' | 'movimiento' | 'cap';
@@ -147,7 +149,7 @@ function movementCounts(samples: WodSample[], id: string): { n: number; mov: num
     for (const e of s.scaling.filter((x) => x.movementId === id)) {
       if (e.kind === 'movimiento') {
         r.mov += 1;
-        if (e.substituteId) r.substitutes.push(e.substituteId);
+        if (e.substituteId && e.substituteId !== id) r.substitutes.push(e.substituteId);
       } else {
         r.peso += 1;
         if (e.loadKg && e.rxKg) {

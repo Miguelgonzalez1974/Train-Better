@@ -306,7 +306,7 @@ function rxReport(list: WodFact[], before: WodFact[]): RxReport {
       const subs = new Map<string, number>();
       for (const f of all) {
         const sub = entryOf(f, id, 'movimiento')?.substituteId;
-        if (sub) subs.set(sub, (subs.get(sub) ?? 0) + 1);
+        if (sub && sub !== id) subs.set(sub, (subs.get(sub) ?? 0) + 1);
       }
       const substitute = [...subs.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
       return {

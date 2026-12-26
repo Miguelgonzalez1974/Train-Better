@@ -30,6 +30,7 @@ import { MovementFigureButton } from './MovementFigure';
 import { animationFor } from '../../engine/movementAnimations';
 import { clockBus, type ClockScope } from '../../lib/clockState';
 import { WodCategoryPill } from './WodCategoryPill';
+import { gymCaution } from '../../engine/temporada2027Wod';
 import { explainWod, originalWodTextOf, wodRoundLoads, type WodSegment } from '../../engine/wodExplain';
 import { WodCapLine, WodExplainBox, WodLoadSteps, WodOriginalText } from './WodExplainBox';
 import { wodTimeCapFor } from '../../engine/wodCap';
@@ -505,6 +506,8 @@ function CustomWodCard({
   // Un WOD real trae su texto original en la nota: de ahí salen la explicación, los tramos y los pesos que cambian de una ronda a otra.
   const original = originalWodTextOf(entries[0]?.notes);
   const explain = original ? explainWod(original) : null;
+  // En los WOD de la temporada, lo del GHD y el muscle-up se dice en la tarjeta, no solo en las notas.
+  const gymWarning = entries[0]?.wodLibraryId?.startsWith('t27-') ? gymCaution(entries.map((e) => e.movementId)) : null;
   const loads = explain ? wodRoundLoads(explain, entries.map((e) => e.loadKg)) : null;
   // Los tramos se reparten sobre las filas solo si cada línea del original es una fila (si no, van escritos en la explicación).
   const aligned = Boolean(explain) && explain!.segments.reduce((n, g) => n + g.bullets.length, 0) === entries.length;
@@ -572,6 +575,7 @@ function CustomWodCard({
       {title && <p className={`mb-1 ${NAME_HEADLINE}`}>"{title}"</p>}
       {format && <FormatBadge format={explain ? format.split(':')[0] : format} />}
       {explain ? <WodExplainBox explain={explain} listSegments={!aligned} cap={cap} /> : cap && <div className="mb-2"><WodCapLine cap={cap} /></div>}
+      {gymWarning && <p className="mb-3 rounded-2xl bg-brand-orange/10 px-3.5 py-2.5 text-[13px] leading-snug text-brand-orange" data-testid="wod-gym-warning">{gymWarning}</p>}
       {recovery && (
         <p className="mb-2 text-sm leading-snug text-neutral-300" data-testid="recovery-rounds">
           <span className="font-bold text-white">Por rondas, {recovery.minutes} min en total.</span> Haz los {entries.length} en este orden y vuelve a empezar, suave.

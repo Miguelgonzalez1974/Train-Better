@@ -4,6 +4,7 @@
  */
 
 import { getLibraryWod } from '../data/library/libraryWods';
+import { GYM_DOSES } from '../data/library/temporada2027Wods';
 import type { SessionHistoryEntry, WodResult } from '../data/athlete/types';
 import { TEMPORADA_START, TEMPORADA_WEEKS } from './temporada2027';
 import { parsePublishedGoal } from './wodTargets';
@@ -36,8 +37,10 @@ export function seasonWodOutcome(entry: SessionHistoryEntry): WodOutcome | null 
   const id = entry.wodLibraryId;
   const match = /^t27-(\d+)-(?!jue)/.exec(id ?? '');
   if (!match || entry.freeWod || TEMPORADA_WEEKS[Number(match[1]) - 1]?.soft) return null;
-  // Escalar o no terminar dentro del tope: se te quedó grande.
-  if (entry.wodResult?.capped || entry.rxOrScaled === 'scaled' || (entry.wodScaling?.length ?? 0) > 0) return 'corto';
+  // Escalar o no terminar dentro del tope: se te quedó grande. Escalar el GHD o el muscle-up solo cuenta para ellos (ver `seasonGymDose`).
+  const scaling = entry.wodScaling ?? [];
+  const unexplained = entry.rxOrScaled === 'scaled' && scaling.length === 0;
+  if (entry.wodResult?.capped || unexplained || scaling.some((s) => !GYM_DOSES[s.movementId])) return 'corto';
   const scored = entry.wodResult ? againstGoal(entry.wodResult, getLibraryWod(id!)?.goal) : null;
   if (scored) return scored;
   return entry.wodFeel === 'facil' ? 'sobrado' : entry.wodFeel ? 'justo' : null;

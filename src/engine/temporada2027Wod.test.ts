@@ -49,9 +49,14 @@ describe('Temporada 2027: los WOD escritos', () => {
     }
   });
 
-  it('sin GHD, sin muscle-ups y con tope de toes-to-bar y dominadas', () => {
+  it('GHD los lunes y muscle-ups los martes de cada semana de carga, y tope de toes-to-bar y dominadas', () => {
+    for (const w of main) {
+      // La 24 es la puesta a punto antes de los tests: lleva WOD de descarga.
+      const loaded = !TEMPORADA_WEEKS[w.week - 1].soft && w.week !== 24;
+      expect(has(w, ['ghd-situp']), `${w.id} GHD`).toBe(loaded && day(w) === 'lun');
+      expect(has(w, ['bar-muscle-up']), `${w.id} muscle-up`).toBe(loaded && day(w) === 'mar');
+    }
     for (const w of SEASON_WODS) {
-      expect(w.lines.some(([id]) => /ghd|muscle-up/.test(id)), w.id).toBe(false);
       expect(volume(w, ['toes-to-bar']), `${w.id} T2B`).toBeLessThanOrEqual(50);
       expect(volume(w, ['chest-to-bar-pull-up']), `${w.id} C2B`).toBeLessThanOrEqual(60);
     }

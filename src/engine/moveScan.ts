@@ -269,7 +269,7 @@ export function moveScanDetail(facts: WodFact[], todayIso: string, period: ScanP
   const load: MoveDetail['load'] = last ? { usedKg: last.loadKg!, rxKg: last.rxKg ?? null, firstKg: weights.length > 1 ? weights[0].loadKg! : null } : null;
 
   const subs = new Map<string, number>();
-  for (const f of mine) for (const s of scalesOf(f, id)) if (s.kind === 'movimiento' && s.substituteId) subs.set(s.substituteId, (subs.get(s.substituteId) ?? 0) + 1);
+  for (const f of mine) for (const s of scalesOf(f, id)) if (s.kind === 'movimiento' && s.substituteId && s.substituteId !== id) subs.set(s.substituteId, (subs.get(s.substituteId) ?? 0) + 1);
   const subId = [...subs.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
   const substitute = subId ? nameOf(subId) : null;
 
@@ -285,7 +285,9 @@ export function moveScanDetail(facts: WodFact[], todayIso: string, period: ScanP
             ? scale.loadKg
               ? `con ${kgText(scale.loadKg)}`
               : 'menos peso'
-            : scale.substituteId
+            : scale.substituteId === id
+              ? 'menos repeticiones'
+              : scale.substituteId
               ? `por ${nameOf(scale.substituteId).toLowerCase()}`
               : 'cambiado'
           : f.capped

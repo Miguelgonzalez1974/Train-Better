@@ -52,9 +52,10 @@ describe('Temporada 2027: tu nivel en los WOD', () => {
   it('el escalón cambia las repeticiones, no el objetivo, y respeta los topes', () => {
     const serve = (id: number, weekday: number, level: number) => serveSeasonWod(seasonWodAt(id, weekday)!, { avoided: new Set(), loadOf: () => undefined, level })!;
     const reps = (level: number) => serve(2, 0, level).blocks.map((b) => b.reps);
-    expect(reps(0)).toEqual(['500 m', '12', '8', '12']);
-    expect(reps(1)).toEqual(['550 m', '13', '9', '13']);
-    expect(reps(-2)).toEqual(['400 m', '10', '6', '10']);
+    // El último es el GHD, que no cambia con el nivel.
+    expect(reps(0)).toEqual(['500 m', '12', '8', '4']);
+    expect(reps(1)).toEqual(['550 m', '13', '9', '4']);
+    expect(reps(-2)).toEqual(['400 m', '10', '6', '4']);
     expect(serve(2, 0, 1).blocks[0].wodTarget?.display).toBe('4-5 rondas');
     expect(serve(2, 0, 1).blocks[0].notes).toContain('10 % más');
     // Escalera: cambia la cabecera.

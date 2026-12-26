@@ -138,6 +138,7 @@ import { rng, seededRng, withSeededRng } from './rng';
 import { COMBINED_TAIL_PREFIX } from './levelNextStep';
 import { liftProgressionFactor, OLY_PRIMER_REPS, progressionNote, SEASON_TOP_PCT, seasonLiftFactor } from './progression';
 import { seasonWodLevel } from './seasonWodLevel';
+import { seasonGymDose } from './seasonGymDose';
 import {
   computeResponseProfile,
   engineResponseProfile,
@@ -2281,12 +2282,12 @@ function serveRealWod(pick: RankedWod, ctx: SelectionContext, a: RealWodArgs): {
 }
 
 /** El WOD escrito de la temporada para ese día, con tus kilos; `null` si no hay o no se puede adaptar a una molestia. */
-function serveSeasonDay(week: number, weekday: number, avoided: Set<MovementPattern>, profile: AthleteProfile, loadFactor: number, easy = false, level = 0) {
+function serveSeasonDay(week: number, weekday: number, avoided: Set<MovementPattern>, profile: AthleteProfile, loadFactor: number, easy = false, level = 0, doseOf?: (id: string) => number) {
   const wod = seasonWodAt(week, weekday);
   const bodyweightKg = latestBodyweightKg(profile.bodyweightLog);
   // En una semana de descarga no se aprieta, por sobrado que vayas.
   const served = TEMPORADA_WEEKS[week - 1]?.soft ? Math.min(level, 0) : level;
-  return wod ? serveSeasonWod(wod, { avoided, easy, level: served, loadOf: (m) => wodMovementLoadKg(m, profile.prs, bodyweightKg, loadFactor) }) : null;
+  return wod ? serveSeasonWod(wod, { avoided, easy, level: served, doseOf, loadOf: (m) => wodMovementLoadKg(m, profile.prs, bodyweightKg, loadFactor) }) : null;
 }
 
 /** Las últimas sesiones registradas, de la más reciente a la más antigua, dentro de la ventana de "no repetir WODs reales". */
@@ -5142,7 +5143,7 @@ function generateDailySessionCore(
   // Temporada: el WOD del día está escrito. Los tests mandan; si una molestia no deja sustituir algo, se elige como siempre.
   const seasonWod =
     temporada && !temporada.isTest && !levelTest
-      ? serveSeasonDay(temporada.week.n, weekdayIndex, new Set([...avoidedPatterns, ...soreStrong]), profile, wodLoadFactor, false, seasonWodLevel(history, dateIso))
+      ? serveSeasonDay(temporada.week.n, weekdayIndex, new Set([...avoidedPatterns, ...soreStrong]), profile, wodLoadFactor, false, seasonWodLevel(history, dateIso), (id) => seasonGymDose(history, id, dateIso))
       : null;
   // En la semana de tests solo hay WOD los días que el WOD es el test.
   const wodBlockRaw = strengthOnlyDay || (temporada?.isTest && !seasonTest) ? [] : withWodVariant(macro.id, dateIso, () => {

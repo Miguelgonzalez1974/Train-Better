@@ -183,7 +183,7 @@ function wodsOf({ entry, session, history, profile }: ActivityDetailInput): WodD
       .filter((s) => (s.part ?? 1) === part)
       .map((s) =>
         s.kind === 'movimiento'
-          ? `${nameOf(s.movementId)}${s.substituteId ? ` → ${nameOf(s.substituteId)}` : ': cambiado'}`
+          ? `${nameOf(s.movementId)}${s.substituteId === s.movementId ? ': menos repeticiones' : s.substituteId ? ` → ${nameOf(s.substituteId)}` : ': cambiado'}`
           : `${nameOf(s.movementId)}: ${s.loadKg ? `${num(s.loadKg)} kg` : 'menos peso'}${s.rxKg ? ` (Rx ${num(s.rxKg)})` : ''}`,
       );
     const split = splits.find((s) => s.date === entry.date && s.part === part && s.segments.length > 1);
