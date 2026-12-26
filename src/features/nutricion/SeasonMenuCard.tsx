@@ -3,8 +3,7 @@ import { Check, ChevronDown, Plus } from 'lucide-react';
 import type { CustomMealItem, NutritionPrefs } from '../../data/athlete/types';
 import type { Food } from '../../data/nutrition/foods';
 import { makeFoodResolver } from '../../engine/customFoods';
-import { applySwaps, setSwap, swapOptions, type SwappedItem, type SwappedTake, type SwapScope } from '../../engine/menuSwaps';
-import { seasonMenuFor, type MenuChoice } from '../../engine/seasonMenu';
+import { dayMenuView, setMenuChoice, setSwap, swapOptions, type ShownTake, type SwappedItem, type SwapScope } from '../../engine/menuSwaps';
 import { TEMPORADA_START } from '../../engine/temporada2027';
 import { Modal } from '../shell/Modal';
 import { withExtra, withoutExtra } from './nutritionData';
@@ -49,33 +48,30 @@ export function SeasonMenuCard({
   prefs: NutritionPrefs;
   updatePrefs: (change: (p: NutritionPrefs) => NutritionPrefs) => void;
 }) {
-  const [picked, setPicked] = useState<{ iso: string; choice: MenuChoice } | null>(null);
   /** El alimento que se está cambiando: la toma y la posición dentro de ella. */
   const [editing, setEditing] = useState<{ take: string; index: number } | null>(null);
   const [scope, setScope] = useState<SwapScope>('day');
-  const menu = seasonMenuFor(iso, rest, picked?.iso === iso ? picked.choice : undefined);
-  if (!menu) return null;
   const resolve = makeFoodResolver(prefs.customFoods);
-  const takes = applySwaps(menu.takes, prefs.menuSwaps, iso, resolve);
-  const logged = new Set((prefs.extraFoods?.[iso] ?? []).map((e) => e.id));
+  const menu = dayMenuView(iso, rest, prefs, resolve);
+  if (!menu) return null;
+  const takes = menu.takes;
   const editTake = takes.find((t) => t.key === editing?.take);
   const editItem = editTake?.items[editing?.index ?? -1];
   const today = iso === todayIso;
 
-  function toggle(t: SwappedTake) {
-    const id = `menu-${iso}-${t.key}`;
+  function toggle(t: ShownTake) {
     const items = t.items.map(({ foodId, grams }) => ({ foodId, grams }));
-    updatePrefs((p) => (logged.has(id) ? withoutExtra(p, iso, id) : withExtra(p, iso, { id, hour: t.hour, items })));
+    updatePrefs((p) => (t.done ? withoutExtra(p, iso, t.id) : withExtra(p, iso, { id: t.id, hour: t.hour, items })));
   }
 
   /** Guarda el cambio y lo pone también en las tomas de ese día que ya estuvieran apuntadas. */
   function choose(take: string, item: SwappedItem, to: string) {
     updatePrefs((p) => {
       const menuSwaps = setSwap(p.menuSwaps, { iso, take, planned: item.planned.foodId, to, scope, now: Date.now() });
-      const before = applySwaps(menu!.takes, p.menuSwaps, iso, resolve);
-      const after = applySwaps(menu!.takes, menuSwaps, iso, resolve);
+      const before = dayMenuView(iso, rest, p, resolve)!.takes;
+      const after = dayMenuView(iso, rest, { ...p, menuSwaps }, resolve)!.takes;
       const entries = (p.extraFoods?.[iso] ?? []).map((entry) => {
-        const t = before.findIndex((x) => entry.id === `menu-${iso}-${x.key}`);
+        const t = before.findIndex((x) => x.id === entry.id);
         if (t < 0) return entry;
         const items = entry.items.map((it) => {
           const i = before[t].items.findIndex((x) => x.foodId === it.foodId);
@@ -102,7 +98,7 @@ export function SeasonMenuCard({
               <button
                 key={c}
                 aria-pressed={menu.choice === c}
-                onClick={() => setPicked({ iso, choice: c })}
+                onClick={() => updatePrefs((p) => ({ ...p, menuSwaps: setMenuChoice(p.menuSwaps, iso, c, Date.now()) }))}
                 className={`rounded-md px-3.5 py-1.5 text-xs font-bold transition-colors ${menu.choice === c ? 'bg-white/10 text-white' : 'text-neutral-500'}`}
               >
                 {c}
@@ -115,7 +111,7 @@ export function SeasonMenuCard({
 
       <ul className="mt-2 divide-y divide-white/10">
         {takes.map((t) => {
-          const done = logged.has(`menu-${iso}-${t.key}`);
+          const done = t.done;
           return (
             <li key={t.key} className="flex items-start gap-3 py-2.5">
               <div className="min-w-0 flex-1">

@@ -391,7 +391,7 @@ export interface NutritionPrefs {
    * Siempre cuentan como ya tomados: no hay un estado "pendiente" para un antojo.
    */
   extraFoods?: Record<string, ExtraFoodEntry[]>;
-  /** Alimentos cambiados en el menú del plan: `*|alimento` (siempre) o `fecha|toma|alimento` (solo ese día). Ver `engine/menuSwaps`. */
+  /** Alimentos cambiados en el menú del plan: `*|alimento` (siempre) o `fecha|toma|alimento` (solo ese día); y en `fecha|menu`, el menú A o B elegido ese día. Ver `engine/menuSwaps`. */
   menuSwaps?: Record<string, MenuSwap>;
 }
 

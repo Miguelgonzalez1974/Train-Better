@@ -4,11 +4,12 @@
  * Las cuentas salen siempre del alimento que puso el plan, así que ir y volver no va moviendo los gramos.
  */
 
-import type { CustomFood, CustomMealItem, MenuSwap } from '../data/athlete/types';
+import type { CustomFood, CustomMealItem, MenuSwap, NutritionPrefs } from '../data/athlete/types';
 import { FOODS, type Food } from '../data/nutrition/foods';
 import type { MenuTake } from '../data/nutrition/seasonMenu';
 import { customFoodToCatalogFood, type FoodResolver } from './customFoods';
 import { addDaysIso } from './periodization';
+import { seasonMenuFor, type MenuChoice } from './seasonMenu';
 
 export type SwapScope = 'day' | 'always';
 
@@ -127,4 +128,45 @@ export function setSwap(
     next[today] = { to: to === (next[always]?.to ?? planned) ? null : to, at: now };
   }
   return next;
+}
+
+// ---------- El menú que se ve un día ----------
+
+const choiceKey = (iso: string) => `${iso}|menu`;
+
+/** Guarda qué menú (A o B) se ha elegido ese día. */
+export function setMenuChoice(swaps: Record<string, MenuSwap> | undefined, iso: string, choice: MenuChoice, now: number): Record<string, MenuSwap> {
+  return { ...swaps, [choiceKey(iso)]: { to: choice, at: now } };
+}
+
+/** Con qué id se apunta una toma en el diario: las del B llevan su letra, para no confundirlas con las del A. */
+const entryId = (iso: string, take: string, choice: MenuChoice | null) => `menu-${iso}-${take}${choice === 'B' ? '-B' : ''}`;
+
+export interface ShownTake extends SwappedTake {
+  id: string;
+  done: boolean;
+}
+
+/**
+ * El menú de un día tal como se enseña: la letra elegida y los alimentos cambiados. Una toma ya apuntada se sigue viendo como se apuntó,
+ * aunque después se cambie de letra, así no sale marcado un menú que no es el que se comió (ni se apunta dos veces).
+ */
+export function dayMenuView(iso: string, rest: boolean, prefs: NutritionPrefs, resolve: FoodResolver): { title: string; choice: MenuChoice | null; takes: ShownTake[] } | null {
+  const picked = prefs.menuSwaps?.[choiceKey(iso)]?.to;
+  const menu = seasonMenuFor(iso, rest, picked === 'A' || picked === 'B' ? picked : undefined);
+  if (!menu) return null;
+  const logged = new Set((prefs.extraFoods?.[iso] ?? []).map((e) => e.id));
+  const otherChoice: MenuChoice = menu.choice === 'A' ? 'B' : 'A';
+  const other = menu.choice ? seasonMenuFor(iso, rest, otherChoice) : null;
+  const takes = menu.takes.map((take) => {
+    let shown = take;
+    let id = entryId(iso, take.key, menu.choice);
+    const twin = other?.takes.find((t) => t.key === take.key);
+    if (!logged.has(id) && twin && logged.has(entryId(iso, take.key, otherChoice))) {
+      shown = twin;
+      id = entryId(iso, take.key, otherChoice);
+    }
+    return { ...applySwaps([shown], prefs.menuSwaps, iso, resolve)[0], id, done: logged.has(id) };
+  });
+  return { title: menu.title, choice: menu.choice, takes };
 }

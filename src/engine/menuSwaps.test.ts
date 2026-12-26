@@ -3,7 +3,7 @@ import { STRONG_A, STRONG_B, REST } from '../data/nutrition/seasonMenu';
 import { mergeProfile } from '../data/athlete/mergeProfile';
 import { DEFAULT_PROFILE } from '../data/athlete/types';
 import { makeFoodResolver } from './customFoods';
-import { applySwaps, setSwap, swapOptions } from './menuSwaps';
+import { applySwaps, dayMenuView, setMenuChoice, setSwap, swapOptions } from './menuSwaps';
 
 const resolve = makeFoodResolver(undefined);
 const green = { foodId: 'judias-verdes', grams: 200 };
@@ -46,6 +46,21 @@ describe('cambiar un alimento del menú', () => {
     const swaps = setSwap(undefined, { iso: '2027-01-11', take: 'noche', planned: 'skyr', to: 'c1', scope: 'always', now: 1 });
     expect(find(applySwaps(STRONG_A, swaps, '2027-01-11', makeFoodResolver(custom)), 'noche', 'skyr').foodId).toBe('c1');
     expect(find(applySwaps(STRONG_A, swaps, '2027-01-11', resolve), 'noche', 'skyr').foodId).toBe('skyr');
+  });
+
+  it('recuerda la letra elegida cada día y lo apuntado se sigue viendo como se apuntó', () => {
+    const monday = '2027-01-11';
+    expect(dayMenuView(monday, false, {}, resolve)!.choice).toBe('A');
+    const menuSwaps = setMenuChoice(undefined, monday, 'B', 1);
+    expect(dayMenuView(monday, false, { menuSwaps }, resolve)!.choice).toBe('B');
+    expect(dayMenuView('2027-01-18', false, { menuSwaps }, resolve)!.choice).toBe('A');
+    // Desayuno apuntado con el A y después se pasa al B: el desayuno sigue siendo el del A, marcado; el resto, del B.
+    const extraFoods = { [monday]: [{ id: dayMenuView(monday, false, {}, resolve)!.takes[0].id, hour: 8, items: [] }] };
+    const [breakfast, lunch] = dayMenuView(monday, false, { menuSwaps, extraFoods }, resolve)!.takes;
+    expect(breakfast.done).toBe(true);
+    expect(breakfast.items[0].foodId).toBe('skyr');
+    expect(lunch.done).toBe(false);
+    expect(lunch.items[0].foodId).toBe('pasta');
   });
 
   it('entre móvil y PC se conservan y gana el último', () => {
