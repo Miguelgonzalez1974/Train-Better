@@ -136,7 +136,8 @@ import { buildMicrocyclePlan, type DayIntensity } from './weekPlan';
 import { ACCESSORY_ROLE_FOR_PATTERN, emphasisLevers, sessionEmphasis } from './programmingEmphasis';
 import { rng, seededRng, withSeededRng } from './rng';
 import { COMBINED_TAIL_PREFIX } from './levelNextStep';
-import { liftProgressionFactor, OLY_PRIMER_REPS, progressionNote, seasonBackOff } from './progression';
+import { liftProgressionFactor, OLY_PRIMER_REPS, progressionNote, SEASON_TOP_PCT, seasonLiftFactor } from './progression';
+import { seasonWodLevel } from './seasonWodLevel';
 import {
   computeResponseProfile,
   engineResponseProfile,
@@ -173,7 +174,7 @@ import {
   PAIN_AREA_LABEL,
 } from './painFlags';
 import { getRampFactor, isWodRampActive } from './intensityRamp';
-import { TEMPORADA_BLOCK_LABEL, TEMPORADA_ID, temporadaDay } from './temporada2027';
+import { TEMPORADA_BLOCK_LABEL, TEMPORADA_ID, TEMPORADA_WEEKS, temporadaDay } from './temporada2027';
 import { seasonWodAt } from '../data/library/temporada2027Wods';
 import { serveSeasonWod } from './temporada2027Wod';
 import {
@@ -2280,10 +2281,12 @@ function serveRealWod(pick: RankedWod, ctx: SelectionContext, a: RealWodArgs): {
 }
 
 /** El WOD escrito de la temporada para ese día, con tus kilos; `null` si no hay o no se puede adaptar a una molestia. */
-function serveSeasonDay(week: number, weekday: number, avoided: Set<MovementPattern>, profile: AthleteProfile, loadFactor: number, easy = false) {
+function serveSeasonDay(week: number, weekday: number, avoided: Set<MovementPattern>, profile: AthleteProfile, loadFactor: number, easy = false, level = 0) {
   const wod = seasonWodAt(week, weekday);
   const bodyweightKg = latestBodyweightKg(profile.bodyweightLog);
-  return wod ? serveSeasonWod(wod, { avoided, easy, loadOf: (m) => wodMovementLoadKg(m, profile.prs, bodyweightKg, loadFactor) }) : null;
+  // En una semana de descarga no se aprieta, por sobrado que vayas.
+  const served = TEMPORADA_WEEKS[week - 1]?.soft ? Math.min(level, 0) : level;
+  return wod ? serveSeasonWod(wod, { avoided, easy, level: served, loadOf: (m) => wodMovementLoadKg(m, profile.prs, bodyweightKg, loadFactor) }) : null;
 }
 
 /** Las últimas sesiones registradas, de la más reciente a la más antigua, dentro de la ventana de "no repetir WODs reales". */
@@ -4982,13 +4985,18 @@ function generateDailySessionCore(
   }
 
   // Temporada: series y porcentajes del plan; solo cuentan las molestias, la vuelta progresiva y el ajuste de series del día.
-  // Lo único que la temporada aprende de tus resultados: aflojar lo que no sale.
+  // Lo que la temporada aprende de tus kilos: aflojar lo que no sale y subir un poco lo que sale limpio.
   const seasonEased = new Set<string>();
-  const easeOf = (movementId: string): number => {
+  const easeOf = (movementId: string, pct: number): number => {
     const movement = getMovementById(movementId)!;
     const key = resolveStrengthPRKey(movement) ?? resolveOlyPRKey(movement);
-    const factor = key ? seasonBackOff(profile.progressionLog, key, profile.prLog, dateIso) : 1;
-    if (factor < 1) seasonEased.add(`${movement.name}: hoy un ${Math.round((1 - factor) * 100)} % menos que lo escrito, porque las dos últimas veces no salió.`);
+    if (!key) return 1;
+    let factor = seasonLiftFactor(profile.progressionLog, key, profile.prLog, dateIso, profile.progressionSettings);
+    // Subir: nunca en descarga ni por encima del 92 % de tu 1RM.
+    if (factor > 1) factor = temporada?.week.soft ? 1 : Math.min(factor, Math.max(1, SEASON_TOP_PCT / pct));
+    const change = Math.round(Math.abs(factor - 1) * 1000) / 10;
+    if (factor < 1) seasonEased.add(`${movement.name}: hoy un ${change} % menos que lo escrito, porque las dos últimas veces no salió.`);
+    if (factor > 1) seasonEased.add(`${movement.name}: hoy un ${change} % más que lo escrito, porque lo vienes sacando limpio.`);
     return factor;
   };
   const seasonCtx = (pattern: MovementPattern, ramp: number, ease = 1) => ({
@@ -4999,7 +5007,7 @@ function generateDailySessionCore(
   const seasonLifts = temporada?.strength.filter((l) => !avoidsMovement(avoidedPatterns, getMovementById(l.movementId)!)) ?? [];
   const seasonSkipped = (temporada?.strength.length ?? 0) - seasonLifts.length;
   const buildSeasonStrength = (): ReturnType<typeof buildStrengthBlock> => {
-    const blocks = seasonLifts.map((l) => temporadaStrengthBlock(l, seasonCtx(getMovementById(l.movementId)!.pattern, strengthRampFactor, l.max ? 1 : easeOf(l.movementId))));
+    const blocks = seasonLifts.map((l) => temporadaStrengthBlock(l, seasonCtx(getMovementById(l.movementId)!.pattern, strengthRampFactor, l.max ? 1 : easeOf(l.movementId, l.pct))));
     const main = seasonLifts[0];
     const pattern = main ? getMovementById(main.movementId)!.pattern : dayPlan.strengthPattern;
     // Sin superserie añadida: el plan ya trae escritos los accesorios que la compensan.
@@ -5047,7 +5055,7 @@ function generateDailySessionCore(
   const buildSeasonOly = (): SessionBlockResult[] => {
     if (!temporada || temporada.oly.length === 0) return [];
     const work = temporada.oly.flatMap((o) => {
-      const ctx = seasonCtx('olyLift', olyRampFactor, o.max ? 1 : easeOf(o.movementId));
+      const ctx = seasonCtx('olyLift', olyRampFactor, o.max ? 1 : easeOf(o.movementId, o.pct));
       const complex = temporadaComplex(o);
       // Un complejo con algún paso que toque la molestia se cambia por las series sueltas del levantamiento.
       return complex && complex.steps.every((s) => !avoidsMovement(avoidedPatterns, getMovementById(s.movementId)!))
@@ -5134,7 +5142,7 @@ function generateDailySessionCore(
   // Temporada: el WOD del día está escrito. Los tests mandan; si una molestia no deja sustituir algo, se elige como siempre.
   const seasonWod =
     temporada && !temporada.isTest && !levelTest
-      ? serveSeasonDay(temporada.week.n, weekdayIndex, new Set([...avoidedPatterns, ...soreStrong]), profile, wodLoadFactor)
+      ? serveSeasonDay(temporada.week.n, weekdayIndex, new Set([...avoidedPatterns, ...soreStrong]), profile, wodLoadFactor, false, seasonWodLevel(history, dateIso))
       : null;
   // En la semana de tests solo hay WOD los días que el WOD es el test.
   const wodBlockRaw = strengthOnlyDay || (temporada?.isTest && !seasonTest) ? [] : withWodVariant(macro.id, dateIso, () => {

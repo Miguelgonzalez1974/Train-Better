@@ -382,6 +382,14 @@ describe('la calidad de cada serie manda sobre el resto', () => {
     expect(evaluateLiftSession({ date: '2026-10-05', kind: 'strength', block, key: 'backSquat', sets: failed })?.verdict).toBe('fallo');
   });
 
+  it('en la temporada, un esfuerzo anotado a mano sí prueba cómo salió', () => {
+    const asPlanned = quality([undefined, undefined, undefined, undefined, undefined]).map((s) => ({ ...s, asPlanned: true }));
+    const season = (actualRpe: number) =>
+      evaluateLiftSession({ date: '2027-01-11', kind: 'strength', block, key: 'backSquat', sets: asPlanned, feedback: fb({ actualRpe }), rpeProves: true })?.verdict;
+    expect(season(7)).toBe('limpia');
+    expect(season(10)).toBe('dura');
+  });
+
   it('las rampas y los complejos no se juzgan', () => {
     const marks = [undefined, undefined, undefined, undefined, undefined];
     expect(evaluateLiftSession({ date: '2026-10-05', block: { ...block, setPlan: [{ reps: 5, kg: 80 }, { reps: 3, kg: 90 }] }, key: 'backSquat', sets: quality(marks) })).toBeNull();

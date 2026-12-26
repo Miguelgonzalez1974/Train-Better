@@ -1,5 +1,7 @@
+import { seasonWodLevel } from '../../engine/seasonWodLevel';
 import { resetUpcomingSessions } from '../../lib/sessionCacheReset';
 import { toLocalIsoDate } from '../../engine/periodization';
+import { seasonLiftFactor } from '../../engine/progression';
 import type { DailySession, PersonalRecords, RxOrScaled, SessionBlockResult, SessionHistoryEntry, SetFeedbackEntry, VariantPersonalRecords, WodResult, WodSplitsRecord } from '../../data/athlete/types';
 import { athleteRepository } from '../../data/athlete/athleteRepository';
 import { getMovementById } from '../../data/movements';
@@ -69,6 +71,18 @@ export function buildClosedEntry(i: CloseInput): SessionHistoryEntry {
   return { ...built, ...(levelResults.length > 0 ? { levelResults } : {}), ...(levelScaled.length > 0 ? { levelScaled } : {}) };
 }
 
+/** Si lo cerrado ese día cambia algo de lo que viene en la temporada (kilos o repeticiones): entonces lo ya calculado se rehace. */
+function seasonChanged(date: string, keys: string[]): boolean {
+  const next = new Date(`${date}T12:00:00`);
+  next.setDate(next.getDate() + 1);
+  const after = toLocalIsoDate(next);
+  const profile = athleteRepository.getProfile();
+  const history = athleteRepository.getHistory();
+  if (seasonWodLevel(history, after) !== seasonWodLevel(history, date)) return true;
+  const factor = (key: string, day: string) => seasonLiftFactor(profile.progressionLog, key, profile.prLog, day, profile.progressionSettings);
+  return keys.some((key) => factor(key, after) !== factor(key, date));
+}
+
 /**
  * Anota cómo salió el levantamiento principal de fuerza y el de oly (limpia, hecha, dura, fallo) para la progresión por resultados. No anota nada de una
  * parte que se marcó como no hecha, si no se registraron todas sus series o si el formato no es de reps limpias (rampas, olas, complejos, series únicas).
@@ -90,13 +104,12 @@ export function recordProgressionFor(session: DailySession, skips: Skips): void 
       key: rootKey ?? resolveVariantPRKey(movement),
       sets: log.filter((e) => e.date === session.date && e.movementId === block.movementId && e.block === kind),
       feedback: feedbackLog.find((e) => e.date === session.date && e.movementId === block.movementId),
+      rpeProves: Boolean(session.planLabel),
     });
     return record ? [record] : [];
   });
-  if (records.length === 0) return;
-  athleteRepository.appendProgressionRecords(records);
-  // En la temporada un fallo puede aflojar la semana que viene: lo ya calculado se rehace.
-  if (session.planLabel && records.some((r) => r.verdict === 'fallo')) resetUpcomingSessions(toLocalIsoDate(new Date()));
+  if (records.length > 0) athleteRepository.appendProgressionRecords(records);
+  if (session.planLabel && seasonChanged(session.date, records.map((r) => r.key))) resetUpcomingSessions(toLocalIsoDate(new Date()));
 }
 
 /**

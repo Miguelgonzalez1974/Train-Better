@@ -8,6 +8,7 @@ import type { Movement, MovementPattern } from '../data/movements/types';
 import type { SessionBlockResult } from '../data/athlete/types';
 import { seasonWodText, type SeasonWod } from '../data/library/temporada2027Wods';
 import { avoidsMovement } from './painFlags';
+import { WOD_LEVEL_STEP } from './seasonWodLevel';
 import { parsePublishedGoal } from './wodTargets';
 
 /** Por qué se cambia cada movimiento, en orden de preferencia. */
@@ -77,6 +78,47 @@ export function adaptLines(lines: [string, string][], avoided: Set<MovementPatte
   return out.length > 0 ? { lines: out, swaps } : null;
 }
 
+/** Máximo por sesión, aunque tu nivel pida más. */
+const SESSION_CAP: Record<string, number> = { 'toes-to-bar': 50, 'chest-to-bar-pull-up': 60 };
+
+const scaleOne = (n: number, unit: string, factor: number): number => {
+  if (unit === 'm') return round(n * factor, n <= 100 ? 10 : 50);
+  return n * factor >= 30 ? round(n * factor, 5) : Math.max(1, Math.round(n * factor));
+};
+
+/** «500 m» o «21-15-9» multiplicados por el factor. */
+function scaleQty(qty: string, factor: number): string {
+  const m = /^([\d-]+)(\s*(?:m|cal))?$/.exec(qty);
+  if (!m) return qty;
+  const unit = m[2]?.trim() ?? '';
+  return `${m[1].split('-').map((n) => scaleOne(Number(n), unit, factor)).join('-')}${m[2] ?? ''}`;
+}
+
+/** Las vueltas que se dan a la lista: las de la cabecera, las del objetivo en un AMRAP o las del EMOM. */
+function roundsOf(w: SeasonWod): number {
+  if (w.scoreType === 'rounds+reps') return Number(/(\d+) rounds/.exec(w.goal ?? '')?.[1] ?? 1);
+  if (w.scoreType === 'reps') return Math.round(Number(/^(\d+)/.exec(w.header)?.[1] ?? 0) / w.lines.length) || 1;
+  return Number(/^(\d+) rounds/.exec(w.header)?.[1] ?? 1);
+}
+
+/** El WOD con más o menos repeticiones según tu escalón (ver `seasonWodLevel`). */
+function atLevel(w: SeasonWod, level: number): SeasonWod {
+  // En un EMOM todo tiene que caber en el minuto: como mucho un escalón arriba.
+  const steps = w.scoreType === 'reps' ? Math.min(level, 1) : level;
+  if (steps === 0) return w;
+  const factor = 1 + steps * WOD_LEVEL_STEP;
+  const ladder = /^(\d+(?:-\d+)+)/.exec(w.header)?.[1];
+  const header = ladder ? w.header.replace(ladder, scaleQty(ladder, factor)) : w.header;
+  const lines = w.lines.map(([id, qty]): [string, string] => {
+    const scaled = scaleQty(qty, factor);
+    const cap = SESSION_CAP[id];
+    if (cap === undefined || qty.includes('-')) return [id, scaled];
+    const most = Math.max(Number(qty), Math.floor(cap / roundsOf(w)));
+    return [id, String(Math.min(Number(scaled), most))];
+  });
+  return { ...w, header, lines, original: seasonWodText(header, lines, w.cap) };
+}
+
 function paceFor(w: SeasonWod, easy: boolean): string {
   if (easy) return 'Suave, pudiendo hablar: es para recuperar, no para puntuar.';
   const minutes = Number(/^(\d+) min/.exec(w.header)?.[1] ?? /-(\d+) min/.exec(w.goal ?? '')?.[1] ?? 0);
@@ -104,17 +146,22 @@ export interface SeasonWodServe {
 }
 
 export function serveSeasonWod(
-  w: SeasonWod,
-  opts: { avoided: Set<MovementPattern>; loadOf: (m: Movement) => number | undefined; easy?: boolean },
+  written: SeasonWod,
+  opts: { avoided: Set<MovementPattern>; loadOf: (m: Movement) => number | undefined; easy?: boolean; level?: number },
 ): SeasonWodServe | null {
+  const easy = Boolean(opts.easy);
+  const level = easy ? 0 : (opts.level ?? 0);
+  const w = atLevel(written, level);
   const adapted = adaptLines(w.lines, opts.avoided);
   if (!adapted) return null;
-  const easy = Boolean(opts.easy);
   const original = adapted.swaps.length > 0 ? seasonWodText(w.header, adapted.lines, w.cap) : w.original;
   const goal = parsePublishedGoal(w.goal, w.scoreType);
   const swaps = adapted.swaps.map(([from, to]) => `${from.name} → ${to.name}`);
+  const changed = w === written ? 0 : Math.round((w.scoreType === 'reps' ? Math.min(level, 1) : level) * WOD_LEVEL_STEP * 100);
   const notes = [
     paceFor(w, easy),
+    changed > 0 ? `Un ${changed} % más de repeticiones: vienes pasando de sobra los objetivos.` : '',
+    changed < 0 ? `Un ${-changed} % menos de repeticiones, según tus últimos resultados.` : '',
     goal ? `Objetivo: ${goal.display}.` : '',
     swaps.length > 0 ? `Cambiado por cómo estás hoy: ${swaps.join(', ')}.` : '',
     `Estructura original:\n${original}`,

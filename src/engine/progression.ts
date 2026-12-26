@@ -8,6 +8,7 @@ import type {
   SetFeedbackEntry,
   WorkSetEntry,
 } from '../data/athlete/types';
+import { TEMPORADA_START } from './temporada2027';
 import { roundToNearestPlate } from './oneRepMaxTables';
 import { parseWorkingReps } from './setFeedback';
 
@@ -100,6 +101,8 @@ export interface EvaluateInput {
   sets: WorkSetEntry[];
   /** El check-in de esfuerzo de ese día y movimiento, si lo dio. */
   feedback?: SetFeedbackEntry;
+  /** En la temporada, un esfuerzo anotado a mano vale como prueba aunque las series se dieran por buenas. */
+  rpeProves?: boolean;
 }
 
 /**
@@ -127,8 +130,9 @@ export function evaluateLiftSession(input: EvaluateInput): ProgressionRecord | n
   const short = done.some((s) => s.reps < prescribedReps);
   const lighter = topKg < prescribedKg * LIGHTER_TOLERANCE;
   // Series dadas por buenas con «como estaba previsto» (no medidas): no son evidencia de que saliera bien. Una fallada sí es un dato.
-  if (falladas === 0 && !short && !lighter && done.some((s) => s.asPlanned)) return null;
   const rpe = feedback?.actualRpe;
+  const proven = input.rpeProves === true && rpe !== undefined;
+  if (!proven && falladas === 0 && !short && !lighter && done.some((s) => s.asPlanned)) return null;
 
   let verdict: ProgressionVerdict;
   if (falladas > 0 || short || lighter) verdict = 'fallo';
@@ -269,6 +273,17 @@ export function seasonBackOff(records: ProgressionRecord[] | undefined, key: str
     .filter((r) => r.date >= since && r.date < dateIso)
     .slice(-2);
   return last.length === 2 && last.every((r) => r.verdict === 'fallo') ? round3(1 - PROGRESSION_RULES.strength.down) : 1;
+}
+
+/** La temporada no sube un levantamiento por encima de este % del 1RM. */
+export const SEASON_TOP_PCT = 92;
+
+/** El factor de un levantamiento en la temporada: baja si no sale y sube (con las reglas de siempre) si sale limpio desde el 4 de enero. */
+export function seasonLiftFactor(records: ProgressionRecord[] | undefined, key: string, prLog: PrLogEntry[] | undefined, dateIso: string, settings?: ProgressionSettings): number {
+  const down = seasonBackOff(records, key, prLog, dateIso);
+  if (down < 1) return down;
+  const season = (records ?? []).filter((r) => r.date >= TEMPORADA_START && r.date < dateIso);
+  return Math.max(1, liftProgression(season, key, prLog, settings).factor);
 }
 
 // ---------- Lo que cuenta la tarjeta al cerrar la sesión ----------
