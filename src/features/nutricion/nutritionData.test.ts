@@ -41,11 +41,11 @@ describe('diario: apuntes del día', () => {
 describe('objetivo del día', () => {
   it('es el punto medio del rango de proteína y de hidratos del tipo de día', () => {
     const n = nutritionForDay('normal', 82);
-    expect(dayTarget('normal', 82)).toEqual({
+    expect(dayTarget('normal', 82, '2026-12-01')).toEqual({
       protein: Math.round((n.proteinG.min + n.proteinG.max) / 2),
       carbs: Math.round((n.carbsG.min + n.carbsG.max) / 2),
     });
-    expect(dayTarget('alto', 82).carbs).toBeGreaterThan(dayTarget('descanso', 82).carbs);
+    expect(dayTarget('alto', 82, '2026-12-01').carbs).toBeGreaterThan(dayTarget('descanso', 82, '2026-12-01').carbs);
   });
 });
 
@@ -81,5 +81,28 @@ describe('momentos del día y cobertura', () => {
     expect(dayCoverage({ protein: 80, carbs: 280 }, { protein: 160, carbs: 280 }).ratio).toBeCloseTo(0.75);
     expect(dayCoverage({ protein: 200, carbs: 260 }, { protein: 160, carbs: 280 }).covered).toBe(true);
     expect(dayCoverage({ protein: 200, carbs: 200 }, { protein: 160, carbs: 280 }).covered).toBe(false);
+  });
+});
+
+describe('objetivos dentro de la Temporada 2027', () => {
+  const carbs = (iso: string, type: 'normal' | 'descanso' = 'normal') => dayTarget(type, 83, iso).carbs;
+
+  it('van por el día de la semana, como el plan de nutrición', () => {
+    expect(carbs('2027-01-11')).toBe(330); // lunes
+    expect(carbs('2027-01-16')).toBe(280); // sábado
+    expect(carbs('2027-01-14')).toBe(250); // jueves
+    expect(carbs('2027-01-17', 'descanso')).toBe(200); // domingo
+    expect(dayTarget('normal', 83, '2027-01-11').protein).toBe(168);
+  });
+
+  it('sin déficit en los test y menos en las descargas', () => {
+    expect(carbs('2027-01-04')).toBe(380);
+    expect(carbs('2027-06-21')).toBe(380);
+    expect(carbs('2027-02-15')).toBe(280); // lunes de descarga
+  });
+
+  it('fuera de la temporada no cambia nada', () => {
+    expect(carbs('2026-12-28')).toBe(carbs('2027-07-05'));
+    expect(carbs('2026-12-28')).not.toBe(330);
   });
 });

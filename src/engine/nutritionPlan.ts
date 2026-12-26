@@ -1,4 +1,5 @@
 import type { BodyweightEntry, DailySession } from '../data/athlete/types';
+import { TEMPORADA_END, TEMPORADA_START, TEMPORADA_WEEKS } from './temporada2027';
 
 /**
  * Plan de nutricion deportiva ORIENTATIVO, ajustado a la carga del dia. No es una dieta ni un plan clinico:
@@ -79,6 +80,28 @@ export function nutritionForDay(dayType: NutritionDayType, weightKg: number): Da
     carbsPerKg: c,
     carbsG: { min: round5(c.min * weightKg), max: round5(c.max * weightKg) },
   };
+}
+
+// ---------- La Temporada 2027 ----------
+
+/**
+ * Durante la temporada, los hidratos salen del plan escrito para ella (rendir y perder 4-6 kg hasta junio), que va por el día de la semana
+ * y no por el tipo de sesión: lunes, martes, miércoles y viernes fuertes; sábado algo menos; jueves suave; domingo o descanso, lo menos.
+ * Semanas de test, sin déficit; descargas, como un sábado. La proteína no cambia.
+ */
+export const SEASON_CARBS_G_PER_KG = { fuerte: 4, sabado: 3.4, jueves: 3, descanso: 2.4, test: 4.6 };
+
+/** Los g/kg de hidratos de ese día dentro de la temporada; `null` fuera de ella (manda el tipo de día). */
+export function seasonCarbsPerKg(iso: string, dayType: NutritionDayType): number | null {
+  if (iso < TEMPORADA_START || iso > TEMPORADA_END) return null;
+  const c = SEASON_CARBS_G_PER_KG;
+  if (dayType === 'descanso') return c.descanso;
+  const days = Math.round((Date.parse(`${iso}T12:00:00Z`) - Date.parse(`${TEMPORADA_START}T12:00:00Z`)) / 86_400_000);
+  const week = TEMPORADA_WEEKS[Math.floor(days / 7)];
+  if (week?.block === 'tests') return c.test;
+  const weekday = days % 7; // la temporada empieza en lunes
+  if (weekday === 3 || weekday === 6) return c.jueves;
+  return weekday === 5 || week?.soft ? c.sabado : c.fuerte;
 }
 
 // ---------- Tendencia del peso ----------

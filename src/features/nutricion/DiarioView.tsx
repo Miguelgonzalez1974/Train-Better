@@ -127,7 +127,7 @@ export function DiarioView({ shared, iso, onChangeIso }: DiarioViewProps) {
   }, []);
 
   const dayType = typeOverride ?? day?.type ?? 'normal';
-  const objective = useMemo(() => dayTarget(dayType, weightKg), [dayType, weightKg]);
+  const objective = useMemo(() => dayTarget(dayType, weightKg, iso), [dayType, weightKg, iso]);
 
   const resolve = useMemo(() => makeFoodResolver(prefs.customFoods), [prefs.customFoods]);
   const entries = prefs.extraFoods?.[iso] ?? [];
@@ -262,7 +262,7 @@ export function DiarioView({ shared, iso, onChangeIso }: DiarioViewProps) {
         coverage={(d) => {
           const eaten = eatenFor(prefs, d.iso);
           if (eaten.count === 0) return { ratio: 0, covered: false };
-          return dayCoverage(eaten, d.iso === iso ? objective : dayTarget(d.type, weightKg));
+          return dayCoverage(eaten, d.iso === iso ? objective : dayTarget(d.type, weightKg, d.iso));
         }}
         onPick={onChangeIso}
         onShiftWeek={(delta) => onChangeIso(addDays(iso, delta * 7))}

@@ -2,7 +2,7 @@ import type { AthleteProfile, CustomFood, ExtraFoodEntry, NutritionPrefs, Sessio
 import { makeFoodResolver } from '../../engine/customFoods';
 import { generateSessionForDate } from '../../engine/generateSession';
 import { totalsOf } from '../../engine/mealBuilder';
-import { classifyNutritionDay, nutritionForDay, type NutritionDayType } from '../../engine/nutritionPlan';
+import { classifyNutritionDay, nutritionForDay, round5, seasonCarbsPerKg, type NutritionDayType } from '../../engine/nutritionPlan';
 import { getWeekdayIndex, toLocalIsoDate } from '../../engine/periodization';
 import { resolveWeekLocks } from '../../engine/weekLocks';
 
@@ -49,10 +49,14 @@ export function computeWeekDays(profile: AthleteProfile, history: SessionHistory
   });
 }
 
-/** Lo que toca de proteína y de hidratos en un día: el punto medio del rango de cada uno (`nutritionForDay`), en gramos. */
-export function dayTarget(dayType: NutritionDayType, weightKg: number): { protein: number; carbs: number } {
+/**
+ * Lo que toca de proteína y de hidratos en un día, en gramos: el punto medio del rango de cada uno (`nutritionForDay`). Dentro de la temporada,
+ * los hidratos son los de su plan (`seasonCarbsPerKg`).
+ */
+export function dayTarget(dayType: NutritionDayType, weightKg: number, iso: string): { protein: number; carbs: number } {
   const n = nutritionForDay(dayType, weightKg);
-  return { protein: Math.round((n.proteinG.min + n.proteinG.max) / 2), carbs: Math.round((n.carbsG.min + n.carbsG.max) / 2) };
+  const season = seasonCarbsPerKg(iso, dayType);
+  return { protein: Math.round((n.proteinG.min + n.proteinG.max) / 2), carbs: season === null ? Math.round((n.carbsG.min + n.carbsG.max) / 2) : round5(season * weightKg) };
 }
 
 /** Lo apuntado en el diario de un día: cuántos apuntes hay y la proteína y los hidratos que suman. */

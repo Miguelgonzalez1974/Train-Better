@@ -325,7 +325,7 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
     const dayEntry = history.find((h) => h.date === dayIso);
     const daySession = isToday ? (todaySession ?? athleteRepository.getCachedSession(dayIso)) : profile.sessionCache?.[dayIso];
     const dayType = daySession ? classifyNutritionDay(daySession) : dayEntry ? 'normal' : 'descanso';
-    const target = dayTarget(dayType, latestBodyweightKg);
+    const target = dayTarget(dayType, latestBodyweightKg, dayIso);
     const eaten = eatenFor(prefs, dayIso);
     // Un día pasado sin nada apuntado no muestra la fila (un 0 % no dice nada).
     if (!isToday && eaten.count === 0) return null;
