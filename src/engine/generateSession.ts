@@ -174,6 +174,8 @@ import {
 } from './painFlags';
 import { getRampFactor, isWodRampActive } from './intensityRamp';
 import { TEMPORADA_BLOCK_LABEL, TEMPORADA_ID, temporadaDay } from './temporada2027';
+import { seasonWodAt } from '../data/library/temporada2027Wods';
+import { serveSeasonWod } from './temporada2027Wod';
 import {
   temporadaAccessoryBlocks,
   temporadaComplex,
@@ -2275,6 +2277,13 @@ function serveRealWod(pick: RankedWod, ctx: SelectionContext, a: RealWodArgs): {
     reasons,
     wod,
   };
+}
+
+/** El WOD escrito de la temporada para ese día, con tus kilos; `null` si no hay o no se puede adaptar a una molestia. */
+function serveSeasonDay(week: number, weekday: number, avoided: Set<MovementPattern>, profile: AthleteProfile, loadFactor: number, easy = false) {
+  const wod = seasonWodAt(week, weekday);
+  const bodyweightKg = latestBodyweightKg(profile.bodyweightLog);
+  return wod ? serveSeasonWod(wod, { avoided, easy, loadOf: (m) => wodMovementLoadKg(m, profile.prs, bodyweightKg, loadFactor) }) : null;
 }
 
 /** Las últimas sesiones registradas, de la más reciente a la más antigua, dentro de la ventana de "no repetir WODs reales". */
@@ -4604,7 +4613,12 @@ function generateDailySessionCore(
   // del semáforo se convierte en esa misma recuperación activa.
   if (naturalRecovery || light?.color === 'rojo') {
     const warmupBlock = buildWarmupBlock(dayPlan.strengthPattern, recentIds, null, avoidedPatterns, prehab);
-    const recoveryWodBlock = buildRecoveryWodBlock(recentIds, avoidedPatterns);
+    // Temporada: el jueves suave está escrito. Un día rojo o la víspera de competir siguen como siempre.
+    const seasonEasy =
+      temporada && !comp?.recoverySession && light?.color !== 'rojo'
+        ? serveSeasonDay(temporada.week.n, weekdayIndex, new Set([...avoidedPatterns, ...soreStrongPatterns(soreZonesToday)]), profile, 1, true)
+        : null;
+    const recoveryWodBlock = seasonEasy?.blocks ?? buildRecoveryWodBlock(recentIds, avoidedPatterns);
     // El jueves, aunque sea de recuperación, handstand walk o muscle-up (en versión ligera). La víspera de una competición no.
     const thursdaySkill =
       getWeekdayIndex(date) === 3 && !comp?.recoverySession
@@ -5115,8 +5129,20 @@ function generateDailySessionCore(
       )
     : []);
   const wodKindOut: { kind?: WodFormatKind; reasons?: string[]; lockSkipped?: boolean } = { reasons: [] };
+  // Temporada: el WOD del día está escrito. Los tests mandan; si una molestia no deja sustituir algo, se elige como siempre.
+  const seasonWod =
+    temporada && !temporada.isTest && !levelTest
+      ? serveSeasonDay(temporada.week.n, weekdayIndex, new Set([...avoidedPatterns, ...soreStrong]), profile, wodLoadFactor)
+      : null;
   // En la semana de tests solo hay WOD los días que el WOD es el test.
-  const wodBlockRaw = strengthOnlyDay || (temporada?.isTest && !seasonTest) ? [] : withWodVariant(macro.id, dateIso, () => buildWodBlock(
+  const wodBlockRaw = strengthOnlyDay || (temporada?.isTest && !seasonTest) ? [] : withWodVariant(macro.id, dateIso, () => {
+    // «Otro WOD» sí sale del catálogo.
+    if (seasonWod && wodVariant === 0) {
+      wodKindOut.kind = 'library';
+      if (seasonWod.swaps.length > 0) wodKindOut.reasons?.push(`WOD de la temporada con cambios por cómo estás hoy: ${seasonWod.swaps.join(', ')}.`);
+      return seasonWod.blocks;
+    }
+    return buildWodBlock(
     dayPlan,
     week,
     profile.trainingDaysPerWeek,
@@ -5143,7 +5169,8 @@ function generateDailySessionCore(
       competition: comp ? { maxMinutes: comp.maxWodMinutes, simulacro: comp.simulacro, noTests: comp.noTests } : undefined,
       levelTest: levelTest && levelTestNote ? { wod: levelTest.wod, note: levelTestNote } : undefined,
     },
-  ));
+    );
+  });
   const wodBlock = wodKindOut.kind ? wodBlockRaw.map((b) => ({ ...b, wodKind: wodKindOut.kind })) : wodBlockRaw;
   const armsWork = armsToday ? buildArmsBlock(avoidedPatterns) : [];
   const coreWork = coreToday

@@ -1,5 +1,6 @@
 import raw from './pushjerkWods.json';
 import { usesExcludedMovement } from '../movements/excluded';
+import { SEASON_WODS } from './temporada2027Wods';
 
 /**
  * Biblioteca de WODs reales (programación de PushJerk, 2014-2026) para el coach. Cada WOD conserva su
@@ -29,7 +30,8 @@ const allLibraryWods = raw as LibraryWod[];
 export const libraryWods: LibraryWod[] = allLibraryWods.filter((w) => !usesExcludedMovement(w.lines.map(([id]) => id), w.original));
 
 // La búsqueda por id conserva todos: una sesión ya guardada que citase un WOD descartado sigue resolviéndose.
-const byId = new Map(allLibraryWods.map((w) => [w.id, w]));
+// Los escritos de la temporada no se sortean (no van en `libraryWods`), pero una sesión que los cite tiene que encontrarlos.
+const byId = new Map([...allLibraryWods, ...SEASON_WODS].map((w) => [w.id, w]));
 
 export function getLibraryWod(id: string): LibraryWod | undefined {
   return byId.get(id);

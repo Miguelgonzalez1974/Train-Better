@@ -3,6 +3,7 @@ import { benchmarkWorkouts, getMovementById } from '../data/movements';
 import { benchmarkHasExplicitScheme } from '../data/movements/benchmarkCompleteness';
 import { isTeamWod, usesExcludedMovement } from '../data/movements/excluded';
 import { libraryWods, type LibraryWod } from '../data/library/libraryWods';
+import { SEASON_WODS } from '../data/library/temporada2027Wods';
 import type { PainArea } from '../data/athlete/types';
 import { benchmarkConflictsWithPain, getAvoidedPatterns } from './painFlags';
 import { getWodDomain, type EnergySystem, type WodDomain } from './wodDomains';
@@ -308,7 +309,8 @@ export function getWodCatalog(): CatalogWod[] {
 
 /** Un WOD del catálogo por su id (`lib:…` / `bm:…`). */
 export function getCatalogWod(id: string): CatalogWod | undefined {
-  if (!byIdCache) byIdCache = new Map(getWodCatalog().map((w) => [w.id, w]));
+  // Los de la temporada tienen ficha (para el reloj, la duración y repetirlos) pero no entran en el sorteo.
+  if (!byIdCache) byIdCache = new Map([...getWodCatalog(), ...SEASON_WODS.map((w) => ({ ...fromLibrary(w), name: `Temporada 2027 · semana ${w.week}` }))].map((w) => [w.id, w]));
   return byIdCache.get(id);
 }
 
