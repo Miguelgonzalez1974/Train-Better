@@ -41,15 +41,18 @@ export function TestNotice({ profile, history, test, postponed, onPostpone }: { 
 }
 
 /** La ficha del test, el día que toca. */
-export function TestDayCard({ profile, history, testKey, date, onPostpone }: { profile: AthleteProfile; history: SessionHistoryEntry[]; testKey: LevelTestKey; date: string; onPostpone: (date: string) => void }) {
+export function TestDayCard({ profile, history, testKey, date, onPostpone, season }: { profile: AthleteProfile; history: SessionHistoryEntry[]; testKey: LevelTestKey; date: string; onPostpone: (date: string) => void; /** Temporada escrita de antemano: en su semana de tests no se aplaza, y fuera de ella el test va después de la fuerza. */ season?: 'tests' | 'normal' }) {
   const brief = testBriefing(profile, history, testKey, date);
+  const where = season === 'tests' ? 'Es parte de la semana de tests del plan.' : season === 'normal' ? 'Sustituye al WOD y va después de la fuerza.' : 'Sustituye al WOD y va antes de la fuerza, que hoy va ligera.';
   return (
     <section className={CARD} aria-label="Test de hoy" data-testid="test-day">
       <p className="flex items-center justify-between gap-2">
         <span className={TITLE}>Test: {brief.name}</span>
         <Tag text="test" />
       </p>
-      <p className={TEXT}>{brief.prescription} Sustituye al WOD y va antes de la fuerza, que hoy va ligera.</p>
+      <p className={TEXT}>
+        {brief.prescription} {where}
+      </p>
       {brief.targets.length > 0 && (
         <ul className="mt-1 flex flex-col gap-1 border-t border-white/[0.08] pt-2">
           {brief.targets.map((t) => (
@@ -65,9 +68,11 @@ export function TestDayCard({ profile, history, testKey, date, onPostpone }: { p
           Tu marca anterior: <span className="num font-semibold text-white">{timeText(brief.previous.seconds)}</span> · {testDateText(brief.previous.date)}
         </p>
       )}
-      <button type="button" onClick={() => onPostpone(date)} className={BUTTON}>
-        Hoy no, aplazar
-      </button>
+      {season !== 'tests' && (
+        <button type="button" onClick={() => onPostpone(date)} className={BUTTON}>
+          Hoy no, aplazar
+        </button>
+      )}
     </section>
   );
 }

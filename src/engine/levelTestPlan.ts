@@ -1,6 +1,7 @@
 import type { AthleteProfile, LevelTestKey, LevelTestPostpone, SessionHistoryEntry } from '../data/athlete/types';
 import { scaledTestResults, testResults, testTargets, testDateText, timeText, TEST_LABEL } from './levelReference';
 import { addDaysIso, isoDiffDays } from './periodization';
+import { TEMPORADA_END, TEMPORADA_ID, TEMPORADA_START, TEMPORADA_WEEKS, temporadaDay, temporadaMonday } from './temporada2027';
 
 /**
  * Los tests de «Tu nivel» que programa el coach: Fran, remo 2 km y carrera 5 km, uno cada 4 semanas y rotando (cada uno se repite a las 12).
@@ -61,11 +62,35 @@ function slotDone(profile: AthleteProfile, history: SessionHistoryEntry[], slot:
 
 const isMonday = (dateIso: string) => isoDiffDays(TEST_PLAN_ANCHOR, dateIso) % 7 === 0;
 
+const inTemporada = (profile: AthleteProfile) => Boolean(profile.macrocycles?.some((m) => m.plan === TEMPORADA_ID));
+
+/**
+ * Con la temporada 2027, los tres tests tienen su día en las semanas 1 y 25, así que los de cada 4 semanas no salen justo antes ni
+ * después: empiezan con el turno de febrero y paran el 14 de junio.
+ */
+function temporadaCovers(profile: AthleteProfile, dateIso: string, slot: TestSlot): boolean {
+  if (!inTemporada(profile) || dateIso < TEMPORADA_START || dateIso > TEMPORADA_END) return false;
+  return slot.start < '2027-02-01' || dateIso >= '2027-06-14';
+}
+
+/** Los tests que el plan de la temporada pone en sus semanas de tests, desde hoy. */
+function temporadaTests(profile: AthleteProfile, history: SessionHistoryEntry[], todayIso: string): UpcomingTest[] {
+  if (!inTemporada(profile)) return [];
+  const doneToday = history.some((e) => e.date === todayIso);
+  return TEMPORADA_WEEKS.filter((w) => w.block === 'tests').flatMap((w) =>
+    [0, 1, 2, 3, 4, 5].flatMap((i) => {
+      const date = addDaysIso(temporadaMonday(w.n), i);
+      const key = temporadaDay(date)?.testWod;
+      return key && date >= todayIso && !(date === todayIso && doneToday) ? [{ key, date }] : [];
+    }),
+  );
+}
+
 /** El test que correspondería a ese día (un lunes con el hueco pendiente), sin mirar si has podido aplazarlo o si el día lo permite. */
 export function testCandidate(profile: AthleteProfile, history: SessionHistoryEntry[], dateIso: string): TestSlot | null {
   if (!testPlanEnabled(profile) || !isMonday(dateIso)) return null;
   const slot = testSlotOf(dateIso);
-  if (!slot || slotDone(profile, history, slot, dateIso)) return null;
+  if (!slot || temporadaCovers(profile, dateIso, slot) || slotDone(profile, history, slot, dateIso)) return null;
   return slot;
 }
 
@@ -87,12 +112,12 @@ export function upcomingTests(profile: AthleteProfile, history: SessionHistoryEn
     if (slotDone(profile, history, slot, addDaysIso(todayIso, 1))) continue;
     for (let week = 0; week < TEST_SLOT_DAYS / 7; week++) {
       const date = addDaysIso(slot.start, week * 7);
-      if (date < todayIso || (date === todayIso && doneToday) || testSkippedByAthlete(profile, date)) continue;
+      if (date < todayIso || (date === todayIso && doneToday) || testSkippedByAthlete(profile, date) || temporadaCovers(profile, date, slot)) continue;
       out.push({ key: slot.key, date });
       break;
     }
   }
-  return out;
+  return [...out, ...temporadaTests(profile, history, todayIso)].sort((a, b) => a.date.localeCompare(b.date)).slice(0, count);
 }
 
 /** El siguiente turno del mismo test después de una fecha (12 semanas más tarde). */
@@ -121,7 +146,8 @@ export function testRetryDate(profile: AthleteProfile, dateIso: string): string 
 /** El aviso previo: el próximo test si cae dentro de la semana que viene (sin contar hoy). */
 export function testNotice(profile: AthleteProfile, history: SessionHistoryEntry[], todayIso: string): (UpcomingTest & { inDays: number }) | null {
   const next = upcomingTests(profile, history, todayIso, 1)[0];
-  if (!next) return null;
+  // Los de la temporada ya se ven en el plan y no se pueden mover.
+  if (!next || (inTemporada(profile) && temporadaDay(next.date)?.testWod)) return null;
   const inDays = isoDiffDays(todayIso, next.date);
   return inDays >= 1 && inDays <= TEST_NOTICE_DAYS ? { ...next, inDays } : null;
 }

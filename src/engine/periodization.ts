@@ -1,5 +1,6 @@
 import type { MovementPattern } from '../data/movements/types';
 import type { AthleteProfile, Macrocycle } from '../data/athlete/types';
+import { TEMPORADA_ID, TEMPORADA_WEEKS, temporadaPhaseAt } from './temporada2027';
 
 /** ¿Reparte el coach la fuerza con el split semanal por días? Por defecto sí; solo 'adaptive' lo apaga. */
 export function usesWeeklySplit(profile: Pick<AthleteProfile, 'strengthSplit'>): boolean {
@@ -77,7 +78,9 @@ export function weeksSinceStart(startDateIso: string, today: Date): number {
  * cercana). Generico a proposito — no solo Macrocycle, tambien StrengthProgram, ambos con el
  * mismo par de campos y la misma nocion de "cuanto dura esto".
  */
-export function totalMacrocycleWeeks(range: { startDate: string; endDate: string }): number {
+export function totalMacrocycleWeeks(range: { startDate: string; endDate: string; plan?: string }): number {
+  // La temporada escrita de antemano son 26 semanas (la última, de tres días).
+  if (range.plan === TEMPORADA_ID) return TEMPORADA_WEEKS.length;
   const start = new Date(`${range.startDate}T00:00:00`);
   const end = new Date(`${range.endDate}T00:00:00`);
   const diffDays = (end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24);
@@ -134,6 +137,7 @@ export interface PhaseProgress {
  * (ver `src/engine/macroPlan.ts`) sin tener que fabricar una fecha por cada semana.
  */
 export function resolvePhaseAtWeek(macro: Macrocycle, weeksSince: number): PhaseProgress {
+  if (macro.plan === TEMPORADA_ID) return temporadaPhaseAt(weeksSince);
   if (!macro.phaseWeeks) {
     // Ciclo clasico: cada fase dura exactamente 1 semana antes de rotar a la siguiente — el "4"
     // es la duracion del ciclo completo, no de una fase individual, asi que weekInPhase/

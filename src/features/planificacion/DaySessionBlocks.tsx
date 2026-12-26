@@ -22,7 +22,14 @@ import { BlockStrip, stripItems } from './BlockStrip';
 export const BLOCK_ORDER: Block[] = ['warmup', 'strength', 'wod', 'oly', 'accessory', 'skill', 'cooldown'];
 /** En un día de test de nivel el WOD (el test) va antes de la fuerza. */
 const TEST_BLOCK_ORDER: Block[] = ['warmup', 'wod', 'strength', 'oly', 'accessory', 'skill', 'cooldown'];
-export const blockOrderOf = (session: Pick<DailySession, 'levelTest'>) => (session.levelTest ? TEST_BLOCK_ORDER : BLOCK_ORDER);
+export function blockOrderOf(session: Pick<DailySession, 'levelTest' | 'planLabel' | 'blocks'>): Block[] {
+  // La temporada escribe su propio orden (p. ej. el oly antes en los días pesados): se respeta el de la sesión.
+  if (session.planLabel) {
+    const own = [...new Set(session.blocks.map((b) => b.block))].filter((b) => b !== 'cooldown');
+    return [...own, ...BLOCK_ORDER.filter((b) => b !== 'cooldown' && !own.includes(b)), 'cooldown'];
+  }
+  return session.levelTest ? TEST_BLOCK_ORDER : BLOCK_ORDER;
+}
 
 /**
  * Qué bloques están hechos: con la sesión cerrada, todos; en marcha, la fuerza y el oly con series anotadas y el WOD con su resultado.

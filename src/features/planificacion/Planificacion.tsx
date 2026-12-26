@@ -137,6 +137,7 @@ import { readWod, type WodReading } from '../../engine/wodRead';
 import { resetUpcomingSessions } from '../../lib/sessionCacheReset';
 import { testNotice } from '../../engine/levelTestPlan';
 import { TestDayCard, TestNotice, TestPostponed, TestResultCard } from './LevelTestCards';
+import { temporadaWeekAt } from '../../engine/temporada2027';
 import { postponeTest } from './testActions';
 import { clockFormFor, clockSeenHint, isFormUntouched, pickClockStop, readClockRuns } from './workoutClockResult';
 import { estimateBlockMinutes, estimateSessionMinutes } from '../../lib/sessionDuration';
@@ -1669,9 +1670,12 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
             )}
             {session.mesocycleWeek > 0 && !session.competition?.eventDay && (
               <span>
-                {MESOCYCLE_PHASE[session.mesocycleWeek as 1 | 2 | 3 | 4]}
-                {session.phaseWeekInPhase && session.phaseLengthWeeks && session.phaseLengthWeeks > 1 &&
-                  ` · sem. ${session.phaseWeekInPhase}/${session.phaseLengthWeeks}`}
+                {session.planLabel ??
+                  `${MESOCYCLE_PHASE[session.mesocycleWeek as 1 | 2 | 3 | 4]}${
+                    session.phaseWeekInPhase && session.phaseLengthWeeks && session.phaseLengthWeeks > 1
+                      ? ` · sem. ${session.phaseWeekInPhase}/${session.phaseLengthWeeks}`
+                      : ''
+                  }`}
               </span>
             )}
             {session.mesocycleWeek === 0 && !session.isRestDay && (
@@ -1813,7 +1817,7 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
         <SkippedView session={session} progress={movementProgress} />
       ) : session.isRestDay ? (
         <div className="card flex flex-col gap-3 p-4">
-          <p className="text-neutral-400">Hoy toca descansar. Aprovecha para movilidad ligera o recuperación activa.</p>
+          <p className="text-neutral-400">{(session.planLabel && session.coachReasons?.[0]) || 'Hoy toca descansar. Aprovecha para movilidad ligera o recuperación activa.'}</p>
           <button
             onClick={() => openCustomEditor()}
             className="flex items-center gap-2 self-start rounded-lg border border-brand-border px-3 py-1.5 text-sm text-neutral-300 transition-colors duration-200 hover:border-brand-gold hover:text-brand-gold"
@@ -1825,7 +1829,14 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
       ) : (
         <>
         {!editMode && !alreadyCompletedToday && session.levelTest && (
-          <TestDayCard profile={profile} history={history} testKey={session.levelTest.key} date={session.date} onPostpone={handlePostponeTest} />
+          <TestDayCard
+            profile={profile}
+            history={history}
+            testKey={session.levelTest.key}
+            date={session.date}
+            onPostpone={handlePostponeTest}
+            season={session.planLabel ? (temporadaWeekAt(session.date)?.block === 'tests' ? 'tests' : 'normal') : undefined}
+          />
         )}
         {!editMode && !alreadyCompletedToday && session.levelTestPostponed && (
           <TestPostponed profile={profile} testKey={session.levelTestPostponed.key} reason={session.levelTestPostponed.reason} date={session.date} />

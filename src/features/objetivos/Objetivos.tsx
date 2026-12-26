@@ -38,6 +38,8 @@ import { buildCompetitionRunup } from '../../engine/competitionRunup';
 import { DEFAULT_STRENGTH_PROGRAM_LIFTS, getActiveStrengthProgram, resolveStrengthProgramDay, TEMPORADA_TOTAL_WEEKS } from '../../engine/strengthPrograms';
 import { newCompanion, supportsCompanion } from '../../engine/strengthCompanion';
 import { SeasonSetupCard } from './SeasonSetupCard';
+import { Temporada2027Card } from './Temporada2027Card';
+import { isTemporadaActive } from '../../engine/temporada2027Setup';
 import { ScreenRex } from '../dashboard/ScreenRex';
 import { routeAsk } from '../dashboard/rexAskRouter';
 import { REX_HINTS } from '../dashboard/rexHints';
@@ -449,6 +451,11 @@ export function Objetivos({ initialSection }: { initialSection?: ObjetivosSectio
     } else if (item.kind === 'macro') {
       const macro = profile.macrocycles.find((m) => m.id === item.refId);
       if (!macro) return;
+      // La temporada escrita de antemano no se edita como un macro: se ve y se desactiva en su tarjeta.
+      if (macro.plan) {
+        toast.show('Se ve y se desactiva en la tarjeta «Temporada 2027», arriba');
+        return;
+      }
       if (action === 'editar') {
         setMacroDraft(macro);
         setActiveSection('macrociclos');
@@ -570,7 +577,8 @@ export function Objetivos({ initialSection }: { initialSection?: ObjetivosSectio
             />
           )}
           <SeasonMapFull profile={profile} todayIso={todayIso()} />
-          <SeasonSetupCard profile={profile} history={history} onApply={persist} />
+          <Temporada2027Card profile={profile} onApply={persist} />
+          {!isTemporadaActive(profile) && <SeasonSetupCard profile={profile} history={history} onApply={persist} />}
           <ObjetivosHome
             groups={openGroups}
             suggestion={homeSuggestion}

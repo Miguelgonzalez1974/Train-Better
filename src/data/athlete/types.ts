@@ -116,6 +116,8 @@ export interface Macrocycle {
   phaseWeeks?: [number, number, number, number];
   /** Bloque de una temporada que lleva a esa competición: si su fecha cambia, los bloques se reajustan (engine/seasonRefit.ts). */
   forGoalId?: string;
+  /** Macro escrito de antemano (ver `engine/temporada2027.ts`): sus fases, series y porcentajes salen del plan, no de `phaseWeeks`. */
+  plan?: 'temporada-2027';
 }
 
 export type StrengthMethod =
@@ -934,7 +936,7 @@ export interface SessionBlockResult {
  * dispositivos" se auto-cura tras cada deploy sin tocar nada a mano. Las sesiones propias
  * (`source: 'custom'`), las elegidas a mano (`swapLabel`) y las ya registradas no se tocan.
  */
-export const SESSION_GEN_VERSION = 87;
+export const SESSION_GEN_VERSION = 88;
 
 /** Los bloqueos semanales planificados con una versión anterior a esta (o sin sello) se replanifican en los días que quedan: venían de un motor con fallos. */
 export const WEEK_LOCKS_MIN_GEN = 87;
@@ -1041,6 +1043,8 @@ export interface DailySession {
   genVersion?: number;
   /** Hoy toca un test de «Tu nivel»: sustituye al WOD, va antes de la fuerza y esta va ligera. */
   levelTest?: { key: LevelTestKey };
+  /** Semana y bloque de la temporada escrita de antemano («Semana 2 · Base»). */
+  planLabel?: string;
   /** Hoy tocaba un test pero se ha aplazado (y por qué). */
   levelTestPostponed?: { key: LevelTestKey; reason: LevelTestPostpone };
   /** Si la semana de hoy fue sustituida por una descarga (fatiga acumulada o taper pre-competicion), no por calendario. */

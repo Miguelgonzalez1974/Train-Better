@@ -173,6 +173,8 @@ import {
   PAIN_AREA_LABEL,
 } from './painFlags';
 import { getRampFactor, isWodRampActive } from './intensityRamp';
+import { TEMPORADA_BLOCK_LABEL, TEMPORADA_ID, temporadaDay } from './temporada2027';
+import { temporadaGymTestBlocks, temporadaOlyBlock, temporadaReason, temporadaStrengthBlock } from './temporada2027Blocks';
 
 export { OLY_ROOT_PR_MAP, resolveOlyPRKey, resolveStrengthPRKey, resolveVariantPRKey, STRENGTH_ROOT_PR_MAP } from './prResolution';
 
@@ -4504,6 +4506,10 @@ function generateDailySessionCore(
   goals: Goal[],
   comp: CompetitionDay | null,
 ): DailySession {
+  // Temporada 2027: el día está escrito de antemano (ver `temporada2027.ts`). Es siempre de 6 días con el reparto semanal.
+  const temporada = macro.plan === TEMPORADA_ID ? temporadaDay(toLocalIsoDate(date)) : null;
+  const planLabel = temporada ? `Semana ${temporada.week.n} · ${TEMPORADA_BLOCK_LABEL[temporada.week.block]}` : undefined;
+  if (temporada) profile = { ...profile, trainingDaysPerWeek: 6, strengthSplit: 'weekly' };
   const phaseProgress = resolveMacrocyclePhase(macro, date);
   const calendarWeek = phaseProgress.phaseIndex;
   const weekdayIndex = getWeekdayIndex(date);
@@ -4521,6 +4527,19 @@ function generateDailySessionCore(
     };
   }
 
+  if (temporada?.rest) {
+    return {
+      date: dateIso,
+      mesocycleWeek: calendarWeek,
+      isRestDay: true,
+      blocks: [],
+      coachReasons: [temporada.rest],
+      planLabel,
+      phaseWeekInPhase: phaseProgress.weekInPhase,
+      phaseLengthWeeks: phaseProgress.phaseLengthWeeks,
+    };
+  }
+
   const recentIds = getRecentMovementIds(history);
   const avoidedPatterns = getAvoidedPatterns(profile.painFlags, dateIso);
   const painReintro = getPainReintroPatterns(profile.painFlags, dateIso);
@@ -4533,7 +4552,7 @@ function generateDailySessionCore(
 
   // Semáforo del día (ver `engine/dayLight.ts`): solo con el check-in de hoy, y no al planificar la semana (ahí las sesiones de
   // los días anteriores son simuladas y su nota inventada). Un día que ya es de recuperación no lleva semáforo.
-  const naturalRecovery = dayPlan.isRecoveryDay || Boolean(comp?.recoverySession);
+  const naturalRecovery = (dayPlan.isRecoveryDay && !temporada?.testWod) || Boolean(comp?.recoverySession);
   const light = planningPass || naturalRecovery ? null : resolveDayLight(profile, history, date, readinessCheck, comp);
   // Elegiste «Completo» en un día ámbar: sin recortes, y sin aplazar tests ni el doble WOD por cómo llegas.
   const fullByChoice = light?.choice === 1 && light.color === 'verde';
@@ -4570,6 +4589,7 @@ function generateDailySessionCore(
       isRestDay: false,
       blocks: [...warmupBlock, ...recoveryWodBlock, ...recoverySkillBlock, ...armsBlock, ...cooldownBlock],
       ...(light ? { dayLight: light, coachReasons: [lightReason(light, { push: false, hasAccessory: false })] } : {}),
+      ...(planLabel ? { planLabel } : {}),
       ...(() => {
         const due = light?.color === 'rojo' && dayPlan.trainingDayIndex === 0 ? testCandidate(profile, history, dateIso) : null;
         return due ? { levelTestPostponed: { key: due.key, reason: testSkippedByAthlete(profile, dateIso) ? ('tu' as const) : ('preparacion' as const) } } : {};
@@ -4607,10 +4627,11 @@ function generateDailySessionCore(
     // Varios días seguidos con la preparación baja (o la HRV por debajo de tu rango): descarga sin esperar al calendario. Al planificar la semana no cuenta.
     !planningPass && sustainedLowReadiness(profile, history, dateIso) !== null,
   );
-  const deloadReason = resolved.reason;
+  // La temporada lleva sus descargas escritas: ni la carga ni las sensaciones la cambian de semana.
+  const deloadReason = temporada ? undefined : resolved.reason;
   // La cuenta atras de la competicion fuerza la semana de entrenamiento (pico, taper…) — salvo que la seguridad
   // (ACWR alto, RPE sostenido) pida descarga: esa manda siempre.
-  const week: 1 | 2 | 3 | 4 = comp?.week && !deloadReason ? comp.week : resolved.week;
+  const week: 1 | 2 | 3 | 4 = temporada ? calendarWeek : comp?.week && !deloadReason ? comp.week : resolved.week;
   const isTaper = isCompetitionTaper(comp);
   // ¿Esta semana lleva dia de doble WOD? Es una decision de SEMANA, la misma para todos sus dias: si la
   // semana esta planificada manda el bloqueo del dia del hueco (doble o normal); sin bloqueo (vista previa,
@@ -4628,6 +4649,7 @@ function generateDailySessionCore(
   // PLANIFICAR (`planningPass`) esa descarga es un artefacto de la simulacion y no cuenta.
   const forcedDeloadNow = !planningPass && week === 4 && calendarWeek !== 4;
   const weekHasDouble =
+    !temporada &&
     doubleSlotIso !== null &&
     !forcedDeloadNow &&
     weeksSinceStart(macro.startDate, new Date(`${doubleSlotIso}T12:00:00`)) > 0 &&
@@ -4638,14 +4660,14 @@ function generateDailySessionCore(
   const rolledTestDayFocus = resolveTestDayFocus(week);
   // Dia de solo fuerza (sabado de 6 dias, ver isStrengthOnlyDay): fuerza + accesorio + skill, sin WOD ni oly. No hay oly que
   // testear ese dia, asi que un test de oly se descarta; uno de fuerza si puede caer.
-  const strengthOnlyDay = isStrengthOnlyDay(profile.trainingDaysPerWeek, dayPlan.trainingDayIndex);
+  const strengthOnlyDay = !temporada && isStrengthOnlyDay(profile.trainingDaysPerWeek, dayPlan.trainingDayIndex);
   // Con una competicion cerca no se testean maximos: un test es fatiga nueva justo cuando toca afinar.
-  const testDayFocus = comp || isDoubleSlotToday ? null : strengthOnlyDay && rolledTestDayFocus === 'oly' ? null : rolledTestDayFocus;
+  const testDayFocus = comp || isDoubleSlotToday || temporada ? null : strengthOnlyDay && rolledTestDayFocus === 'oly' ? null : rolledTestDayFocus;
   const strengthRampFactor = getRampFactor(profile.intensityRamp, 'strength', date);
   const olyRampFactor = getRampFactor(profile.intensityRamp, 'oly', date);
   const wodRampActive = isWodRampActive(profile.intensityRamp, date);
   // Test de «Tu nivel» (ver `levelTestPlan.ts`): el primer día de entreno de la semana, si toca y el día lo permite.
-  const testDue = dayPlan.trainingDayIndex === 0 ? testCandidate(profile, history, dateIso) : null;
+  const testDue = !temporada?.isTest && dayPlan.trainingDayIndex === 0 ? testCandidate(profile, history, dateIso) : null;
   const testWod = testDue ? benchmarkWorkouts.find((w) => w.id === TEST_WOD_ID[testDue.key]) : undefined;
   const testPostpone: LevelTestPostpone | null = !testDue || !testWod
     ? null
@@ -4664,8 +4686,16 @@ function generateDailySessionCore(
                 : benchmarkConflictsWithPain(testWod, avoidedPatterns, getMovementById) || usesExcludedMovement(testWod.movements, testWod.format)
                   ? 'molestia'
                   : null;
-  const levelTest = testDue && testWod && !testPostpone ? { key: testDue.key, wod: testWod } : null;
-  const levelTestNote = levelTest ? testNote(testBriefing(profile, history, levelTest.key, dateIso)) : null;
+  // Los tests de las semanas 1 y 25 de la temporada tienen su día en el plan; los de cada 4 semanas siguen saliendo los lunes.
+  const seasonTestWod = temporada?.testWod ? benchmarkWorkouts.find((w) => w.id === TEST_WOD_ID[temporada.testWod!]) : undefined;
+  const seasonTest =
+    temporada?.testWod && seasonTestWod && !benchmarkConflictsWithPain(seasonTestWod, avoidedPatterns, getMovementById) && !usesExcludedMovement(seasonTestWod.movements, seasonTestWod.format)
+      ? { key: temporada.testWod, wod: seasonTestWod }
+      : null;
+  const levelTest = seasonTest ?? (testDue && testWod && !testPostpone ? { key: testDue.key, wod: testWod } : null);
+  const rawTestNote = levelTest ? testNote(testBriefing(profile, history, levelTest.key, dateIso)) : null;
+  const levelTestNote =
+    temporada && rawTestNote ? rawTestNote.replace('Hazlo antes de la fuerza, que hoy va ligera, y apunta', temporada.isTest ? 'Apunta' : 'Hazlo después de la fuerza y apunta') : rawTestNote;
   // Sesgo de desbalance entre levantamientos relacionados (Front Squat flojo vs Back Squat, etc.) —
   // se calcula una vez y lo comparten fuerza y oly. Solo el motor periodizado lo usa (no mantenimiento
   // ni programas con nombre), igual que el resto de senales del macrociclo.
@@ -4739,13 +4769,13 @@ function generateDailySessionCore(
   if (weeksSinceStart(macro.startDate, date) === 0) dayEmphasis = 'mixto';
   // El dia de solo fuerza lo es siempre (tambien la primera semana y en taper), salvo un test de maximos, que ya es mixto.
   if (strengthOnlyDay && !testDayFocus) dayEmphasis = 'fuerza';
-  if (levelTest) dayEmphasis = 'mixto';
+  if (levelTest || temporada) dayEmphasis = 'mixto';
   // Esqueleto fijo: warm up + fuerza + WOD + oly TODOS los días de entreno. El énfasis del día ya no
   // quita bloques; en los días de "afinar" de la fase pico (antes 'metcon' = sin barra) la fuerza y
   // el oly siguen, pero en TÉCNICO-LIGERO (menos series, ~85% de carga) y con el WOD como prioridad.
   // Un día de test de 1RM o de retest de benchmark nunca es ligero.
   // En un día de test la fuerza y el oly van ligeros (y sin accesorio), para llegar al test y que las marcas sean comparables.
-  const technicalLight = (dayEmphasis === 'metcon' && !testDayFocus) || Boolean(levelTest);
+  const technicalLight = !temporada && ((dayEmphasis === 'metcon' && !testDayFocus) || Boolean(levelTest));
 
   const n = profile.trainingDaysPerWeek;
   const idx = dayPlan.trainingDayIndex;
@@ -4753,12 +4783,12 @@ function generateDailySessionCore(
   // consecutivos. Accesorios: 2 días de menor carga (no en un día ligero, que ya prioriza el WOD).
   // Core: hasta 3 días no consecutivos, puede solaparse con skill/accesorios. Brazos: 2º día de
   // accesorios cuando no hay día de recuperación (calendarios de 3-5 días).
-  const skillToday = SKILL_DAY_INDICES[n].includes(idx);
+  const skillToday = !temporada?.isTest && SKILL_DAY_INDICES[n].includes(idx);
   // Con el split semanal cada dia de fuerza ya lleva su complemento (A2), asi que el bloque de accesorios completo
   // queda para el ultimo dia de entreno de la semana (el sabado de 6 dias, que sigue como antes).
   const accessoryDays = weeklySplit ? [n - 1] : ACCESSORY_DAY_INDICES[n];
-  const accessoryToday = !technicalLight && accessoryDays.includes(idx);
-  const coreToday = !levelTest && CORE_DAY_INDICES[n].includes(idx);
+  const accessoryToday = !technicalLight && !temporada?.isTest && accessoryDays.includes(idx);
+  const coreToday = !levelTest && !temporada?.isTest && CORE_DAY_INDICES[n].includes(idx);
   const armsToday = accessoryToday && n < 6 && idx === accessoryDays[accessoryDays.length - 1];
 
   // Control de dosis por acumulación: si hoy caen varios bloques secundarios, se recortan un poco el
@@ -4786,7 +4816,9 @@ function generateDailySessionCore(
   // Agujetas FUERTES en la zona del patrón de fuerza de hoy: una serie menos (como un día ámbar, sin sumarse a él); el WOD, además,
   // evita esos patrones (ver `excludePatterns` más abajo).
   const soreStrong = soreStrongPatterns(soreZonesToday);
-  const soreCut = !testDayFocus && plannedPattern !== null && soreStrong.has(plannedPattern);
+  const soreCut = temporada
+    ? !temporada.isTest && temporada.strength.some((l) => soreStrong.has(getMovementById(l.movementId)!.pattern))
+    : !testDayFocus && plannedPattern !== null && soreStrong.has(plannedPattern);
   const amberToday = light?.color === 'ambar' && !testDayFocus;
   const greenPush = light?.color === 'verde' && !light.choice && !testDayFocus && !comp && week !== 4;
   const wodDoseSoft: DayDose = amberToday
@@ -4804,7 +4836,7 @@ function generateDailySessionCore(
   // activación, el simulacro ni la víspera: ahí no se ofrece. Un día técnico-ligero (solo metcon) sí admite subirlo: el WOD es el foco.
   // Va DESPUÉS del semáforo: lo pedido manda sobre el recorte ámbar.
   const requestedHardness: HardnessLevel =
-    profile.hardness?.[dateIso] && !testDayFocus && !levelTest && !comp?.recoverySession && !comp?.simulacro && comp?.phase !== 'activacion' ? profile.hardness[dateIso] : 0;
+    profile.hardness?.[dateIso] && !testDayFocus && !levelTest && !temporada?.isTest && !comp?.recoverySession && !comp?.simulacro && comp?.phase !== 'activacion' ? profile.hardness[dateIso] : 0;
   const hardMode = hardnessMode({ competition: Boolean(comp), week });
   const hardVolume = requestedHardness > 0 && hardMode === 'volume';
   const hardIntensity = requestedHardness > 0 && hardMode === 'intensity';
@@ -4882,7 +4914,34 @@ function generateDailySessionCore(
     });
   }
 
-  const strengthResult = buildStrengthBlock(
+  // Temporada: series y porcentajes del plan; solo cuentan las molestias, la vuelta progresiva y el ajuste de series del día.
+  const seasonCtx = (pattern: MovementPattern, ramp: number) => ({
+    prs: profile.prs,
+    loadFactor: getPainReintroFactor(painReintro, [pattern]) * ramp * (hardIntensity ? HARDNESS_LOAD[requestedHardness] : 1),
+    setsDelta: (amberToday || soreCut ? -1 : 0) + (hardVolume ? requestedHardness : 0),
+  });
+  const seasonLifts = temporada?.strength.filter((l) => !avoidsMovement(avoidedPatterns, getMovementById(l.movementId)!)) ?? [];
+  const seasonSkipped = (temporada?.strength.length ?? 0) - seasonLifts.length;
+  const buildSeasonStrength = (): ReturnType<typeof buildStrengthBlock> => {
+    const blocks = seasonLifts.map((l) => temporadaStrengthBlock(l, seasonCtx(getMovementById(l.movementId)!.pattern, strengthRampFactor)));
+    const main = seasonLifts[0];
+    const pattern = main ? getMovementById(main.movementId)!.pattern : dayPlan.strengthPattern;
+    const complement =
+      main && !main.max
+        ? buildStrengthSuperset(pattern, week, main.movementId, recentIds, avoidedPatterns, {
+            dose: strengthOlyDose,
+            loadCtx: { prs: profile.prs, bodyweightKg: latestBodyweightKg(profile.bodyweightLog), loadFactor: wodLoadFactor },
+          })
+        : null;
+    return {
+      blocks: complement ? [...blocks, complement] : blocks,
+      pattern,
+      reasons: seasonSkipped > 0 ? ['Con tu molestia, hoy no se busca ese máximo.'] : [],
+    };
+  };
+  // Si la molestia quita el levantamiento del día, el coach elige otro como siempre (en un día de tests, no).
+  const seasonStrength = temporada && (temporada.isTest || seasonSkipped === 0) ? buildSeasonStrength() : null;
+  const strengthResult = seasonStrength ?? buildStrengthBlock(
     dayPlan,
     week,
     profile.prs,
@@ -4915,7 +4974,12 @@ function generateDailySessionCore(
   );
   const { blocks: strengthBlock, pattern: trainedStrengthPattern, reasons: strengthReasons } = strengthResult;
 
-  const { blocks: olyBlock, reasons: olyReasons } = strengthOnlyDay ? { blocks: [] as SessionBlockResult[], reasons: [] as string[] } : buildOlyBlock(
+  const seasonOly = temporada
+    ? temporada.oly.length > 0 && avoidedPatterns.has('olyLift')
+      ? { blocks: [] as SessionBlockResult[], reasons: ['Oly saltado hoy — tienes un aviso de molestia activo que afecta a hombro o cadera.'] }
+      : { blocks: temporada.oly.map((o) => temporadaOlyBlock(o, seasonCtx('olyLift', olyRampFactor), !temporada.olyFirst)), reasons: [] as string[] }
+    : null;
+  const { blocks: olyBlock, reasons: olyReasons } = seasonOly ?? (strengthOnlyDay ? { blocks: [] as SessionBlockResult[], reasons: [] as string[] } : buildOlyBlock(
     dayPlan,
     week,
     profile.prs,
@@ -4951,7 +5015,7 @@ function generateDailySessionCore(
     weekLock?.olyComplexId,
     hardOlySets,
     isDoubleSlotToday ? false : microPlan.olyJerk?.[dayPlan.trainingDayIndex] ?? false,
-  );
+  ));
 
   // El accesorio se decide ANTES que el WOD: no depende de el, y asi el WOD (que si es flexible; el
   // accesorio suele venir bloqueado por la semana) puede evitar solapar con el tiron/empuje/pierna que
@@ -4976,7 +5040,8 @@ function generateDailySessionCore(
       )
     : [];
   const wodKindOut: { kind?: WodFormatKind; reasons?: string[]; lockSkipped?: boolean } = { reasons: [] };
-  const wodBlockRaw = strengthOnlyDay ? [] : withWodVariant(macro.id, dateIso, () => buildWodBlock(
+  // En la semana de tests solo hay WOD los días que el WOD es el test.
+  const wodBlockRaw = strengthOnlyDay || (temporada?.isTest && !seasonTest) ? [] : withWodVariant(macro.id, dateIso, () => buildWodBlock(
     dayPlan,
     week,
     profile.trainingDaysPerWeek,
@@ -5025,7 +5090,9 @@ function generateDailySessionCore(
   // caducar el aviso de rodilla no es una "carga al 60%".
   const skillAvoided = new Set<MovementPattern>(avoidedPatterns);
   for (const [pattern, factor] of painReintro) if (factor < SKILL_REINTRO_MIN_FACTOR) skillAvoided.add(pattern);
-  const skillBlock = skillToday
+  const skillBlock = temporada?.gymTest
+    ? temporadaGymTestBlocks().filter((b) => !avoidsMovement(skillAvoided, getMovementById(b.movementId)!))
+    : skillToday
     ? buildSkillBlock(history, goals, skillAvoided, date, { settings: profile.skillFocus, slot: skillSlotOf(n, idx), thursday: getWeekdayIndex(date) === 3 })
     : [];
   // El especifico del WOD se calienta con los movimientos reales de hoy (rampa progresiva), no con
@@ -5120,23 +5187,24 @@ function generateDailySessionCore(
     : undefined;
   const coachReasons = Array.from(
     new Set([
+      ...(temporada ? [temporadaReason(temporada, TEMPORADA_BLOCK_LABEL[temporada.week.block])] : []),
       ...(legsNote ? [legsNote] : []),
       // La recuperación del pulso lleva unas medidas por debajo: solo informa, no cambia la dosis.
       ...(planningPass ? [] : [recoveryTrendReason(recoveryTrend(profile.wodHeartLog, dateIso))].filter((x): x is string => Boolean(x))),
       ...collectReasons(
-        levelTestReason,
+        !temporada ? levelTestReason : levelTest && !temporada.isTest ? `Hoy toca test de ${testName(levelTest.key)}: es el WOD del día.` : testPostpone ? levelTestReason : undefined,
         lightNote,
         soreNote,
         deloadNote,
-        emphasisNote,
-        crowdTrimNote,
-        progressionNote,
+        temporada ? undefined : emphasisNote,
+        temporada ? undefined : crowdTrimNote,
+        temporada ? undefined : progressionNote,
         requestedHardness > 0
           ? `Dureza +${requestedHardness} porque lo pediste: ${hardMode === 'volume' ? 'más series y rondas' : 'más carga con el mismo volumen'}.`
           : undefined,
-        intensityNote,
+        temporada ? undefined : intensityNote,
         energyReason,
-        lockReason,
+        temporada ? undefined : lockReason,
         ...strengthReasons,
         ...olyReasons,
         ...(wodKindOut.reasons ?? []),
@@ -5150,7 +5218,8 @@ function generateDailySessionCore(
     ]),
   );
 
-  const profileEmphasis = emphasisNow
+  // En la temporada la fuerza y el oly no se inclinan: no se anuncia un énfasis que no cambia el plan.
+  const profileEmphasis = emphasisNow && !temporada
     ? sessionEmphasis(profile, dateIso, {
         strengthPattern: trainedStrengthPattern,
         energySystem: wodIsBenchmark || strengthOnlyDay ? null : plannedEnergy,
@@ -5164,7 +5233,20 @@ function generateDailySessionCore(
     date: dateIso,
     mesocycleWeek: week,
     isRestDay: false,
-    blocks: [...warmupBlock, ...(levelTest ? [...wodBlock, ...strengthBlock] : [...strengthBlock, ...wodBlock]), ...olyBlock, ...accessoryBlock, ...skillBlock, ...cooldownBlock],
+    blocks: [
+      ...warmupBlock,
+      ...(temporada?.gymTest ? skillBlock : []),
+      // En la temporada el orden lo marca el plan: el oly va después del WOD salvo en el día pesado del pico y en los tests.
+      ...(temporada
+        ? temporada.olyFirst
+          ? [...olyBlock, ...strengthBlock, ...wodBlock]
+          : [...strengthBlock, ...wodBlock, ...olyBlock]
+        : [...(levelTest ? [...wodBlock, ...strengthBlock] : [...strengthBlock, ...wodBlock]), ...olyBlock]),
+      ...accessoryBlock,
+      ...(temporada?.gymTest ? [] : skillBlock),
+      ...cooldownBlock,
+    ],
+    ...(planLabel ? { planLabel } : {}),
     ...(levelTest ? { levelTest: { key: levelTest.key } } : {}),
     ...(testDue && testPostpone ? { levelTestPostponed: { key: testDue.key, reason: testPostpone } } : {}),
     ...(profileEmphasis ? { profileEmphasis } : {}),
@@ -5636,8 +5718,9 @@ export function generateSessionForDate(
   // La carga del programa de fuerza que convive con el macro cuenta: el semáforo, la carga acumulada y la autorregulación la ven (ver `companionLoad.ts`).
   history = withExtraLoad(profile, history, { orphans: true });
   // Un programa que convive con el macro no sustituye la sesión: el macro manda y el programa se ofrece aparte (`strengthCompanion.ts`).
-  const activeProgram = getActiveStrengthProgram((profile.strengthPrograms ?? []).filter((p) => !p.companion), dateIso);
   const activeMacro = getActiveMacrocycle(profile.macrocycles, dateIso);
+  // La temporada escrita de antemano manda: mientras dure, ningún programa de fuerza la sustituye.
+  const activeProgram = activeMacro?.plan ? undefined : getActiveStrengthProgram((profile.strengthPrograms ?? []).filter((p) => !p.companion), dateIso);
   // Generación DETERMINISTA: el RNG del motor se siembra con la estructura activa + la fecha, así
   // que el mismo perfil sincronizado produce EXACTAMENTE la misma sesión en cualquier dispositivo y
   // en cada refresco. `withSeededRng` es síncrono y restaura `Math.random` al salir.
@@ -5939,6 +6022,8 @@ type WeeklyLock = NonNullable<AthleteProfile['weeklyLocks']>[string];
  * movimientos principales (fuerza/oly/benchmark), que son lo que el bloqueo fija.
  */
 function cachedSessionDisagreesWithLock(session: DailySession, lock: WeeklyLock): boolean {
+  // En la temporada escrita de antemano manda el plan: un bloqueo semanal antiguo (p. ej. llegado de otro dispositivo) no opina.
+  if (session.planLabel) return false;
   // Estructura del dia: doble vs normal. Un dia planificado como doble que hoy salio normal por un veto de
   // seguridad (`doubleWodSkipped`) NO es un desacuerdo; uno cacheado como doble cuando el bloqueo lo
   // planifico normal (o al reves, sin veto) si.
