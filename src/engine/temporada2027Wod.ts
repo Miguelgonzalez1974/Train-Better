@@ -80,6 +80,7 @@ export function adaptLines(lines: [string, string][], avoided: Set<MovementPatte
 function paceFor(w: SeasonWod, easy: boolean): string {
   if (easy) return 'Suave, pudiendo hablar: es para recuperar, no para puntuar.';
   const minutes = Number(/^(\d+) min/.exec(w.header)?.[1] ?? /-(\d+) min/.exec(w.goal ?? '')?.[1] ?? 0);
+  if (w.scoreType === 'reps') return `En el reloj, pestaña EMOM: ${minutes} rondas de 1 minuto.`;
   if (minutes > 0 && minutes <= 9) return 'Corto: fuerte desde el principio, sin llegar a fallar repeticiones.';
   if (minutes > 0 && minutes <= 16) return 'Ritmo fuerte y constante; parte las series antes de romperte.';
   return 'Largo: ritmo que puedas mantener de principio a fin, respirando.';
