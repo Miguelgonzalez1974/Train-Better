@@ -152,6 +152,10 @@ describe('Temporada 2027: las sesiones', () => {
     expect(ids(s, 'accessory')).not.toContain('reverse-lunge');
   });
 
+  it('a la fuerza no se le añade un segundo ejercicio: compensan los accesorios del plan', () => {
+    for (const date of ['2027-01-11', '2027-01-12', '2027-01-13', '2027-01-15', '2027-01-16']) expect(of(at(date), 'strength'), date).toHaveLength(1);
+  });
+
   it('los accesorios completan lo del día', () => {
     expect(ids(at('2027-01-11'), 'accessory')).toEqual(['romanian-deadlift', 'reverse-lunge', 'hollow-hold', 'side-plank-hold']);
     expect(ids(at('2027-01-12'), 'accessory')).toContain('chest-supported-row');

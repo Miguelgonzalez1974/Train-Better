@@ -4993,15 +4993,9 @@ function generateDailySessionCore(
     const blocks = seasonLifts.map((l) => temporadaStrengthBlock(l, seasonCtx(getMovementById(l.movementId)!.pattern, strengthRampFactor)));
     const main = seasonLifts[0];
     const pattern = main ? getMovementById(main.movementId)!.pattern : dayPlan.strengthPattern;
-    const complement =
-      main && !main.max
-        ? buildStrengthSuperset(pattern, week, main.movementId, recentIds, avoidedPatterns, {
-            dose: strengthOlyDose,
-            loadCtx: { prs: profile.prs, bodyweightKg: latestBodyweightKg(profile.bodyweightLog), loadFactor: wodLoadFactor },
-          })
-        : null;
+    // Sin superserie añadida: el plan ya trae escritos los accesorios que la compensan.
     return {
-      blocks: complement ? [...blocks, complement] : blocks,
+      blocks,
       pattern,
       reasons: seasonSkipped > 0 ? ['Con tu molestia, hoy no se busca ese máximo.'] : [],
     };
@@ -5106,8 +5100,7 @@ function generateDailySessionCore(
   const seasonAccessory = temporada
     ? temporadaAccessoryBlocks(
         temporada.accessory
-          // Sin repetir lo que ya va en superserie con la fuerza.
-          .filter((a) => !avoidsMovement(avoidedPatterns, getMovementById(a.movementId)!) && !strengthBlock.some((b) => b.movementId === a.movementId))
+          .filter((a) => !avoidsMovement(avoidedPatterns, getMovementById(a.movementId)!))
           .slice(0, amberToday ? 2 : undefined),
         (id) => suggestAccessoryLoadKg(id, { prs: profile.prs, bodyweightKg: latestBodyweightKg(profile.bodyweightLog), week, loadFactor: 1, doseLoad: 1 }),
       )
