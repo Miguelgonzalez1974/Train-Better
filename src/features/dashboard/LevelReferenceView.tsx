@@ -152,7 +152,7 @@ function TestEntry({ testKey, profile, history, todayIso, onSaveProfile }: { tes
   );
 }
 
-const TEST_CATEGORY: Record<LevelTestKey, string> = { fran: 'Velocidad', row2k: 'Resistencia', run5k: 'Largo' };
+const TEST_CATEGORY: Record<LevelTestKey, string> = { fran: 'Velocidad', row2k: 'Resistencia', row5k: 'Largo' };
 
 /** Los tests que programa el coach: el interruptor y los tres siguientes. */
 export function TestPlanCard({ profile, history, todayIso, onToggle }: Pick<ReferenceProps, 'profile' | 'history' | 'todayIso'> & { onToggle: (enabled: boolean) => void }) {
@@ -251,7 +251,7 @@ function CategoryDetail({ category, ...props }: { category: RefCategory } & Refe
 }
 
 /** El test que falta, en corto para que quepa en la fila. */
-const SHORT_TEST: Record<LevelTestKey, string> = { fran: 'Fran', row2k: 'remo', run5k: '5 km' };
+const SHORT_TEST: Record<LevelTestKey, string> = { fran: 'Fran', row2k: 'remo 2 km', row5k: 'remo 5 km' };
 
 /** Una categoría en una línea: tu escalón en la barra y su nombre (o lo que falta). Al tocarla, el detalle. */
 function CategoryRow({ category, level, ...props }: { category: RefCategory; level: ReferenceLevel } & ReferenceProps) {
@@ -360,7 +360,7 @@ export function ReferenceSources() {
     <>
       <p className="mt-3 text-xs leading-relaxed text-neutral-500">Peso corporal, Pesado y Ligero no tienen referencia fuera: los ves contra ti en tus 8 categorías.</p>
       <p className="mt-2 text-[11px] leading-relaxed text-neutral-500" data-testid="ref-sources">
-        Fuentes: OpenPowerlifting (openpowerlifting.org), dominio público. Fran: Mangine, Cebulla y Feito (2018), Sports Medicine - Open, CC BY 4.0. 5 km: tablas por edad de Alan Jones, CC0. Olímpicos: escala propia, orientativa.
+        Fuentes: OpenPowerlifting (openpowerlifting.org), dominio público. Fran: Mangine, Cebulla y Feito (2018), Sports Medicine - Open, CC BY 4.0. Olímpicos: escala propia, orientativa.
       </p>
     </>
   );

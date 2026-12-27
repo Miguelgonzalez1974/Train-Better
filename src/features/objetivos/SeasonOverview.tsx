@@ -97,7 +97,7 @@ function WeekDetail({ n, prs, onSelect }: { n: number; prs: PersonalRecords; onS
             <span className="w-12 shrink-0 text-xs font-semibold text-neutral-400">{formatIsoDateShort(day.date).split(' ').slice(0, 2).join(' ')}</span>
             <div className="min-w-0 flex-1">
               {day.lines.map((line, i) => (
-                <p key={i} className="text-xs leading-relaxed text-neutral-200">
+                <p key={i} className="whitespace-pre-line text-xs leading-relaxed text-neutral-200">
                   {line.label !== 'Descanso' && <span className="mr-1 text-neutral-500">{line.label}:</span>}
                   {line.text}
                 </p>
@@ -181,7 +181,7 @@ export function SeasonOverview({ prs, currentWeek }: { prs: PersonalRecords; cur
       <Bars selected={selected} currentWeek={currentWeek} onSelect={setSelected} />
       <WeekDetail n={selected} prs={prs} onSelect={setSelected} />
       <p className="text-[11px] leading-snug text-neutral-500">
-        Kilos con tus marcas de hoy: cuando cambien, cambian. El WOD y los accesorios se ven en la sesión de cada día.
+        Kilos de fuerza y oly con tus marcas de hoy: cuando cambien, cambian. El WOD va con los pesos de su programación; si ese día marcas una molestia, sale otro que la respete. Los accesorios se ven en la sesión.
       </p>
       <Stretches selected={selected} onSelect={selectFromBelow} />
       <button

@@ -155,7 +155,7 @@ export interface TemporadaDay {
   oly: TemporadaOly[];
   /** El oly va antes que la fuerza (día pesado del pico y días de tests); si no, después del WOD. */
   olyFirst: boolean;
-  testWod?: 'fran' | 'row2k' | 'run5k';
+  testWod?: 'fran' | 'row2k' | 'row5k';
   /** Jueves de tests: muscle-ups seguidos y metros de handstand walk. */
   gymTest?: boolean;
   /** Gimnasia del principio, unos 10 minutos (`hsw` handstand walk, `mu` muscle-up). */
@@ -242,7 +242,7 @@ export function temporadaDay(dateIso: string): TemporadaDay | null {
       case 4:
         return { ...test, strength: [maxLift('deadlift'), maxLift('strict-press')] };
       default:
-        return { ...test, strength: [maxLift('front-squat')], testWod: 'run5k' };
+        return { ...test, strength: [maxLift('front-squat')], testWod: 'row5k' };
     }
   }
 

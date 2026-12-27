@@ -6,7 +6,7 @@ import { addDaysIso } from './periodization';
  * El siguiente salto de «Tu nivel» (frente a referencias): de todas tus marcas, la que menos tiene que mejorar, en proporción, para subir de
  * escalón. También qué días toca ese levantamiento y cuándo no es momento de probar una marca. Puro: lo pinta la tarjeta del Resumen.
  */
-export type StepKey = 'backSquat' | 'deadlift' | 'benchPress' | 'snatch' | 'cleanAndJerk' | 'fran' | 'run5k';
+export type StepKey = 'backSquat' | 'deadlift' | 'benchPress' | 'snatch' | 'cleanAndJerk' | 'fran' | 'row5k';
 
 export interface NextStep {
   key: StepKey;

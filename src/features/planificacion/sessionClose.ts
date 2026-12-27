@@ -1,6 +1,5 @@
 import { GYM_DOSES } from '../../data/library/temporada2027Wods';
 import { seasonGymDose } from '../../engine/seasonGymDose';
-import { seasonWodLevel } from '../../engine/seasonWodLevel';
 import { resetUpcomingSessions } from '../../lib/sessionCacheReset';
 import { toLocalIsoDate } from '../../engine/periodization';
 import { seasonLiftFactor } from '../../engine/progression';
@@ -80,7 +79,6 @@ function seasonChanged(date: string, keys: string[]): boolean {
   const after = toLocalIsoDate(next);
   const profile = athleteRepository.getProfile();
   const history = athleteRepository.getHistory();
-  if (seasonWodLevel(history, after) !== seasonWodLevel(history, date)) return true;
   if (Object.keys(GYM_DOSES).some((id) => seasonGymDose(history, id, after) !== seasonGymDose(history, id, date))) return true;
   const factor = (key: string, day: string) => seasonLiftFactor(profile.progressionLog, key, profile.prLog, day, profile.progressionSettings);
   return keys.some((key) => factor(key, after) !== factor(key, date));

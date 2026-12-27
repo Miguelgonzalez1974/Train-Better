@@ -99,7 +99,7 @@ function patternsOf(w: CatalogWod): MovementPattern[] {
 }
 
 /** Un WOD choca con el aviso de molestia si alguno de sus movimientos cae en un patrón evitado (incluidos los secundarios). */
-function conflictsWithPain(w: CatalogWod, painAvoided: Set<MovementPattern>): boolean {
+export function conflictsWithPain(w: CatalogWod, painAvoided: Set<MovementPattern>): boolean {
   if (painAvoided.size === 0) return false;
   // Por los movimientos de la lista (también por sus patrones secundarios) y por las palabras del texto del WOD
   // (comba, carrera, saltos, sentadillas…) que la lista no siempre recoge.

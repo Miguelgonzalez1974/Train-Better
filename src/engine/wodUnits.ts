@@ -46,6 +46,9 @@ const kmFromMiles = (mi: number) => Math.round(mi * MILE_TO_KM * 10) / 10;
 
 const RULES: { re: RegExp; convert: (n: number) => number; unit: string }[] = [
   { re: new RegExp(`(${PAIR})\\s*(?:lbs?|libras?)\\b`, 'gi'), convert: kgFromLb, unit: 'kg' },
+  // PushJerk escribe las libras como "20/14#" y las pulgadas de los cajones como 24/20”.
+  { re: new RegExp(`(${PAIR})#(?!\\d)`, 'g'), convert: kgFromLb, unit: 'kg' },
+  { re: new RegExp(`(${NUM}\\/${NUM})\\s*[”″"]`, 'g'), convert: cmFromIn, unit: 'cm' },
   { re: new RegExp(`(${PAIR})\\s*pood\\b`, 'gi'), convert: (p) => p * POOD_KG, unit: 'kg' },
   // "in" también es una palabra inglesa ("3 in a row"): solo es pulgada si no va seguida de un artículo.
   { re: new RegExp(`(${PAIR})\\s*(?:inch(?:es)?|in)(?![\\w'])(?!\\s+(?:a|an|the|your|each|every)\\b)`, 'gi'), convert: cmFromIn, unit: 'cm' },

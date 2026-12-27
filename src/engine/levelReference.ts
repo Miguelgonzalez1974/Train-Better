@@ -1,6 +1,5 @@
 import type { AthleteProfile, LevelTestKey, PersonalRecords, SessionHistoryEntry } from '../data/athlete/types';
 import powerlifting from '../data/reference/powerliftingPercentiles.json';
-import run5k from '../data/reference/run5kAgeStandards.json';
 import { scalingOfPart } from './levelCategories';
 import { toLocalIsoDate } from './periodization';
 import { historyWodKey, parseTimeSeconds } from './wodGhost';
@@ -11,8 +10,7 @@ import { historyWodKey, parseTimeSeconds } from './wodGhost';
  *  - Fuerza: percentiles de competición (OpenPowerlifting / OpenIPF) por edad y peso corporal. «medido».
  *  - Olímpicos: escala propia por peso corporal y edad. «orientativo».
  *  - Fran: puntuaciones de atletas de CrossFit de 35 años o más (Mangine, Cebulla y Feito, 2018, CC BY 4.0). «orientativo».
- *  - 5 km: porcentaje corregido por edad (tablas de Alan Jones, CC0). «medido».
- *  - Remo 2 km: sin referencia que se pueda usar; solo contra ti.
+ *  - Remo 2 km y 5 km: sin referencia que se pueda usar; solo contra ti.
  * Un Fran escalado (diciendo qué se cambió) solo se usa si no hay uno en Rx vigente: el tiempo se divide por lo que vale (`scaling.ts`) y nunca
  * pasa de Novato. Solo hay tablas de hombres. Puro: lee el perfil y el historial.
  */
@@ -23,13 +21,13 @@ export const MIN_FOR_OVERALL = 3;
 /** Un test de resistencia vale 12 meses. */
 export const TEST_WINDOW_DAYS = 365;
 
-export const TEST_LABEL: Record<LevelTestKey, string> = { row2k: 'Remo 2 km', run5k: 'Carrera 5 km', fran: 'Fran' };
+export const TEST_LABEL: Record<LevelTestKey, string> = { row2k: 'Remo 2 km', row5k: 'Remo 5 km', fran: 'Fran' };
 /** Tiempos creíbles de cada test (segundos): fuera de aquí casi seguro es un error al teclear. */
-export const TEST_RANGE: Record<LevelTestKey, [number, number]> = { row2k: [320, 1500], run5k: [750, 3600], fran: [100, 1800] };
+export const TEST_RANGE: Record<LevelTestKey, [number, number]> = { row2k: [320, 1500], row5k: [900, 2400], fran: [100, 1800] };
 /** Los WODs del historial que son ese mismo test. */
 const TEST_WOD_KEYS: Record<LevelTestKey, string[]> = {
   row2k: ['benchmark:2k-row', 'bm:2k-row', 'benchmark:comptrain-2017-open-103', 'bm:comptrain-2017-open-103'],
-  run5k: ['benchmark:5k-run', 'bm:5k-run'],
+  row5k: ['benchmark:5k-row', 'bm:5k-row'],
   fran: ['benchmark:fran', 'bm:fran'],
 };
 
@@ -441,62 +439,30 @@ function franCategory(profile: AthleteProfile, history: SessionHistoryEntry[], a
   };
 }
 
-// 5 km: porcentaje corregido por edad (marca patrón de tu edad entre tu tiempo).
-const RUN_STANDARDS = run5k.standardSeconds as Record<string, number>;
-/** Porcentajes por edad donde empiezan Novato, Intermedio, Avanzado y Élite (60, 70 y 80 son las bandas habituales: local, regional y nacional). */
-export const RUN_CUTS: [number, number, number, number] = [50, 60, 70, 80];
-export function runStandard(age: number): number {
-  const ages = Object.keys(RUN_STANDARDS).map(Number);
-  return RUN_STANDARDS[String(clamp(Math.round(age), Math.min(...ages), Math.max(...ages)))];
-}
-
-function runCategory(profile: AthleteProfile, history: SessionHistoryEntry[], age: number | null, todayIso: string): RefCategory {
-  const { best, missing } = currentTest(profile, history, 'run5k', todayIso);
-  const marks: RefMark[] = [];
-  if (best) {
-    const mark: RefMark = { key: 'run5k', label: '5 km', value: timeText(best.seconds), placement: null, next: null, detail: testDateText(best.date) };
-    if (age !== null) {
-      const std = runStandard(age);
-      const pct = (100 * std) / best.seconds;
-      const placement = placeOnScale(pct, RUN_CUTS, 35, 100);
-      mark.placement = placement;
-      mark.next = placement.zone >= 4 ? null : `a ${gapText(Math.max(1, Math.ceil(best.seconds - (100 * std) / RUN_CUTS[placement.zone])))} de ${ZONES[placement.zone + 1]}`;
-      mark.detail = `${Math.round(pct)} % por edad · ${testDateText(best.date)}`;
-      mark.goal = goalOf('time', best.seconds, RUN_CUTS.map((c) => (100 * std) / c), placement.zone);
-    }
-    marks.push(mark);
-  }
-  return {
-    key: 'largo',
-    label: 'Largo',
-    tag: 'medido',
-    placement: meanPlacement(marks),
-    marks,
-    against: age === null ? null : `Corregido por edad: el 100 % a los ${age} años serían ${timeText(runStandard(age))}.`,
-    missing,
-    warning: null,
-    test: 'run5k',
-  };
-}
-
-function rowCategory(profile: AthleteProfile, history: SessionHistoryEntry[], todayIso: string): RefCategory {
-  const { best, previous, missing } = currentTest(profile, history, 'row2k', todayIso);
+/** Los dos remos: aún sin referencia de fuera, así que se comparan contigo. */
+function rowCategory(
+  profile: AthleteProfile,
+  history: SessionHistoryEntry[],
+  todayIso: string,
+  { key, label, test, markLabel }: { key: RefKey; label: string; test: 'row2k' | 'row5k'; markLabel: string },
+): RefCategory {
+  const { best, previous, missing } = currentTest(profile, history, test, todayIso);
   const marks: RefMark[] = [];
   if (best) {
     let detail = `Tu mejor del año · ${testDateText(best.date)}`;
     if (previous && previous.seconds > best.seconds) detail += ` · ${gapText(Math.round(previous.seconds - best.seconds))} menos que tu segundo mejor`;
-    marks.push({ key: 'row2k', label: '2 km', value: timeText(best.seconds), placement: null, next: null, detail });
+    marks.push({ key: test, label: markLabel, value: timeText(best.seconds), placement: null, next: null, detail });
   }
   return {
-    key: 'resistencia',
-    label: 'Resistencia',
+    key,
+    label,
     tag: 'solo contra ti',
     placement: null,
     marks,
     against: 'Aún no tengo una referencia de remo que se pueda usar: se compara contigo.',
     missing,
     warning: null,
-    test: 'row2k',
+    test,
   };
 }
 
@@ -506,7 +472,6 @@ function rowCategory(profile: AthleteProfile, history: SessionHistoryEntry[], to
 export function testTargets(key: LevelTestKey, age: number | null): { zone: string; seconds: number }[] {
   if (age === null) return [];
   if (key === 'fran' && age >= FRAN_MIN_AGE) return [franAt(10), franAt(35)].map((s, i) => ({ zone: ZONES[i + 1], seconds: Math.floor(s) }));
-  if (key === 'run5k') return [RUN_CUTS[0], RUN_CUTS[1]].map((pct, i) => ({ zone: ZONES[i + 1], seconds: Math.floor((100 * runStandard(age)) / pct) }));
   return [];
 }
 
@@ -524,8 +489,8 @@ export function computeReferenceLevel(input: { profile: AthleteProfile; history:
     strengthCategory(profile.prs, age, bodyweightKg),
     olympicCategory(profile, age, bodyweightKg),
     franCategory(profile, history, age, todayIso),
-    runCategory(profile, history, age, todayIso),
-    rowCategory(profile, history, todayIso),
+    rowCategory(profile, history, todayIso, { key: 'largo', label: 'Largo', test: 'row5k', markLabel: '5 km' }),
+    rowCategory(profile, history, todayIso, { key: 'resistencia', label: 'Resistencia', test: 'row2k', markLabel: '2 km' }),
   ];
   const placed = categories.flatMap((c) => (c.placement ? [c.placement.position] : []));
   const position = placed.length >= MIN_FOR_OVERALL ? placed.reduce((s, v) => s + v, 0) / placed.length : null;

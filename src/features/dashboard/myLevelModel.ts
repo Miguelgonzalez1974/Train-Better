@@ -71,7 +71,7 @@ const STEP_NAME: Record<StepKey, string> = {
   snatch: 'Snatch',
   cleanAndJerk: 'C&J',
   fran: 'Fran',
-  run5k: '5 km',
+  row5k: 'remo 5 km',
 };
 /** El mismo nombre en mitad de una frase. */
 const midName = (key: StepKey) => (key === 'cleanAndJerk' || key === 'fran' ? STEP_NAME[key] : STEP_NAME[key].toLowerCase());

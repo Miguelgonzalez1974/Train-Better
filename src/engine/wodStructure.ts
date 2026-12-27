@@ -213,6 +213,13 @@ export function matchMovement(label: string, ids: string[]): string | null {
   return best?.id ?? null;
 }
 
+/** Si el texto nombra cada uno de esos movimientos (hay formatos que solo dicen «21-15-9 reps for time» y la lista va aparte). */
+export function namesAll(text: string, ids: string[]): boolean {
+  const lower = text.toLowerCase();
+  const words = new Set(tokens(text));
+  return ids.every((id) => ALIASES.some(([re, keys]) => keys.includes(id) && re.test(lower)) || tokens(getMovementById(id)?.name ?? id).every((t) => words.has(t)));
+}
+
 /** La carga de un paréntesis como "(135/95 lb)", "(1.5/1 pood)", "(115/80)", "(32 kg)"; las alturas ("24/20 in") no cuentan. */
 function parseLoadKg(text: string): number | undefined {
   const re = /\((\d+(?:[.,]\d+)?)(?:\s*\/\s*\d+(?:[.,]\d+)?)?\s*(lbs?|kg|pood|#|in|cm|ft|m)?\)/gi;

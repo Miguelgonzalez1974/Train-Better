@@ -57,7 +57,8 @@ function liftPrs(prLog: AthleteProfile['prLog']): DayPr[] {
   return out;
 }
 
-const TEST_NAME: Record<LevelTestKey, string> = { fran: 'Fran', row2k: 'Remo 2 km', run5k: 'Carrera 5 km' };
+// «run5k» ya no se programa, pero un tiempo apuntado antes se sigue viendo con su nombre.
+const TEST_NAME: Record<LevelTestKey | 'run5k', string> = { fran: 'Fran', row2k: 'Remo 2 km', row5k: 'Remo 5 km', run5k: 'Carrera 5 km' };
 
 interface WodMark {
   date: string;

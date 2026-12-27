@@ -476,7 +476,7 @@ export interface AthleteProfile {
   wodHeartLog?: WodHeartRecord[];
   /** Año de nacimiento: solo para comparar tus marcas con gente de tu edad (`engine/levelReference.ts`). Sin él no se compara. */
   birthYear?: number;
-  /** Tests de tiempo apuntados a mano en «Tu nivel» (remo 2 km, carrera 5 km, Fran). Uno por fecha y test. */
+  /** Tests de tiempo apuntados a mano en «Tu nivel» (remo 2 km, remo 5 km, Fran). Uno por fecha y test. */
   levelTests?: LevelTest[];
   /**
    * Días (ISO) que el atleta marcó como descanso a propósito ("Hoy descanso"). Sin marca, un día previsto sin registrar se
@@ -946,7 +946,7 @@ export interface SessionBlockResult {
  * dispositivos" se auto-cura tras cada deploy sin tocar nada a mano. Las sesiones propias
  * (`source: 'custom'`), las elegidas a mano (`swapLabel`) y las ya registradas no se tocan.
  */
-export const SESSION_GEN_VERSION = 92;
+export const SESSION_GEN_VERSION = 93;
 
 /** Los bloqueos semanales planificados con una versión anterior a esta (o sin sello) se replanifican en los días que quedan: venían de un motor con fallos. */
 export const WEEK_LOCKS_MIN_GEN = 87;
@@ -1177,7 +1177,7 @@ export interface WodScalingEntry {
   substituteId?: string;
 }
 
-export type LevelTestKey = 'row2k' | 'run5k' | 'fran';
+export type LevelTestKey = 'row2k' | 'row5k' | 'fran';
 
 /** Por qué un test programado no sale el día que tocaba (ver `engine/levelTestPlan.ts`). */
 export type LevelTestPostpone = 'tu' | 'competicion' | 'rampa' | 'descarga' | 'preparacion' | 'maximo' | 'molestia';
@@ -1350,6 +1350,8 @@ export interface SessionHistoryEntry {
    * Ausente en entradas anteriores a esta feature.
    */
   wodMovementIds?: string[];
+  /** Repeticiones hechas en la pieza corta de GHD o muscle-up de la temporada (ver `engine/seasonGymDose`). */
+  gymDone?: Record<string, number>;
   /**
    * Patron del levantamiento de fuerza principal de esa sesion (bloque 'strength'). Lo escribe
    * `toHistoryEntry`. Es la fuente fiable para "no repetir patron dos dias seguidos": `movementIds`

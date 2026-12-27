@@ -97,7 +97,7 @@ describe('Temporada 2027: las sesiones', () => {
     expect(at('2027-01-05').levelTest).toEqual({ key: 'fran' });
     expect(at('2027-01-07').levelTest).toEqual({ key: 'row2k' });
     expect(of(at('2027-01-07'), 'skill').map((b) => b.movementId)).toEqual(['bar-muscle-up', 'handstand-walk']);
-    expect(at('2027-01-09').levelTest).toEqual({ key: 'run5k' });
+    expect(at('2027-01-09').levelTest).toEqual({ key: 'row5k' });
   });
 
   it('la pantalla respeta el orden del plan: en los tests el oly primero; el jueves, la gimnasia antes del remo', () => {
@@ -161,7 +161,7 @@ describe('Temporada 2027: las sesiones', () => {
   });
 
   it('los accesorios completan lo del día', () => {
-    expect(ids(at('2027-01-11'), 'accessory')).toEqual(['romanian-deadlift', 'reverse-lunge', 'hollow-hold', 'side-plank-hold']);
+    expect(ids(at('2027-01-11'), 'accessory')).toEqual(['ghd-situp', 'romanian-deadlift', 'reverse-lunge', 'hollow-hold', 'side-plank-hold']);
     expect(ids(at('2027-01-12'), 'accessory')).toContain('chest-supported-row');
     expect(of(at('2027-02-15'), 'accessory').every((b) => b.sets === 2)).toBe(true);
     expect(of(at('2027-01-04'), 'accessory')).toHaveLength(0);
@@ -171,7 +171,7 @@ describe('Temporada 2027: las sesiones', () => {
     expect(upcomingTests(profile, [], '2027-01-04', 3)).toEqual([
       { key: 'fran', date: '2027-01-05' },
       { key: 'row2k', date: '2027-01-07' },
-      { key: 'run5k', date: '2027-01-09' },
+      { key: 'row5k', date: '2027-01-09' },
     ]);
     expect(testNotice(profile, [], '2027-01-04')).toBeNull();
     expect(at('2027-01-11').levelTest).toBeUndefined();

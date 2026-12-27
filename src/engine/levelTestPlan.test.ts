@@ -31,7 +31,7 @@ describe('el calendario de tests', () => {
     expect(upcomingTests(athlete(), [], '2026-11-27')).toEqual([
       { key: 'fran', date: '2026-11-30' },
       { key: 'row2k', date: '2026-12-28' },
-      { key: 'run5k', date: '2027-01-25' },
+      { key: 'row5k', date: '2027-01-25' },
     ]);
     expect(nextTestOfSameKind('2026-11-30')).toBe('2027-02-22');
     expect(day(TEST_PLAN_ANCHOR).getDay()).toBe(1);
@@ -82,7 +82,8 @@ describe('el calendario de tests', () => {
       { zone: 'Intermedio', seconds: 364 },
     ]);
     expect(testNote(brief)).toContain('Para Novato: 8:08 o menos · Intermedio: 6:04 o menos. Tu marca anterior: 7:00');
-    expect(testBriefing(athlete(), [], 'run5k', '2026-11-30').targets.map((t) => t.seconds)).toEqual([1782, 1485]);
+    // Del remo aún no hay referencia: se compara contigo.
+    expect(testBriefing(athlete(), [], 'row5k', '2026-11-30').targets).toEqual([]);
     expect(testBriefing(athlete(), [], 'row2k', '2026-11-30').targets).toEqual([]);
   });
 });
@@ -109,15 +110,15 @@ describe('la sesión de un día de test', () => {
 
   it('el 5 km tiene su propio WOD, que no sale en ningún otro sitio', () => {
     const s = session('2027-01-25');
-    expect(s.levelTest).toEqual({ key: 'run5k' });
-    expect(s.blocks.find((b) => b.block === 'wod')?.movementId).toBe('benchmark:5k-run');
-    expect(benchmarkWorkouts.find((w) => w.id === '5k-run')?.testOnly).toBe(true);
-    expect(getWodCatalog().some((w) => w.id === 'bm:5k-run')).toBe(false);
+    expect(s.levelTest).toEqual({ key: 'row5k' });
+    expect(s.blocks.find((b) => b.block === 'wod')?.movementId).toBe('benchmark:5k-row');
+    expect(benchmarkWorkouts.find((w) => w.id === '5k-row')?.testOnly).toBe(true);
+    expect(getWodCatalog().some((w) => w.id === 'bm:5k-row')).toBe(false);
     for (let i = 0; i < 40; i++) {
       const other = new Date(day('2026-11-03'));
       other.setDate(other.getDate() + i);
       const x = generateSessionForDate(athlete({ testPlan: { enabled: false } }), [], other, []);
-      expect(x.blocks.map((b) => b.movementId)).not.toContain('benchmark:5k-run');
+      expect(x.blocks.map((b) => b.movementId)).not.toContain('benchmark:5k-row');
     }
   });
 
@@ -147,7 +148,7 @@ describe('la sesión de un día de test', () => {
   });
 
   it('hecho el test, cuenta en Tu nivel', () => {
-    const history = [done('2027-01-25', 'run5k', '24:10')];
+    const history = [done('2027-01-25', 'row5k', '24:10')];
     const run = computeReferenceLevel({ profile: athlete(), history, today: day('2027-01-26') }).categories.find((c) => c.key === 'largo')!;
     expect(run.marks[0]?.value).toBe('24:10');
   });

@@ -4,12 +4,12 @@ import { addDaysIso, isoDiffDays } from './periodization';
 import { TEMPORADA_END, TEMPORADA_ID, TEMPORADA_START, TEMPORADA_WEEKS, temporadaDay, temporadaMonday } from './temporada2027';
 
 /**
- * Los tests de «Tu nivel» que programa el coach: Fran, remo 2 km y carrera 5 km, uno cada 4 semanas y rotando (cada uno se repite a las 12).
+ * Los tests de «Tu nivel» que programa el coach: Fran, remo 2 km y remo 5 km, uno cada 4 semanas y rotando (cada uno se repite a las 12).
  * Cada hueco de 4 semanas empieza en lunes; el test sale ese lunes en lugar del WOD de referencia. Si ese día no toca (competición cerca, vuelta
  * tras un parón, preparación baja, molestia o porque lo aplazas), se vuelve a ofrecer el lunes siguiente mientras quede hueco; si no, espera al
  * siguiente turno. No guarda estado: sale de la fecha, de tus resultados y de los lunes que hayas aplazado. Puro.
  */
-export const TEST_ROTATION: LevelTestKey[] = ['fran', 'row2k', 'run5k'];
+export const TEST_ROTATION: LevelTestKey[] = ['fran', 'row2k', 'row5k'];
 /** El primer lunes del calendario de tests. */
 export const TEST_PLAN_ANCHOR = '2026-11-30';
 export const TEST_SLOT_DAYS = 28;
@@ -19,7 +19,7 @@ export const TEST_EARLY_DAYS = 14;
 export const TEST_NOTICE_DAYS = 7;
 
 /** El WOD de referencia de cada test (`data/movements/benchmarkWods.ts`). */
-export const TEST_WOD_ID: Record<LevelTestKey, string> = { fran: 'fran', row2k: '2k-row', run5k: '5k-run' };
+export const TEST_WOD_ID: Record<LevelTestKey, string> = { fran: 'fran', row2k: '2k-row', row5k: '5k-row' };
 
 export const POSTPONE_TEXT: Record<LevelTestPostpone, string> = {
   tu: 'lo has pedido',
@@ -156,7 +156,7 @@ export function testNotice(profile: AthleteProfile, history: SessionHistoryEntry
 export const TEST_PRESCRIPTION: Record<LevelTestKey, string> = {
   fran: '21-15-9 thruster (43 kg) y pull-up, por tiempo.',
   row2k: '2000 m de remo, por tiempo.',
-  run5k: '5 km corriendo, por tiempo.',
+  row5k: '5000 m de remo, por tiempo.',
 };
 
 export interface TestBriefing {

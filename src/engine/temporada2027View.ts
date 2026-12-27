@@ -3,6 +3,11 @@
  * Solo lee el plan (`temporada2027.ts`); no monta sesiones ni guarda nada.
  */
 
+import { SEASON_PICKS } from '../data/library/temporada2027Picks';
+import { seasonGymFor } from './seasonGymDose';
+import { getCatalogWod } from './wodCatalog';
+import { getWodProfile } from './wodProfile';
+import { localizeWodText } from './wodUnits';
 import { BUILTIN_COMPLEXES, complexNotation } from '../data/complexes';
 import { getMovementById } from '../data/movements';
 import type { PersonalRecords } from '../data/athlete/types';
@@ -66,7 +71,7 @@ export function seasonStretches(): SeasonStretch[] {
 }
 
 export interface PlanLine {
-  label: 'Gimnasia' | 'Fuerza' | 'Oly' | 'Test' | 'Descanso';
+  label: 'Gimnasia' | 'Fuerza' | 'Oly' | 'Test' | 'WOD' | 'Después' | 'Descanso';
   text: string;
 }
 
@@ -83,7 +88,7 @@ const LIFT_PR: Record<TemporadaLift['movementId'], keyof PersonalRecords> = {
   'front-squat': 'frontSquat',
 };
 
-const TEST_WOD_TEXT: Record<NonNullable<TemporadaDay['testWod']>, string> = { fran: 'Fran', row2k: '2 km de remo', run5k: '5 km de carrera' };
+const TEST_WOD_TEXT: Record<NonNullable<TemporadaDay['testWod']>, string> = { fran: 'Fran', row2k: '2 km de remo', row5k: '5 km de remo' };
 
 const nameOf = (id: string): string => getMovementById(id)?.name ?? id;
 
@@ -113,7 +118,15 @@ function gymText(day: TemporadaDay): string {
   return day.lightSkills ? `${text} suaves; luego aeróbico suave` : text;
 }
 
-/** Los días de lunes a sábado de la semana `n`, con lo que el plan tiene escrito (el WOD se elige el propio día). */
+/** El WOD fijado para ese día, con lo que suele durar; `null` los días sin él (jueves, tests y descansos). */
+function wodText(date: string): string | null {
+  const wod = getCatalogWod(SEASON_PICKS[date] ?? '');
+  if (!wod) return null;
+  const minutes = getWodProfile(wod.id)?.expectedMin;
+  return `${minutes ? `unos ${Math.round(minutes)} min\n` : ''}${localizeWodText(wod.text.replace(/\s*Repeat from [^\n]*$/i, ''))}`;
+}
+
+/** Los días de lunes a sábado de la semana `n`, con lo que el plan tiene escrito. */
 export function seasonWeekDays(n: number, prs: PersonalRecords): PlanDay[] {
   return [0, 1, 2, 3, 4, 5].map((offset) => {
     const date = addDays(temporadaMonday(n), offset);
@@ -128,6 +141,10 @@ export function seasonWeekDays(n: number, prs: PersonalRecords): PlanDay[] {
     lines.push(...(day.olyFirst ? [...oly, ...strength] : [...strength, ...oly]));
     if (day.testWod) lines.push({ label: 'Test', text: TEST_WOD_TEXT[day.testWod] });
     if (day.gymTest) lines.push({ label: 'Test', text: 'Máximo de muscle-ups y metros de handstand walk' });
+    const wod = day.testWod ? null : wodText(date);
+    if (wod) lines.push({ label: 'WOD', text: wod });
+    const piece = seasonGymFor(date);
+    if (piece) lines.push({ label: 'Después', text: `${nameOf(piece)} (la cantidad sale de lo que vengas haciendo)` });
     return { date, lines };
   });
 }

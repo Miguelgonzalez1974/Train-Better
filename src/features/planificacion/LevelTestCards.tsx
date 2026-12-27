@@ -87,7 +87,7 @@ export function TestPostponed({ profile, testKey, reason, date }: { profile: Ath
   );
 }
 
-const CATEGORY_OF: Record<LevelTestKey, RefKey> = { fran: 'velocidad', row2k: 'resistencia', run5k: 'largo' };
+const CATEGORY_OF: Record<LevelTestKey, RefKey> = { fran: 'velocidad', row2k: 'resistencia', row5k: 'largo' };
 
 /** El resultado del test al anotarlo: tu tiempo, tu escalón, la mejora y cuándo se repite. Nada si no hay un tiempo válido. */
 export function TestResultCard({ profile, history, testKey, date, flat = false }: { profile: AthleteProfile; history: SessionHistoryEntry[]; testKey: LevelTestKey; date: string; /** Sin caja propia: va dentro de otra tarjeta. */ flat?: boolean }) {

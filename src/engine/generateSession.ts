@@ -94,7 +94,7 @@ import { resolveCompetitionDay } from './taperPlan';
 import { sustainedLowReadiness } from './readinessTrend';
 import { PREHAB_GROUP_LABEL, prehabNeeds, prehabNote, prehabTag, type PrehabNeed } from './prehab';
 import { localizeWodText } from './wodUnits';
-import { explainChoice, rankCatalogWods, rankedSequence, SOURCE_LABEL, type RankedWod, type SelectionContext } from './wodSelection';
+import { explainChoice, rankCatalogWods, rankedSequence, SOURCE_LABEL, type RankedWod, type SelectionContext, conflictsWithPain } from './wodSelection';
 import { categoryOfCatalogWod, WOD_CATEGORY_LABEL } from './wodCategory';
 import { wodCategoryNeed, type WodNeed } from './levelCategories';
 import { DEFAULT_WOD_EFFORT_MODE, KEEP_IF_FIT_ATLEAST, MIN_FIT_GAIN, effortFitScore, rerankByEffort } from './wodEffort';
@@ -137,8 +137,8 @@ import { ACCESSORY_ROLE_FOR_PATTERN, emphasisLevers, sessionEmphasis } from './p
 import { rng, seededRng, withSeededRng } from './rng';
 import { COMBINED_TAIL_PREFIX } from './levelNextStep';
 import { liftProgressionFactor, OLY_PRIMER_REPS, progressionNote, SEASON_TOP_PCT, seasonLiftFactor } from './progression';
-import { seasonWodLevel } from './seasonWodLevel';
-import { seasonGymDose } from './seasonGymDose';
+import { seasonWodFor } from './seasonPicks';
+import { GYM_FORMAT, gymPiece, seasonGymDose, seasonGymFor } from './seasonGymDose';
 import {
   computeResponseProfile,
   engineResponseProfile,
@@ -175,8 +175,8 @@ import {
   PAIN_AREA_LABEL,
 } from './painFlags';
 import { getRampFactor, isWodRampActive } from './intensityRamp';
-import { TEMPORADA_BLOCK_LABEL, TEMPORADA_ID, TEMPORADA_WEEKS, temporadaDay } from './temporada2027';
-import { seasonWodAt } from '../data/library/temporada2027Wods';
+import { TEMPORADA_BLOCK_LABEL, TEMPORADA_ID, temporadaDay } from './temporada2027';
+import { GYM_DOSES, seasonEasyAt } from '../data/library/temporada2027Wods';
 import { serveSeasonWod } from './temporada2027Wod';
 import {
   temporadaAccessoryBlocks,
@@ -2251,10 +2251,20 @@ function serveRealWod(pick: RankedWod, ctx: SelectionContext, a: RealWodArgs): {
   const reasons = [`Hoy toca un WOD real de la programación de ${SOURCE_LABEL[wod.source]} (${wod.name}), no uno generado.`, ...explainChoice(pick, ctx)];
   if (a.loadFactor < 0.99) reasons.push(`Las cargas van recortadas un ${Math.round((1 - a.loadFactor) * 100)} % por cómo llegas hoy.`);
   const notes = `${reasons[0]}${a.effortNote} Ritmo: ${a.paceCue}.`;
+  const blocks = catalogWodBlocks(wod, reasons[0], { ...a, notes });
+  return blocks ? { blocks, reasons, wod } : null;
+}
+
+/** Los bloques de un WOD del catálogo: PushJerk estructurado con las cargas del coach; el resto, como tarjeta con su formato original. */
+function catalogWodBlocks(
+  wod: CatalogWod,
+  why: string,
+  a: Pick<RealWodArgs, 'prs' | 'bodyweightKg' | 'loadFactor' | 'effortNote' | 'paceCue'> & { notes?: string },
+): SessionBlockResult[] | null {
+  const notes = a.notes ?? `${why}${a.effortNote} Ritmo: ${a.paceCue}.`;
   if (wod.origin === 'library') {
     const lw = getLibraryWod(wod.refId);
-    if (!lw) return null;
-    return { blocks: serveLibraryWod(lw, notes, a.prs, a.bodyweightKg, a.loadFactor), reasons, wod };
+    return lw ? serveLibraryWod(lw, notes, a.prs, a.bodyweightKg, a.loadFactor) : null;
   }
   const bm = benchmarkWorkouts.find((w) => w.id === wod.refId);
   if (!bm) return null;
@@ -2265,29 +2275,40 @@ function serveRealWod(pick: RankedWod, ctx: SelectionContext, a: RealWodArgs): {
     const kg = m ? wodMovementLoadKg(m, a.prs, a.bodyweightKg, a.loadFactor) : undefined;
     if (kg !== undefined && kg > 0) benchmarkLoads[id] = kg;
   }
-  return {
-    blocks: [
+  return [
       {
         block: 'wod',
         movementId: `benchmark:${bm.id}`,
         format: bm.format,
-        notes: `${bm.name} — ${localizeWodText(bm.format)}. WOD real de la programación de ${SOURCE_LABEL[wod.source]}; respeta su formato y ajusta el ritmo al RPE de hoy.${a.effortNote} Ritmo: ${a.paceCue}.`,
+        notes: `${bm.name} — ${localizeWodText(bm.format)}. ${a.notes ? `WOD real de la programación de ${SOURCE_LABEL[wod.source]}; respeta su formato y ajusta el ritmo al RPE de hoy.` : why}${a.effortNote} Ritmo: ${a.paceCue}.`,
         wodCatalogId: wod.id,
         ...(Object.keys(benchmarkLoads).length > 0 ? { benchmarkLoads } : {}),
       },
-    ],
-    reasons,
-    wod,
-  };
+  ];
 }
 
-/** El WOD escrito de la temporada para ese día, con tus kilos; `null` si no hay o no se puede adaptar a una molestia. */
-function serveSeasonDay(week: number, weekday: number, avoided: Set<MovementPattern>, profile: AthleteProfile, loadFactor: number, easy = false, level = 0, doseOf?: (id: string) => number) {
-  const wod = seasonWodAt(week, weekday);
+/** El jueves suave de la temporada, con tus kilos; `null` si no hay o no se puede adaptar a una molestia. */
+function serveSeasonEasy(week: number, avoided: Set<MovementPattern>, profile: AthleteProfile) {
+  const wod = seasonEasyAt(week);
   const bodyweightKg = latestBodyweightKg(profile.bodyweightLog);
-  // En una semana de descarga no se aprieta, por sobrado que vayas.
-  const served = TEMPORADA_WEEKS[week - 1]?.soft ? Math.min(level, 0) : level;
-  return wod ? serveSeasonWod(wod, { avoided, easy, level: served, doseOf, loadOf: (m) => wodMovementLoadKg(m, profile.prs, bodyweightKg, loadFactor) }) : null;
+  return wod ? serveSeasonWod(wod, { avoided, loadOf: (m) => wodMovementLoadKg(m, profile.prs, bodyweightKg, 1) }) : null;
+}
+
+/** El WOD real fijado para ese día de la temporada (o el que lo sustituye), servido como cualquier WOD real. */
+function serveSeasonPick(
+  dateIso: string,
+  week: number,
+  painAvoided: Set<MovementPattern>,
+  variant: number,
+  a: Pick<RealWodArgs, 'prs' | 'bodyweightKg' | 'loadFactor' | 'effortNote' | 'paceCue'>,
+): { blocks: SessionBlockResult[]; reasons: string[] } | null {
+  const pick = seasonWodFor(dateIso, (w) => conflictsWithPain(w, painAvoided), variant);
+  if (!pick) return null;
+  const why = `WOD de la semana ${week} de la temporada, de la programación de ${SOURCE_LABEL[pick.wod.source]} (${pick.wod.name}).`;
+  const blocks = catalogWodBlocks(pick.wod, why, a);
+  if (!blocks) return null;
+  const reasons = [why, ...(pick.changed ? [variant > 0 ? 'Es otro que cumple las mismas reglas que el del plan.' : 'Cambiado respecto al del plan por tu molestia o tus agujetas.'] : [])];
+  return { blocks, reasons };
 }
 
 /** Las últimas sesiones registradas, de la más reciente a la más antigua, dentro de la ventana de "no repetir WODs reales". */
@@ -4620,7 +4641,7 @@ function generateDailySessionCore(
     // Temporada: el jueves suave está escrito. Un día rojo o la víspera de competir siguen como siempre.
     const seasonEasy =
       temporada && !comp?.recoverySession && light?.color !== 'rojo'
-        ? serveSeasonDay(temporada.week.n, weekdayIndex, new Set([...avoidedPatterns, ...soreStrongPatterns(soreZonesToday)]), profile, 1, true)
+        ? serveSeasonEasy(temporada.week.n, new Set([...avoidedPatterns, ...soreStrongPatterns(soreZonesToday)]), profile)
         : null;
     const recoveryWodBlock = seasonEasy?.blocks ?? buildRecoveryWodBlock(recentIds, avoidedPatterns);
     // El jueves, aunque sea de recuperación, handstand walk o muscle-up (en versión ligera). La víspera de una competición no.
@@ -5140,17 +5161,24 @@ function generateDailySessionCore(
       )
     : []);
   const wodKindOut: { kind?: WodFormatKind; reasons?: string[]; lockSkipped?: boolean } = { reasons: [] };
-  // Temporada: el WOD del día está escrito. Los tests mandan; si una molestia no deja sustituir algo, se elige como siempre.
-  const seasonWod =
-    temporada && !temporada.isTest && !levelTest
-      ? serveSeasonDay(temporada.week.n, weekdayIndex, new Set([...avoidedPatterns, ...soreStrong]), profile, wodLoadFactor, false, seasonWodLevel(history, dateIso), (id) => seasonGymDose(history, id, dateIso))
-      : null;
+  // Temporada: cada día tiene fijado su WOD real. Los tests mandan.
+  const seasonPain = new Set([...avoidedPatterns, ...soreStrong]);
   // En la semana de tests solo hay WOD los días que el WOD es el test.
   const wodBlockRaw = strengthOnlyDay || (temporada?.isTest && !seasonTest) ? [] : withWodVariant(macro.id, dateIso, () => {
-    // «Otro WOD» sí sale del catálogo.
-    if (seasonWod && wodVariant === 0) {
+    // «Otro WOD» pasa a otro que cumple las mismas reglas de la temporada.
+    const seasonWod =
+      temporada && !temporada.isTest && !levelTest
+        ? serveSeasonPick(dateIso, temporada.week.n, seasonPain, wodVariant, {
+            prs: profile.prs,
+            bodyweightKg: latestBodyweightKg(profile.bodyweightLog),
+            loadFactor: wodLoadFactor,
+            effortNote: '',
+            paceCue: (plannedEnergy ? resolveEnergySystemPlan(plannedEnergy) : resolveEnergySystem(week)).paceCue,
+          })
+        : null;
+    if (seasonWod) {
       wodKindOut.kind = 'library';
-      if (seasonWod.swaps.length > 0) wodKindOut.reasons?.push(`WOD de la temporada con cambios por cómo estás hoy: ${seasonWod.swaps.join(', ')}.`);
+      wodKindOut.reasons?.push(...seasonWod.reasons);
       return seasonWod.blocks;
     }
     return buildWodBlock(
@@ -5197,7 +5225,13 @@ function generateDailySessionCore(
         avoidedPatterns,
       )
     : [];
-  const accessoryBlock = [...accessoryWork, ...armsWork, ...coreWork];
+  // Temporada: GHD los lunes y muscle-ups los martes, en una pieza corta aparte con su propia dosis (no en descargas ni en la puesta a punto).
+  const gymId = temporada ? seasonGymFor(dateIso) : undefined;
+  const gymWork: SessionBlockResult[] =
+    gymId && GYM_DOSES[gymId] && !avoidsMovement(new Set([...avoidedPatterns, ...soreStrong]), getMovementById(gymId)!)
+      ? [{ block: 'accessory', movementId: gymId, ...gymPiece(gymId, seasonGymDose(history, gymId, dateIso)) }]
+      : [];
+  const accessoryBlock = [...gymWork, ...accessoryWork, ...armsWork, ...coreWork];
   // Skill = peso corporal: no hay kg que recortar en la vuelta progresiva, asi que en su primera semana
   // (factor < 0.8) los patrones que vuelven se siguen evitando — un pistol o una comba al dia siguiente de
   // caducar el aviso de rodilla no es una "carga al 60%".
@@ -6225,6 +6259,13 @@ export function adoptAdditiveEngineFields(
   return changed ? { ...cached, blocks } : cached;
 }
 
+/** Las repeticiones hechas de GHD o muscle-up en la pieza corta de un día de la temporada (las series marcadas × las repeticiones). */
+function gymDoneOf(session: DailySession): Pick<SessionHistoryEntry, 'gymDone'> {
+  const done = session.blocks.filter((b) => b.block === 'accessory' && b.format === GYM_FORMAT && GYM_DOSES[b.movementId] && !b.notDone);
+  if (done.length === 0) return {};
+  return { gymDone: Object.fromEntries(done.map((b) => [b.movementId, (b.loggedSets ?? b.sets ?? 0) * (Number(b.reps) || 0)])) };
+}
+
 export function toHistoryEntry(
   session: DailySession,
   rxOrScaled: RxOrScaled,
@@ -6289,6 +6330,7 @@ export function toHistoryEntry(
     ...(wodDetail?.feel ? { wodFeel: wodDetail.feel } : {}),
     testLoadKg,
     wodMovementIds: wodMovementIds.length > 0 ? wodMovementIds : undefined,
+    ...gymDoneOf(session),
     strengthPattern: strengthMovement ? getMovementById(strengthMovement.movementId)?.pattern : undefined,
     olyFamily: olyMixed ? undefined : olyMovement ? (olyMovement.movementId.includes('snatch') ? 'snatch' : 'clean') : undefined,
     energySystem: session.energySystem,

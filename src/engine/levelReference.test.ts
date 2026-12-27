@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { AthleteProfile, LevelTest, SessionHistoryEntry } from '../data/athlete/types';
 import { mergeProfile, snapshotSyncBase } from '../data/athlete/mergeProfile';
 import { makeProfile } from './__fixtures';
-import { ageBandOf, computeReferenceLevel, FRAN_MASTERS, olyAgeFactor, placeOnScale, powerPercentiles, runStandard, testResults, zoneOfPosition, type RefCategory } from './levelReference';
+import { ageBandOf, computeReferenceLevel, FRAN_MASTERS, olyAgeFactor, placeOnScale, powerPercentiles, testResults, zoneOfPosition, type RefCategory } from './levelReference';
 
 const TODAY = new Date('2026-11-27T12:00:00');
 const athlete = (over: Partial<AthleteProfile> = {}): AthleteProfile => ({
@@ -73,11 +73,8 @@ describe('las referencias', () => {
     }
   });
 
-  it('la tabla de Fran y la marca patrón de 5 km van en el sentido correcto', () => {
+  it('la tabla de Fran y el ajuste por edad van en el sentido correcto', () => {
     expect(FRAN_MASTERS.map(([s]) => s)).toEqual([...FRAN_MASTERS.map(([s]) => s)].sort((a, b) => a - b));
-    expect(runStandard(30)).toBe(769);
-    expect(runStandard(52)).toBe(891);
-    expect(runStandard(60)).toBeGreaterThan(runStandard(52));
     expect(olyAgeFactor(52)).toBeCloseTo(0.78, 5);
     expect([olyAgeFactor(25), olyAgeFactor(90)]).toEqual([1, 0.6]);
   });
@@ -129,18 +126,16 @@ describe('Tu nivel frente a gente como tú', () => {
 
   it('con dos categorías no hay nivel global; con tres, sí', () => {
     const two = level();
-    expect(two).toMatchObject({ measured: 2, measurable: 4, overall: null });
-    const three = level(athlete({ levelTests: [test('run5k', 1440)] }));
+    expect(two).toMatchObject({ measured: 2, measurable: 3, overall: null });
+    const three = level(athlete({ levelTests: [test('fran', 300)] }));
     expect(three.measured).toBe(3);
     expect(three.overall).not.toBeNull();
   });
 
-  it('5 km: porcentaje por edad y tiempo que falta', () => {
-    const c = cat('largo', athlete({ levelTests: [test('run5k', 1440)] }));
-    // 891 / 1440 = 62 % → Intermedio; Avanzado (70 %) pide 21:13.
-    expect(c.marks[0]).toMatchObject({ value: '24:00', next: 'a 2:48 de Avanzado' });
-    expect(c.marks[0].detail).toContain('62 % por edad');
-    expect(c.placement?.zone).toBe(2);
+  it('5 km de remo: se compara contigo, en «Largo»', () => {
+    const c = cat('largo', athlete({ levelTests: [test('row5k', 1140)] }));
+    expect(c).toMatchObject({ tag: 'solo contra ti', placement: null, test: 'row5k' });
+    expect(c.marks[0]).toMatchObject({ label: '5 km', value: '19:00', placement: null });
   });
 
   it('Fran: sale del historial en Rx; ni escalado ni cortado por tiempo cuentan', () => {
@@ -161,7 +156,7 @@ describe('Tu nivel frente a gente como tú', () => {
   it('por debajo de 35 años Fran no tiene referencia', () => {
     const young = athlete({ birthYear: 1996, levelTests: [test('fran', 300)] });
     expect(cat('velocidad', young)).toMatchObject({ tag: 'solo contra ti', placement: null, against: null });
-    expect(level(young).measurable).toBe(3);
+    expect(level(young).measurable).toBe(2);
   });
 
   it('el remo solo se mide contra ti y no cuenta para el global', () => {
@@ -174,8 +169,8 @@ describe('Tu nivel frente a gente como tú', () => {
   });
 
   it('un test de hace más de un año ya no cuenta y se dice', () => {
-    const c = cat('largo', athlete({ levelTests: [test('run5k', 1440, '2025-06-01')] }));
-    expect(c.placement).toBeNull();
+    const c = cat('largo', athlete({ levelTests: [test('row5k', 1140, '2025-06-01')] }));
+    expect(c.marks).toHaveLength(0);
     expect(c.missing).toContain('más de un año');
   });
 
@@ -187,10 +182,10 @@ describe('Tu nivel frente a gente como tú', () => {
 
 describe('sincronizar los datos de nivel', () => {
   it('un test quitado no vuelve y el año de nacimiento no se pierde con un dispositivo nuevo', () => {
-    const both = athlete({ onboardedAt: '2026-01-01', levelTests: [test('fran', 300), test('run5k', 1440)] });
+    const both = athlete({ onboardedAt: '2026-01-01', levelTests: [test('fran', 300), test('row5k', 1140)] });
     const base = snapshotSyncBase(both, []);
-    const merged = mergeProfile(both, { ...both, levelTests: [test('run5k', 1440)] }, [], [], base);
-    expect(merged.levelTests?.map((t) => t.key)).toEqual(['run5k']);
+    const merged = mergeProfile(both, { ...both, levelTests: [test('row5k', 1140)] }, [], [], base);
+    expect(merged.levelTests?.map((t) => t.key)).toEqual(['row5k']);
     const fresh = { ...makeProfile(), onboardedAt: undefined, birthYear: undefined };
     expect(mergeProfile(both, fresh).birthYear).toBe(1974);
     expect(mergeProfile({ ...both, birthYear: undefined }, both).birthYear).toBe(1974);

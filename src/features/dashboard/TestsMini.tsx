@@ -20,7 +20,7 @@ function lastText(profile: AthleteProfile, history: SessionHistoryEntry[], key: 
 }
 
 /**
- * «Próximos tests»: una sola minitarjeta plegada con lo que toca (Fran, remo 2 km, 5 km) y su última marca. Plegada, una línea con el siguiente y cuándo.
+ * «Próximos tests»: una sola minitarjeta plegada con lo que toca (Fran, remo 2 km, remo 5 km) y su última marca. Plegada, una línea con el siguiente y cuándo.
  * Desplegada, la lista; y si ese día se hizo un test, su resultado (`result`) va arriba, para verlo sin una tarjeta suelta. Solo informa.
  */
 export function TestsMini({
