@@ -502,6 +502,8 @@ export function mergeProfile(
       local.workLog,
     ),
     bodyweightLog: mergeByKey(remote.bodyweightLog, local.bodyweightLog, (e) => e.date, (e) => e.date, BODYWEIGHT_LOG_LIMIT),
+    // Cintura: una medida por fecha (gana la local); no se borra, se corrige el mismo día.
+    waistLog: remote.waistLog || local.waistLog ? mergeByKey(remote.waistLog, local.waistLog, (e) => e.date, (e) => e.date, BODYWEIGHT_LOG_LIMIT) : undefined,
     readinessLog: mergeByKey(remote.readinessLog, local.readinessLog, (e) => e.date, (e) => e.date, READINESS_LOG_LIMIT),
     hrvHistory: mergeByKey(remote.hrvHistory, local.hrvHistory, (e) => e.date, (e) => e.date, READINESS_LOG_LIMIT),
     setFeedbackLog: dropDeleted(

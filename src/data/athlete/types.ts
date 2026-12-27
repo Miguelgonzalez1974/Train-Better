@@ -36,6 +36,12 @@ export interface BodyweightEntry {
   kg: number;
 }
 
+/** Una medida de cintura, a la altura del ombligo. */
+export interface WaistEntry {
+  date: string;
+  cm: number;
+}
+
 /**
  * Un punto en el historial de un PR — se añade automaticamente cada vez que el valor de un
  * levantamiento cambia (test real, e1RM confirmado o edicion manual). Sin este log, "cuanto
@@ -446,6 +452,8 @@ export interface AthleteProfile {
   macrocycles: Macrocycle[];
   /** Historial de peso corporal, opcional para no romper perfiles guardados antes de esta funcion */
   bodyweightLog?: BodyweightEntry[];
+  /** Medidas de cintura (Nutrición › Evolución): una por fecha. */
+  waistLog?: WaistEntry[];
   /**
    * Fechas ISO (una por dia, deduplicadas) en las que se completo una sesion — a diferencia de
    * `SessionHistoryEntry[]` (limitado a las ultimas 30 para no crecer sin limite), este log solo

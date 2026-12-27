@@ -5,21 +5,28 @@ import { toLocalIsoDate } from '../../engine/periodization';
 import { BodyweightCard } from '../dashboard/BodyweightCard';
 import { Modal } from '../shell/Modal';
 import { DiarioView } from './DiarioView';
+import { EvolutionView } from './EvolutionView';
 import { ScreenRex } from '../dashboard/ScreenRex';
 import { handoff } from '../../lib/handoff';
 import { rexBus } from '../../lib/rexBus';
 import { computeWeekDays, mondayOf, type WeekDay } from './nutritionData';
 import type { NutritionShared } from './shared';
 
+const TABS = [
+  { id: 'hoy', label: 'Hoy' },
+  { id: 'evolucion', label: 'Evolución' },
+] as const;
+
 /**
- * Módulo de nutrición en una sola pantalla: el diario del día. Apuntas lo que comes y se llenan los anillos de proteína
- * e hidratos frente a lo que te toca hoy. Lee del entreno el tipo de día. Ver `engine/mealPlan.ts`.
+ * Módulo de nutrición. «Hoy» es el diario del día: apuntas lo que comes y se llenan los anillos de proteína e hidratos
+ * frente a lo que te toca. «Evolución» es lo que se mira cada semana. Lee del entreno el tipo de día.
  */
 export function Nutricion() {
   const [profile, setProfile] = useState(() => athleteRepository.getProfile());
   const [history] = useState(() => athleteRepository.getHistory());
   const [bodyweightLog, setBodyweightLog] = useState(() => athleteRepository.getBodyweightLog());
   const [showWeight, setShowWeight] = useState(false);
+  const [tab, setTab] = useState<(typeof TABS)[number]['id']>('hoy');
   // RexLab: abrir el peso, o refrescarlo tras apuntarlo desde la caja.
   useEffect(() => rexBus.on('nutri-weight', (p) => (p === 'refresh' ? setBodyweightLog(athleteRepository.getBodyweightLog()) : setShowWeight(true))), []);
   const todayIso = toLocalIsoDate(new Date());
@@ -54,6 +61,15 @@ export function Nutricion() {
   }, []);
 
   const openWeight = useCallback(() => setShowWeight(true), []);
+  const saveWaist = useCallback(
+    (cm: number) => {
+      const fresh = athleteRepository.getProfile();
+      const waistLog = [...(fresh.waistLog ?? []).filter((e) => e.date !== todayIso), { date: todayIso, cm }].sort((a, b) => a.date.localeCompare(b.date)).slice(-120);
+      athleteRepository.saveProfile({ ...fresh, waistLog });
+      setProfile((prev) => ({ ...prev, waistLog }));
+    },
+    [todayIso],
+  );
   const shared: NutritionShared | null = latest ? { profile, history, weightKg: latest.kg, bodyweightLog, openWeight, prefs, todayIso, updatePrefs, getWeek } : null;
 
   return (
@@ -73,7 +89,24 @@ export function Nutricion() {
           </div>
         </div>
       ) : (
-        <DiarioView shared={shared} iso={selectedIso} onChangeIso={setSelectedIso} />
+        <>
+          <div className="grid grid-cols-2 gap-1 rounded-xl bg-white/[0.06] p-1" role="tablist" aria-label="Qué ver de nutrición">
+            {TABS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={tab === t.id}
+                onClick={() => setTab(t.id)}
+                className={`min-h-11 rounded-lg text-sm font-semibold transition-colors ${tab === t.id ? 'bg-white text-brand-bg' : 'text-neutral-400 hover:text-white'}`}
+                data-testid={`nutri-tab-${t.id}`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+          {tab === 'hoy' ? <DiarioView shared={shared} iso={selectedIso} onChangeIso={setSelectedIso} /> : <EvolutionView shared={shared} onSaveWaist={saveWaist} />}
+        </>
       )}
 
       {showWeight && (

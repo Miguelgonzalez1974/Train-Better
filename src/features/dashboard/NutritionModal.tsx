@@ -3,6 +3,9 @@ import { ArrowRight, Scale } from 'lucide-react';
 import type { BodyweightEntry, SessionHistoryEntry } from '../../data/athlete/types';
 import { computeAcwr } from '../../engine/loadMetrics';
 import { toLocalIsoDate } from '../../engine/periodization';
+import { athleteRepository } from '../../data/athlete/athleteRepository';
+import { evolutionVerdict } from '../../engine/nutritionEvolution';
+import { TEMPORADA_END, TEMPORADA_START } from '../../engine/temporada2027';
 import { analyzeWeightTrend, NUTRITION_DISCLAIMER, type WeightTrendStatus } from '../../engine/nutritionPlan';
 import { Modal } from '../shell/Modal';
 import { nutritionPct, type NutritionSummary } from './nutritionSummary';
@@ -97,6 +100,9 @@ export function NutritionModal({ history, bodyweightLog, progress, dayLabel, onO
   const highStrain = useMemo(() => computeAcwr(history).zone === 'alta' || deloadToday, [history, deloadToday]);
   const trend = useMemo(() => analyzeWeightTrend(bodyweightLog, todayIso, { highStrain }), [bodyweightLog, todayIso, highStrain]);
 
+  // En la temporada manda el plan: la misma frase que en Nutrición › Evolución.
+  const plan = todayIso >= TEMPORADA_START && todayIso <= TEMPORADA_END ? evolutionVerdict({ ...athleteRepository.getProfile(), bodyweightLog }, todayIso) : null;
+
   if (!latest) {
     return (
       <Modal open onClose={onClose} title="Nutrición">
@@ -129,16 +135,25 @@ export function NutritionModal({ history, bodyweightLog, progress, dayLabel, onO
               <span className="ml-1 text-sm font-bold text-neutral-500">kg</span>
             </p>
           </div>
-          <p className={`text-sm font-semibold ${TREND_STYLE[trend.status]}`}>
-            {TREND_TITLE[trend.status]}
-            {trend.lossPctPerWeek !== null && (
-              <span className="ml-2 font-normal text-neutral-500">
-                {trend.lossPctPerWeek >= 0 ? '−' : '+'}
-                {Math.abs(trend.lossPctPerWeek).toFixed(1).replace('.', ',')} %/semana
-              </span>
-            )}
-          </p>
-          <p className="text-[13px] leading-relaxed text-neutral-300">{trend.message}</p>
+          {plan ? (
+            <>
+              <p className={`text-sm font-semibold ${{ good: 'text-good', warn: 'text-warn', info: 'text-neutral-400' }[plan.tone]}`}>{plan.title}</p>
+              <p className="text-[13px] leading-relaxed text-neutral-300">{plan.text}</p>
+            </>
+          ) : (
+            <>
+              <p className={`text-sm font-semibold ${TREND_STYLE[trend.status]}`}>
+                {TREND_TITLE[trend.status]}
+                {trend.lossPctPerWeek !== null && (
+                  <span className="ml-2 font-normal text-neutral-500">
+                    {trend.lossPctPerWeek >= 0 ? '−' : '+'}
+                    {Math.abs(trend.lossPctPerWeek).toFixed(1).replace('.', ',')} %/semana
+                  </span>
+                )}
+              </p>
+              <p className="text-[13px] leading-relaxed text-neutral-300">{trend.message}</p>
+            </>
+          )}
           <button
             onClick={onOpenBodyweight}
             className="mt-1 flex items-center justify-center gap-1.5 rounded-full border border-brand-border bg-white/[0.04] px-3 py-2 text-xs font-semibold text-neutral-200 transition-colors duration-200 hover:border-brand-gold hover:text-brand-gold"
