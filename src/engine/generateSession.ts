@@ -245,6 +245,20 @@ const ACCESSORY_ROLE_POOL: Record<AccessoryRole, string[]> = {
   vPull: ['strict-pull-up', 'kipping-pull-up', 'chest-to-bar-pull-up', 'lat-pulldown'],
 };
 
+/** Variantes que para el atleta son el mismo ejercicio: si una ya está en la fuerza de hoy, ni el accesorio ni el core repiten ninguna. */
+const SAME_EXERCISE: string[][] = [
+  ['back-extension', 'ghd-hip-extension'],
+  ['good-morning', 'romanian-deadlift'],
+  ['strict-press', 'seated-strict-press', 'dumbbell-z-press'],
+  ['bench-press', 'close-grip-bench-press', 'dumbbell-bench-press', 'dumbbell-floor-press'],
+  ['strict-pull-up', 'kipping-pull-up', 'chest-to-bar-pull-up'],
+];
+
+/** Lo que hoy ya se hace en la fuerza, con sus variantes. */
+export function withSameExercise(ids: string[]): Set<string> {
+  return new Set([...ids, ...SAME_EXERCISE.filter((group) => group.some((id) => ids.includes(id))).flat()]);
+}
+
 /** Familia del levantamiento principal de hoy -> las superseries de accesorio que mejor complementan. */
 type StrengthFamily = 'lower' | 'push' | 'pull';
 
@@ -3135,9 +3149,11 @@ function pickAccessoryRoleMovement(
   role: AccessoryRole,
   used: Set<string>,
   avoidedPatterns: Set<MovementPattern>,
+  /** Lo que ya está en la fuerza de hoy: no sale ni aunque no quede otra cosa. */
+  blocked: Set<string>,
 ): Movement | null {
   const pool = filterAvoidingPain(
-    (ACCESSORY_ROLE_POOL[role] ?? []).map((id) => getMovementById(id)).filter((m): m is Movement => Boolean(m)),
+    (ACCESSORY_ROLE_POOL[role] ?? []).map((id) => getMovementById(id)).filter((m): m is Movement => Boolean(m)).filter((m) => !blocked.has(m.id)),
     avoidedPatterns,
   );
   return pickVaried(pool, used) ?? null;
@@ -3171,6 +3187,8 @@ function buildAccessoryBlock(
   soreByRole?: Partial<Record<AccessoryRole, 1 | 2>>,
   /** Rol que refuerza el diagnostico del atleta hoy (ver programmingEmphasis.ts): se pone como principal de la primera superserie si no esta ya. */
   emphasisRole?: AccessoryRole,
+  /** Ejercicios de la fuerza de hoy y sus variantes (ver `withSameExercise`). */
+  blocked: Set<string> = new Set(),
 ): SessionBlockResult[] {
   // 3 series es el base; la dosis del dia lo mueve entre 2 y 4.
   const accSets = Math.min(4, Math.max(2, Math.round(3 * dose.strengthSets)));
@@ -3243,9 +3261,9 @@ function buildAccessoryBlock(
       const lockedId = lockedByRole?.[role];
       const lockedMovement = lockedId ? getMovementById(lockedId) : undefined;
       const pick =
-        lockedMovement && !avoidsMovement(avoidedPatterns, lockedMovement)
+        lockedMovement && !avoidsMovement(avoidedPatterns, lockedMovement) && !blocked.has(lockedMovement.id)
           ? lockedMovement
-          : pickAccessoryRoleMovement(role, used, avoidedPatterns);
+          : pickAccessoryRoleMovement(role, used, avoidedPatterns, blocked);
       if (pick) {
         used.add(pick.id);
         members.push({ movement: pick, role });
@@ -3270,7 +3288,7 @@ function buildAccessoryBlock(
 
   if (out.length === 0) {
     // Pool agotado por dolor/variedad: 2 movimientos sueltos, mejor eso que un bloque vacio.
-    const fallback = pickManyVaried(getMovementsByBlock('accessory'), 2, recentIds);
+    const fallback = pickManyVaried(getMovementsByBlock('accessory').filter((m) => !blocked.has(m.id)), 2, recentIds);
     return fallback.map((m) => ({
       block: 'accessory',
       movementId: m.id,
@@ -3289,9 +3307,9 @@ function buildAccessoryBlock(
  * `docs/importar-coach-ia.md` (Ball Slams, Hollow Rock, Plank Hold, Russian Twists…). Alterna con el
  * circuito de reps de `buildCoreCircuitBlock`.
  */
-function buildCoreIntervalBlock(recentIds: Set<string>, avoidedPatterns: Set<MovementPattern>): SessionBlockResult[] {
+function buildCoreIntervalBlock(recentIds: Set<string>, avoidedPatterns: Set<MovementPattern>, blocked: Set<string>): SessionBlockResult[] {
   const pool = filterAvoidingPain(
-    CORE_INTERVAL_IDS.map((id) => getMovementById(id)).filter((m): m is Movement => Boolean(m)),
+    CORE_INTERVAL_IDS.map((id) => getMovementById(id)).filter((m): m is Movement => Boolean(m)).filter((m) => !blocked.has(m.id)),
     avoidedPatterns,
   );
   const picks = pickManyVaried(pool, 2, recentIds);
@@ -3318,6 +3336,7 @@ function buildCoreCircuitBlock(
   recentIds: Set<string>,
   avoidedPatterns: Set<MovementPattern>,
   notesOverride?: string,
+  blocked: Set<string> = new Set(),
 ): SessionBlockResult[] {
   const family = strengthFamilyOf(strengthPattern);
   const order = CORE_PRIORITY_BY_FAMILY[family];
@@ -3327,9 +3346,11 @@ function buildCoreCircuitBlock(
 
   const used = new Set(recentIds);
   const picks: { movement: Movement; category: CoreCategory }[] = [];
-  for (const category of categories) {
+  // Si una categoría se queda sin nada (molestia, o ya está en la fuerza de hoy), entra otra de las que faltaban.
+  for (const category of [...categories, ...order.filter((x) => !categories.includes(x))]) {
+    if (picks.length === categories.length) break;
     const pool = filterAvoidingPain(
-      CORE_POOL[category].map((id) => getMovementById(id)).filter((m): m is Movement => Boolean(m)),
+      CORE_POOL[category].map((id) => getMovementById(id)).filter((m): m is Movement => Boolean(m)).filter((m) => !blocked.has(m.id)),
       avoidedPatterns,
     );
     const pick = pickVaried(pool, used);
@@ -3366,12 +3387,13 @@ function buildCoreBlock(
   avoidedPatterns: Set<MovementPattern>,
   /** Texto propio del circuito (un dia sin fuerza no puede decir "tras el trabajo de empuje/oly de hoy"). */
   circuitNotes?: string,
+  blocked: Set<string> = new Set(),
 ): SessionBlockResult[] {
   if (rng() < 0.4) {
-    const interval = buildCoreIntervalBlock(recentIds, avoidedPatterns);
+    const interval = buildCoreIntervalBlock(recentIds, avoidedPatterns, blocked);
     if (interval.length > 0) return interval;
   }
-  return buildCoreCircuitBlock(strengthPattern, recentIds, avoidedPatterns, circuitNotes);
+  return buildCoreCircuitBlock(strengthPattern, recentIds, avoidedPatterns, circuitNotes, blocked);
 }
 
 /**
@@ -5133,6 +5155,8 @@ function generateDailySessionCore(
   // accesorio suele venir bloqueado por la semana) puede evitar solapar con el tiron/empuje/pierna que
   // el accesorio ya va a cargar. No debe repetir el movimiento que haya salido como A2 de fuerza.
   const accessoryExclude = new Set([...recentIds, ...strengthBlock.map((b) => b.movementId)]);
+  // Lo de la fuerza de hoy no se repite después, ni con otro nombre.
+  const liftedToday = withSameExercise(strengthBlock.map((b) => b.movementId));
   // El patron con margen del diagnostico refuerza el accesorio dos dias a la semana (los dias de entreno impares).
   const emphasisAccessoryRole = emphasisNow?.pattern && accessoryToday && dayPlan.trainingDayIndex % 2 === 1 ? ACCESSORY_ROLE_FOR_PATTERN[emphasisNow.pattern] : undefined;
   // Temporada: los accesorios y el core escritos para hoy; en ámbar, solo los dos primeros.
@@ -5158,6 +5182,7 @@ function generateDailySessionCore(
         { prs: profile.prs, bodyweightKg: latestBodyweightKg(profile.bodyweightLog), loadFactor: wodLoadFactor },
         soreRoleLevels(soreZonesToday),
         emphasisAccessoryRole,
+        liftedToday,
       )
     : []);
   const wodKindOut: { kind?: WodFormatKind; reasons?: string[]; lockSkipped?: boolean } = { reasons: [] };
@@ -5223,6 +5248,8 @@ function generateDailySessionCore(
           ...wodBlock.map((b) => b.movementId),
         ]),
         avoidedPatterns,
+        undefined,
+        liftedToday,
       )
     : [];
   // Temporada: GHD los lunes y muscle-ups los martes, en una pieza corta aparte con su propia dosis (no en descargas ni en la puesta a punto).
