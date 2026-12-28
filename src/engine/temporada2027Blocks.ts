@@ -30,15 +30,15 @@ export interface TemporadaBlockContext {
 const setsOf = (base: number, delta: number): number => Math.max(2, base + delta);
 const kgOf = (pr: number, pct: number, factor: number): number => roundToNearestPlate((pr * pct * factor) / 100);
 
-/** «barra×10 · 40 %×5 · 55 %×3», hasta por debajo del peso de trabajo. */
-function rampText(pct: number): string {
+/** «barra × 10 · 55 kg × 5 · 77,5 kg × 3», hasta por debajo del peso de trabajo. Sin marca, en porcentajes. */
+function rampText(pct: number, pr: number): string {
   const steps: [number, number][] = [
     [40, 5],
     [55, 3],
     [70, 2],
   ];
-  const used = steps.filter(([p]) => p <= pct - 8).map(([p, r]) => `${p} %×${r}`);
-  return ['barra×10', ...used].join(' · ');
+  const used = steps.filter(([p]) => p <= pct - 8).map(([p, r]) => `${pr > 0 ? `${String(roundToNearestPlate((pr * p) / 100)).replace('.', ',')} kg` : `${p} %`} × ${r}`);
+  return ['barra × 10', ...used].join(' · ');
 }
 
 export function temporadaStrengthBlock(lift: TemporadaLift, ctx: TemporadaBlockContext): SessionBlockResult {
@@ -52,8 +52,8 @@ export function temporadaStrengthBlock(lift: TemporadaLift, ctx: TemporadaBlockC
       reps: '1',
       loadKg: kg,
       logAsSingle: true,
-      approach: rampText(95),
-      notes: `Test de 1RM: calienta con ${rampText(95)} y sube hasta un máximo nuevo con buena técnica. Tu marca de partida: ${kg} kg.`,
+      approach: rampText(95, pr),
+      notes: `Test de 1RM: calienta con ${rampText(95, pr)} y sube hasta un máximo nuevo con buena técnica. Tu marca de partida: ${kg} kg.`,
     };
   }
   const kg = kgOf(pr, lift.pct, ctx.loadFactor);
@@ -63,8 +63,8 @@ export function temporadaStrengthBlock(lift: TemporadaLift, ctx: TemporadaBlockC
     sets: setsOf(lift.sets, ctx.setsDelta),
     reps: String(lift.reps),
     loadKg: kg,
-    approach: rampText(lift.pct),
-    notes: `${lift.pct} % de tu 1RM. Aproximación: ${rampText(lift.pct)}. Descansa ${lift.reps >= 6 ? '2' : '2-3'} min entre series.`,
+    approach: rampText(lift.pct, pr),
+    notes: `${lift.pct} % de tu 1RM. Aproximación: ${rampText(lift.pct, pr)}. Descansa ${lift.reps >= 6 ? '2' : '2-3'} min entre series.`,
   };
 }
 

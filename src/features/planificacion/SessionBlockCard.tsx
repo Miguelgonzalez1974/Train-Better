@@ -24,6 +24,7 @@ import { LoadStat, type MovementProgressData } from './LoadStat';
 import { pctOfOneRm } from './BlockPreview';
 import { anyFigure, DoseRow, DoseText, SectionLabel } from './DoseRow';
 import { doseOf, repsText, warmupSections } from './cardDose';
+import { FolderTabs, type CardSheet } from './FolderTabs';
 import { noteHead } from './noteText';
 import { groupWodByPart } from './wodPartGroups';
 import { RpeCheckIn } from './RpeCheckIn';
@@ -791,12 +792,15 @@ function ComplexCard({
   progress,
   setFeedbackByIndex,
   onRateSet,
+  part,
 }: {
   entries: SessionBlockResult[];
   entryIndices?: number[];
   progress?: MovementProgressData;
   setFeedbackByIndex?: Map<number, RpeFeedback>;
   onRateSet?: (index: number, rpe: number) => void;
+  /** Solo la preparación o solo el trabajo (cada uno en su pestaña); sin él, las dos cosas seguidas. */
+  part?: 'prep' | 'work';
 }) {
   // Las entradas con `subgroup` (ej. «Calentamiento de barra» del bloque de Oly) son preparación.
   const prep = entries.filter((e) => e.subgroup);
@@ -813,9 +817,9 @@ function ComplexCard({
 
   return (
     <div className="flex flex-col gap-3">
-      {hasPrep && (
+      {hasPrep && part !== 'work' && (
         <div>
-          <SectionLabel>Preparación</SectionLabel>
+          {!part && <SectionLabel>Preparación</SectionLabel>}
           <div className="divide-y divide-white/5">
             {prep.map((entry, idx) => {
               const movement = getMovementById(entry.movementId);
@@ -842,8 +846,9 @@ function ComplexCard({
         </div>
       )}
 
+      {part !== 'prep' && (
       <div>
-        {hasPrep && <SectionLabel>Trabajo</SectionLabel>}
+        {hasPrep && !part && <SectionLabel>Trabajo</SectionLabel>}
         {isPairedFormat ? (
           <PairedFormatEntry entries={work} entryIndices={workIndices} progress={progress} setFeedbackByIndex={setFeedbackByIndex} onRateSet={onRateSet} />
         ) : (
@@ -866,6 +871,7 @@ function ComplexCard({
           </div>
         )}
       </div>
+      )}
     </div>
   );
 }
@@ -917,20 +923,23 @@ function GroupedOlyFamiliesCard({
   progress,
   setFeedbackByIndex,
   onRateSet,
+  part,
 }: {
   entries: SessionBlockResult[];
   entryIndices?: number[];
   progress?: MovementProgressData;
   setFeedbackByIndex?: Map<number, RpeFeedback>;
   onRateSet?: (index: number, rpe: number) => void;
+  part?: 'prep' | 'work';
 }) {
-  const runs = familyRuns(entries, entryIndices);
+  // En una pestaña, la familia que no tiene nada de esa parte no deja su rótulo suelto.
+  const runs = familyRuns(entries, entryIndices).filter((run) => part !== 'prep' || run.items.some(isPrep));
   return (
     <div className="flex flex-col gap-3">
       {runs.map((run, i) => (
         <div key={`${run.family}-${i}`}>
           <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-neutral-500">{OLY_FAMILY_LABEL[run.family]}</p>
-          <ComplexCard entries={run.items} entryIndices={run.indices} progress={progress} setFeedbackByIndex={setFeedbackByIndex} onRateSet={onRateSet} />
+          <ComplexCard entries={run.items} entryIndices={run.indices} progress={progress} setFeedbackByIndex={setFeedbackByIndex} onRateSet={onRateSet} part={part} />
         </div>
       ))}
     </div>
@@ -1050,12 +1059,14 @@ function EntryRow({
   progress,
   setFeedbackByIndex,
   onRateSet,
+  part,
 }: {
   entry: SessionBlockResult;
   index?: number;
   progress?: MovementProgressData;
   setFeedbackByIndex?: Map<number, RpeFeedback>;
   onRateSet?: (index: number, rpe: number) => void;
+  part?: 'prep' | 'work';
 }) {
   const isMainLift = entry.block === 'strength' || entry.block === 'oly';
   const row = (
@@ -1069,7 +1080,8 @@ function EntryRow({
       onRateSet={onRateSet}
     />
   );
-  if (!entry.approach) return row;
+  if (part === 'prep') return <ApproachRow entry={entry} named={false} />;
+  if (!entry.approach || part === 'work') return row;
   return (
     <div className="flex flex-col gap-3">
       <div>
@@ -1083,6 +1095,9 @@ function EntryRow({
     </div>
   );
 }
+
+/** Lo que se hace antes de las series de trabajo: la barra (`subgroup`) y la aproximación. */
+const isPrep = (e: SessionBlockResult) => Boolean(e.subgroup || e.approach);
 
 interface SubgroupBucket {
   subgroup?: string;
@@ -1343,6 +1358,11 @@ interface SessionBlockCardProps {
   title?: string;
   /** Con dos tarjetas del mismo bloque, la que la distingue. */
   cardKey?: string;
+  /** El calentamiento que va en la pestaña «Calentar» de la tarjeta del WOD. */
+  wodWarmup?: SessionBlockResult[];
+  /** Ya has tocado «Ya he calentado» en esta tarjeta (o el bloque está hecho). */
+  warmed?: boolean;
+  onWarmed?: () => void;
 }
 
 export function SessionBlockCard({
@@ -1362,7 +1382,13 @@ export function SessionBlockCard({
   indexMode,
   clockScope = 'main',
   noClock,
+  wodWarmup,
+  warmed = false,
+  onWarmed,
 }: SessionBlockCardProps) {
+  // La pestaña que has elegido; sin elegir, calentar mientras no lo hayas hecho.
+  const [picked, setPicked] = useState<CardSheet | null>(null);
+  const [open, setOpen] = useState(false);
   if (results.length === 0) return null;
   const asIndex = Boolean(indexMode) && !editable;
   const { label: blockLabel, Icon, accent, color } = BLOCK_META[block];
@@ -1391,7 +1417,39 @@ export function SessionBlockCard({
   // pliegan por defecto para que la pantalla abra directo en lo que SÍ cambia hoy (fuerza/WOD/oly), y
   // el atleta los despliega solo si quiere repasarlos. No aplica en edición (ahí hacen falta visibles).
   const collapsible = !editable && (block === 'warmup' || block === 'cooldown');
-  const [open, setOpen] = useState(false);
+  // Fuerza, oly y WOD con algo que calentar: dos pestañas de carpeta (solo en la lista del día; al editar va todo seguido).
+  const hasWarmSheet = asIndex && (block === 'wod' ? Boolean(wodWarmup?.length) : (block === 'strength' || block === 'oly') && results.some(isPrep));
+  const liftContent = (part?: 'prep' | 'work') =>
+    isTwoFamilyOlyDay ? (
+      <GroupedOlyFamiliesCard entries={results} entryIndices={entryIndices} progress={progress} setFeedbackByIndex={setFeedbackByIndex} onRateSet={onRateSet} part={part} />
+    ) : results.length > 1 ? (
+      <ComplexCard entries={results} entryIndices={entryIndices} progress={progress} setFeedbackByIndex={setFeedbackByIndex} onRateSet={onRateSet} part={part} />
+    ) : (
+      <EntryRow entry={results[0]} index={entryIndices?.[0]} progress={progress} setFeedbackByIndex={setFeedbackByIndex} onRateSet={onRateSet} part={part} />
+    );
+  const wodContent = () =>
+    wodGroups.length > 1 ? (
+      <div className="flex flex-col">
+        {wodGroups.map((g) => (
+          <Fragment key={g.part}>
+            {g.part === 2 && <WodRestDivider />}
+            {g.entries[0].movementId.startsWith('benchmark:') ? (
+              // Una parte puede ser un WOD de programacion servido como tarjeta (Mayhem, CompTrain, Invictus…).
+              <>
+                {g.part ? <WodPartLabel part={g.part} /> : null}
+                <BenchmarkWodCard entry={g.entries[0]} index={g.indices?.[0]} onUpdateEntry={onUpdateEntry} />
+              </>
+            ) : (
+              <CustomWodCard entries={g.entries} entryIndices={g.indices} onUpdateEntry={onUpdateEntry} part={g.part} />
+            )}
+          </Fragment>
+        ))}
+      </div>
+    ) : isBenchmarkWod ? (
+      <BenchmarkWodCard entry={results[0]} index={entryIndices?.[0]} onUpdateEntry={onUpdateEntry} />
+    ) : (
+      <CustomWodCard entries={results} entryIndices={entryIndices} onUpdateEntry={onUpdateEntry} />
+    );
 
   return (
     // Los bloques de la sesión son una sola superficie plana: cada uno una fila separada de la anterior por una línea fina, igual
@@ -1512,29 +1570,23 @@ export function SessionBlockCard({
               onRemoveEntry={onRemoveEntry}
             />
           )
+        ) : hasWarmSheet ? (
+          <FolderTabs
+            sheet={picked ?? (warmed ? 'work' : 'warm')}
+            onSheet={setPicked}
+            warmed={warmed}
+            onWarmed={() => {
+              setPicked(null);
+              onWarmed?.();
+            }}
+            workLabel={label}
+            WorkIcon={Icon}
+            color={color}
+            warm={block === 'wod' ? <WarmupRoutineCard entries={wodWarmup!} /> : liftContent('prep')}
+            work={block === 'wod' ? wodContent() : liftContent('work')}
+          />
         ) : block === 'wod' ? (
-          wodGroups.length > 1 ? (
-            <div className="flex flex-col">
-              {wodGroups.map((g) => (
-                <Fragment key={g.part}>
-                  {g.part === 2 && <WodRestDivider />}
-                  {g.entries[0].movementId.startsWith('benchmark:') ? (
-                    // Una parte puede ser un WOD de programacion servido como tarjeta (Mayhem, CompTrain, Invictus…).
-                    <>
-                      {g.part ? <WodPartLabel part={g.part} /> : null}
-                      <BenchmarkWodCard entry={g.entries[0]} index={g.indices?.[0]} onUpdateEntry={onUpdateEntry} />
-                    </>
-                  ) : (
-                    <CustomWodCard entries={g.entries} entryIndices={g.indices} onUpdateEntry={onUpdateEntry} part={g.part} />
-                  )}
-                </Fragment>
-              ))}
-            </div>
-          ) : isBenchmarkWod ? (
-            <BenchmarkWodCard entry={results[0]} index={entryIndices?.[0]} onUpdateEntry={onUpdateEntry} />
-          ) : (
-            <CustomWodCard entries={results} entryIndices={entryIndices} onUpdateEntry={onUpdateEntry} />
-          )
+          wodContent()
         ) : block === 'cooldown' ? (
           <CooldownRoutineCard entries={results} />
         ) : block === 'warmup' ? (

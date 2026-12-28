@@ -19,6 +19,7 @@ import { estimateBlockMinutes } from '../../lib/sessionDuration';
 import { sessionBus } from '../../lib/sessionBus';
 import { BlockStrip, stripItems } from './BlockStrip';
 import { WOD_WARMUP_SUBGROUP } from '../../engine/warmupSubgroups';
+import { readWarmed, saveWarmed } from './FolderTabs';
 
 export const BLOCK_ORDER: Block[] = ['warmup', 'strength', 'wod', 'oly', 'accessory', 'skill', 'cooldown'];
 /** En un día de test de nivel el WOD (el test) va antes de la fuerza. */
@@ -145,11 +146,14 @@ export function DaySessionBlocks({
   // "Sesión" (los bloques de siempre) vs "Task" (el porqué de cada parte del entreno, todo junto y en
   // orden) — se reinicia a "Sesión" al cambiar de día para no quedarse en Task de un día anterior.
   const [tab, setTab] = useState<'session' | 'task'>('session');
+  // Las tarjetas en las que ya has tocado «Ya he calentado» hoy.
+  const [warmed, setWarmed] = useState<string[]>(() => readWarmed(session.date));
   // Todo plegado por defecto: un bloque abierto a la vez (al abrir otro se cierra el anterior), o todos con "Abrir todo".
   const [openBlocks, setOpenBlocks] = useState<Set<string>>(new Set());
   const mainBlock = ((session.levelTest ? (['wod'] as Block[]) : (['strength', 'oly', 'wod'] as Block[])).find((b) => session.blocks.some((x) => x.block === b)));
   useEffect(() => {
     setTab('session');
+    setWarmed(readWarmed(session.date));
     setOpenBlocks(new Set(autoOpenMain && mainBlock ? [mainBlock] : []));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session.date]);
@@ -201,7 +205,11 @@ export function DaySessionBlocks({
     );
   }
 
-  const blocksWithResults = blockGroupsOf(session);
+  const groups = blockGroupsOf(session);
+  // En la lista del día, el calentamiento del WOD va en una pestaña de su tarjeta; al editar sigue en la suya.
+  const wodWarmup = editable ? undefined : groups.find((g) => g.key === 'wod-warmup');
+  const hasWodCard = groups.some((g) => g.key === 'wod');
+  const blocksWithResults = wodWarmup && hasWodCard ? groups.filter((g) => g !== wodWarmup) : groups;
 
   // Task no tiene sentido en edición (ahí se necesitan los bloques para poder tocarlos) ni si hoy no
   // hay ninguna nota de las que se sacaron de la tarjeta — en ese caso ni se muestra el interruptor.
@@ -247,6 +255,15 @@ export function DaySessionBlocks({
           {blocksWithResults.map(({ key, block, title, results, entryIndices }) => (
             <Fragment key={key}>
             <SessionBlockCard
+              // Cada día empieza con sus pestañas sin elegir.
+              key={`${session.date}-${key}`}
+              wodWarmup={key === 'wod' ? wodWarmup?.results : undefined}
+              warmed={warmed.includes(key) || Boolean(done[block])}
+              onWarmed={() => {
+                const next = [...new Set([...warmed, key])];
+                setWarmed(next);
+                saveWarmed(session.date, next);
+              }}
               block={block}
               title={title}
               cardKey={key}
@@ -264,7 +281,11 @@ export function DaySessionBlocks({
                 strip: stripItems(block, results).length > 0 ? <BlockStrip block={block} results={results} /> : undefined,
                 open: openBlocks.has(key),
                 // El calentamiento partido en dos reparte sus minutos (1,5 por ejercicio, como en `sessionDuration`).
-                minutes: block === 'warmup' ? Math.max(1, Math.round(results.length * 1.5)) : minutes[block],
+                minutes:
+                  block === 'warmup'
+                    ? Math.max(1, Math.round(results.length * 1.5))
+                    : // La del WOD suma lo que se tarda en calentarlo.
+                      (minutes[block] ?? 0) + (block === 'wod' && wodWarmup ? Math.max(1, Math.round(wodWarmup.results.length * 1.5)) : 0),
                 done: done[block],
                 skipped: skippedSet.has(block),
                 onToggle: () =>

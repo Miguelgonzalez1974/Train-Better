@@ -860,7 +860,7 @@ export interface SessionBlockResult {
   sets?: number;
   reps?: string;
   loadKg?: number;
-  /** Las series de aproximación de un levantamiento («barra×10 · 40 %×5»): la tarjeta las enseña como preparación, aparte del trabajo. */
+  /** Las series de aproximación de un levantamiento («barra × 10 · 55 kg × 5»): la tarjeta las enseña como preparación, aparte del trabajo. */
   approach?: string;
   /** Lo que se anotó de este ejercicio al acabar la sesión (hoy, solo los accesorios): las series que se hicieron y el peso que se usó, si lleva. Se guarda en la sesión del día, no en el registro de series. */
   loggedSets?: number;
@@ -954,7 +954,7 @@ export interface SessionBlockResult {
  * dispositivos" se auto-cura tras cada deploy sin tocar nada a mano. Las sesiones propias
  * (`source: 'custom'`), las elegidas a mano (`swapLabel`) y las ya registradas no se tocan.
  */
-export const SESSION_GEN_VERSION = 94;
+export const SESSION_GEN_VERSION = 95;
 
 /** Los bloqueos semanales planificados con una versión anterior a esta (o sin sello) se replanifican en los días que quedan: venían de un motor con fallos. */
 export const WEEK_LOCKS_MIN_GEN = 87;
