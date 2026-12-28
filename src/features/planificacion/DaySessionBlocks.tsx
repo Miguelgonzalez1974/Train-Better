@@ -48,7 +48,9 @@ export function blockGroupsOf(session: Pick<DailySession, 'levelTest' | 'planLab
     const own = session.blocks.map((entry, index) => ({ entry, index })).filter(({ entry }) => entry.block === block && keep(entry));
     return { key, block, ...(title ? { title } : {}), results: own.map((w) => w.entry), entryIndices: own.map((w) => w.index) };
   };
-  const forWod = (e: SessionBlockResult) => e.subgroup === WOD_WARMUP_SUBGROUP;
+  // Una sesión ya guardada (empezada, cambiada o registrada) no se rehace: trae la rampa del WOD dentro del general, con sus dosis.
+  const hasWod = session.blocks.some((b) => b.block === 'wod');
+  const forWod = (e: SessionBlockResult) => e.subgroup === WOD_WARMUP_SUBGROUP || (hasWod && e.subgroup === 'Específico del WOD' && e.reps !== undefined);
   // Sin fuerza ese día, su ejercicio de activación se queda en el general.
   const hasStrength = session.blocks.some((b) => b.block === 'strength');
   const forLift = (e: SessionBlockResult) => hasStrength && e.subgroup === STRENGTH_WARMUP_SUBGROUP;

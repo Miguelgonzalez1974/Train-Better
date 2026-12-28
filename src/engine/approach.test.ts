@@ -41,3 +41,22 @@ describe('el calentamiento repartido por tarjetas', () => {
     expect(checked).toBeGreaterThan(3);
   });
 });
+
+describe('una sesión guardada con el calentamiento antiguo', () => {
+  it('pasa la rampa del WOD a su tarjeta y la quita del general', () => {
+    const warm = (movementId: string, subgroup: string, reps?: string) => ({ block: 'warmup' as const, movementId, subgroup, ...(reps ? { reps } : {}) });
+    const session = {
+      date: '2026-12-28',
+      mesocycleWeek: 1,
+      isRestDay: false,
+      editedByAthlete: true,
+      blocks: [warm('hip-halo', 'Activación'), warm('air-bike', 'Específico del WOD', '2 min'), warm('thruster', 'Específico del WOD', '6 · 4'), { block: 'wod' as const, movementId: 'thruster' }],
+    };
+    const groups = blockGroupsOf(session);
+    expect(groups.map((g) => g.key)).toEqual(['warmup', 'wod-warmup', 'wod']);
+    expect(groups[0].results.map((b) => b.movementId)).toEqual(['hip-halo']);
+    expect(groups[1].entryIndices).toEqual([1, 2]);
+    // Sin WOD ese día no hay tarjeta donde ponerlo: se queda donde estaba.
+    expect(blockGroupsOf({ ...session, blocks: session.blocks.slice(0, 3) }).map((g) => g.key)).toEqual(['warmup']);
+  });
+});

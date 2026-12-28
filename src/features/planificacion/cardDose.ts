@@ -37,7 +37,8 @@ export interface WarmupSection {
 function sectionOf(e: SessionBlockResult): string | undefined {
   if (e.subgroup === STRENGTH_WARMUP_SUBGROUP) return 'Activa el movimiento';
   const forWod = e.subgroup === WOD_WARMUP_SUBGROUP || e.subgroup === 'Específico del WOD';
-  if (!forWod || !e.reps) return e.subgroup;
+  // Sin dosis, lo «específico» de las sesiones antiguas es calentamiento general.
+  if (!forWod || !e.reps) return e.subgroup === 'Específico del WOD' ? 'General' : e.subgroup;
   if (/\bmin\b/.test(e.reps)) return 'Sube el pulso';
   return e.reps.endsWith('ligeras') ? 'Parecidos, suaves' : 'Con los del WOD';
 }
