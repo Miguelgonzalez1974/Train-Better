@@ -188,7 +188,7 @@ import {
   temporadaReason,
   temporadaStrengthBlock,
 } from './temporada2027Blocks';
-import { WOD_WARMUP_SUBGROUP } from './warmupSubgroups';
+import { STRENGTH_WARMUP_SUBGROUP, WOD_WARMUP_SUBGROUP } from './warmupSubgroups';
 
 export { OLY_ROOT_PR_MAP, resolveOlyPRKey, resolveStrengthPRKey, resolveVariantPRKey, STRENGTH_ROOT_PR_MAP } from './prResolution';
 
@@ -3896,30 +3896,27 @@ function buildWarmupBlock(
       avoidedPatterns,
     );
     const specificPick = pickVaried(specificPool, new Set([...recentIds, ...generalPicks.map((m) => m.id)]));
-    paraWod = toEntries(
-      specificPick ? [...generalPicks, specificPick] : generalPicks,
-      'Específico del WOD',
-      'Activa el patrón de movimiento de hoy antes de cargar peso.',
-    );
+    paraWod = [
+      ...toEntries(generalPicks, 'General', 'Sube temperatura y mueve las articulaciones antes de empezar.'),
+      ...toEntries([specificPick], STRENGTH_WARMUP_SUBGROUP, 'Activa el movimiento de la fuerza de hoy antes de cargar peso.'),
+    ];
   }
 
   return [...activacion, ...prehabEntries, ...paraWod];
 }
 
 /**
- * Calentamiento de un día de la temporada, en dos partes: el general al principio (activación y patrón de hoy) y el del WOD aparte, justo
- * antes de él (pulso, movimientos parecidos y los del WOD hasta su peso). Sin movimientos con los que hacer la rampa solo queda el general.
+ * El calentamiento repartido: el general al principio (activación y algo para entrar en calor, más el ejercicio de la fuerza, que se enseña en
+ * su tarjeta) y el del WOD aparte, para hacerlo justo antes de él (pulso, movimientos parecidos y los del WOD hasta su peso).
  */
-function buildSeasonWarmup(
+function buildSplitWarmup(
   strengthPattern: MovementPattern,
   recentIds: Set<string>,
   wodRamp: WodRampInfo | null,
   avoidedPatterns: Set<MovementPattern>,
   prehab: PrehabNeed[],
 ): { warmupBlock: SessionBlockResult[]; wodWarmup: SessionBlockResult[] } {
-  const warmupBlock = buildWarmupBlock(strengthPattern, recentIds, null, avoidedPatterns, prehab).map((b) =>
-    b.subgroup === 'Específico del WOD' ? { ...b, subgroup: 'General', notes: 'Sube temperatura y activa el patrón de hoy antes de la gimnasia y la barra.' } : b,
-  );
+  const warmupBlock = buildWarmupBlock(strengthPattern, recentIds, null, avoidedPatterns, prehab);
   // Solo la rampa de verdad lleva dosis; sin ella lo «específico» sería otro general.
   const wodWarmup = buildWarmupBlock(strengthPattern, recentIds, wodRamp, avoidedPatterns)
     .filter((b) => b.subgroup === 'Específico del WOD' && b.reps !== undefined)
@@ -3932,7 +3929,7 @@ function buildSeasonWarmup(
       movementId: cardio,
       subgroup: WOD_WARMUP_SUBGROUP,
       reps: '4 min de suave a ritmo de WOD',
-      notes: 'Vienes parado de la fuerza: sube el pulso poco a poco y acaba con dos aceleraciones de 15 s.',
+      notes: 'Sube el pulso poco a poco y acaba con dos aceleraciones de 15 s.',
     });
   }
   return { warmupBlock, wodWarmup };
@@ -4526,7 +4523,7 @@ function buildDoubleWodDay(ctx: {
     getMovementById(partA[0]?.wodCatalogId ? realWodMovementIds(partA[0].wodCatalogId)?.[0] ?? '' : partA[0]?.movementId ?? '')?.pattern ??
     ctx.dayPlan.strengthPattern;
   const hasLoad = wodBlocks.some((b) => (b.loadKg ?? 0) > 0 || Object.keys(b.benchmarkLoads ?? {}).length > 0);
-  const warmupBlock = buildWarmupBlock(
+  const { warmupBlock, wodWarmup } = buildSplitWarmup(
     leadPattern,
     recentIds,
     { ...doubleRamp, movementIds: doubleRamp.movementIds.length > 0 ? doubleRamp.movementIds : wodIds, weighted: hasLoad || doubleRamp.weighted },
@@ -4548,7 +4545,7 @@ function buildDoubleWodDay(ctx: {
     date: ctx.dateIso,
     mesocycleWeek: week,
     isRestDay: false,
-    blocks: [...warmupBlock, ...wodBlocks, ...olyBlock, ...coreBlock, ...cooldownBlock],
+    blocks: [...warmupBlock, ...wodWarmup, ...wodBlocks, ...olyBlock, ...coreBlock, ...cooldownBlock],
     doubleWod: true,
     dayEmphasis: 'metcon',
     coachReasons: Array.from(new Set([...reasons, ...olyReasons])),
@@ -5284,9 +5281,7 @@ function generateDailySessionCore(
   // estiramientos genericos — ver `buildWarmupBlock`. En dia de benchmark el WOD es una pieza unica
   // conocida, asi que no hay rampa y cae al calentamiento clasico.
   const wodRamp = wodRampOf(wodBlock);
-  const { warmupBlock, wodWarmup } = temporada
-    ? buildSeasonWarmup(trainedStrengthPattern, recentIds, wodRamp, avoidedPatterns, prehab)
-    : { warmupBlock: buildWarmupBlock(trainedStrengthPattern, recentIds, wodRamp, avoidedPatterns, prehab), wodWarmup: [] as SessionBlockResult[] };
+  const { warmupBlock, wodWarmup } = buildSplitWarmup(trainedStrengthPattern, recentIds, wodRamp, avoidedPatterns, prehab);
   const cooldownBlock = buildCooldownBlock(trainedStrengthPattern, recentIds, avoidedPatterns);
 
   // Mismos fragmentos ya visibles en cada bloque, deduplicados (fuerza y oly casi siempre comparten
@@ -5432,7 +5427,7 @@ function generateDailySessionCore(
             ...wodBlock,
             ...(temporada.olyFirst ? [] : olyBlock),
           ]
-        : [...(levelTest ? [...wodBlock, ...strengthBlock] : [...strengthBlock, ...wodBlock]), ...olyBlock]),
+        : [...(levelTest ? [...wodWarmup, ...wodBlock, ...strengthBlock] : [...strengthBlock, ...wodWarmup, ...wodBlock]), ...olyBlock]),
       ...accessoryBlock,
       ...(temporada ? [] : skillBlock),
       ...cooldownBlock,

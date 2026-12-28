@@ -1,7 +1,7 @@
 /** Lo que se escribe en la columna derecha de las filas de una tarjeta y cómo se separa el calentamiento. Sin pantalla: solo texto. */
 
 import type { SessionBlockResult } from '../../data/athlete/types';
-import { WOD_WARMUP_SUBGROUP } from '../../engine/warmupSubgroups';
+import { STRENGTH_WARMUP_SUBGROUP, WOD_WARMUP_SUBGROUP } from '../../engine/warmupSubgroups';
 
 /** Repeticiones sueltas («8», «3-2-1», «6 · 4») llevan «reps» detrás; «30-45 s», «8/pierna» o «máximo» van tal cual. */
 export function repsText(reps: string): string {
@@ -35,6 +35,7 @@ export interface WarmupSection {
 
 /** La rampa del WOD se parte en lo que sube el pulso, los movimientos parecidos y los del propio WOD; el resto, por su subgrupo. */
 function sectionOf(e: SessionBlockResult): string | undefined {
+  if (e.subgroup === STRENGTH_WARMUP_SUBGROUP) return 'Activa el movimiento';
   const forWod = e.subgroup === WOD_WARMUP_SUBGROUP || e.subgroup === 'Específico del WOD';
   if (!forWod || !e.reps) return e.subgroup;
   if (/\bmin\b/.test(e.reps)) return 'Sube el pulso';

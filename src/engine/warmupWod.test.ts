@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { consecutiveDates, makeProfile, allIdsResolve, simulateSessions } from './__fixtures';
 import { getMovementById } from '../data/movements';
 import type { DailySession, SessionBlockResult } from '../data/athlete/types';
+import { WOD_WARMUP_SUBGROUP } from './warmupSubgroups';
 
-/** El calentamiento «Específico del WOD»: pulso, movimientos parecidos y los del WOD hasta la última ronda con el peso del WOD. */
-const SUB = 'Específico del WOD';
+/** El calentamiento del WOD, que va en su tarjeta: pulso, movimientos parecidos y los del WOD hasta la última ronda con el peso del WOD. */
+const SUB = WOD_WARMUP_SUBGROUP;
 const sessions = simulateSessions(makeProfile({ trainingDaysPerWeek: 6 }), consecutiveDates('2026-02-02', 56));
 const ramp = (s: DailySession) => s.blocks.filter((b) => b.block === 'warmup' && b.subgroup === SUB);
 const wodLoadOf = (s: DailySession, id: string): number | undefined => {

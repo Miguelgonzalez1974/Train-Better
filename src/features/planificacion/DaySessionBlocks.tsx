@@ -18,7 +18,7 @@ import { resolveMovementDisplayName } from '../../data/movements';
 import { estimateBlockMinutes } from '../../lib/sessionDuration';
 import { sessionBus } from '../../lib/sessionBus';
 import { BlockStrip, stripItems } from './BlockStrip';
-import { WOD_WARMUP_SUBGROUP } from '../../engine/warmupSubgroups';
+import { STRENGTH_WARMUP_SUBGROUP, WOD_WARMUP_SUBGROUP } from '../../engine/warmupSubgroups';
 import { readWarmed, saveWarmed } from './FolderTabs';
 
 export const BLOCK_ORDER: Block[] = ['warmup', 'strength', 'wod', 'oly', 'accessory', 'skill', 'cooldown'];
@@ -33,7 +33,7 @@ export function blockOrderOf(session: Pick<DailySession, 'levelTest' | 'planLabe
   return session.levelTest ? TEST_BLOCK_ORDER : BLOCK_ORDER;
 }
 
-/** Una tarjeta del día: un tipo de bloque, o el calentamiento del WOD, que va aparte justo antes de él. */
+/** Una tarjeta del día: un tipo de bloque, o el calentamiento de la fuerza o del WOD, que van aparte justo antes de lo suyo. */
 export interface BlockGroup {
   key: string;
   block: Block;
@@ -49,11 +49,17 @@ export function blockGroupsOf(session: Pick<DailySession, 'levelTest' | 'planLab
     return { key, block, ...(title ? { title } : {}), results: own.map((w) => w.entry), entryIndices: own.map((w) => w.index) };
   };
   const forWod = (e: SessionBlockResult) => e.subgroup === WOD_WARMUP_SUBGROUP;
+  // Sin fuerza ese día, su ejercicio de activación se queda en el general.
+  const hasStrength = session.blocks.some((b) => b.block === 'strength');
+  const forLift = (e: SessionBlockResult) => hasStrength && e.subgroup === STRENGTH_WARMUP_SUBGROUP;
   const order = blockOrderOf(session);
-  const groups = order.map((block) => groupOf(block, block, block === 'warmup' ? (e) => !forWod(e) : () => true));
-  const wodWarmup = groupOf('wod-warmup', 'warmup', forWod, WOD_WARMUP_SUBGROUP);
-  const wodAt = order.indexOf('wod');
-  groups.splice(wodAt < 0 ? groups.length : wodAt, 0, wodWarmup);
+  const groups = order.map((block) => groupOf(block, block, block === 'warmup' ? (e) => !forWod(e) && !forLift(e) : () => true));
+  const before = (block: Block, group: BlockGroup) => {
+    const at = groups.findIndex((g) => g.key === block);
+    groups.splice(at < 0 ? groups.length : at, 0, group);
+  };
+  before('wod', groupOf('wod-warmup', 'warmup', forWod, WOD_WARMUP_SUBGROUP));
+  before('strength', groupOf('strength-warmup', 'warmup', forLift, STRENGTH_WARMUP_SUBGROUP));
   return groups.filter((g) => g.results.length > 0);
 }
 
@@ -206,10 +212,10 @@ export function DaySessionBlocks({
   }
 
   const groups = blockGroupsOf(session);
-  // En la lista del día, el calentamiento del WOD va en una pestaña de su tarjeta; al editar sigue en la suya.
-  const wodWarmup = editable ? undefined : groups.find((g) => g.key === 'wod-warmup');
-  const hasWodCard = groups.some((g) => g.key === 'wod');
-  const blocksWithResults = wodWarmup && hasWodCard ? groups.filter((g) => g !== wodWarmup) : groups;
+  // En la lista del día, el calentamiento de la fuerza y el del WOD van en una pestaña de su tarjeta; al editar siguen en las suyas.
+  const warmupFor = (key: string) => (!editable && groups.some((g) => g.key === key) ? groups.find((g) => g.key === `${key}-warmup`) : undefined);
+  const inCards = [warmupFor('strength'), warmupFor('wod')];
+  const blocksWithResults = groups.filter((g) => !inCards.includes(g));
 
   // Task no tiene sentido en edición (ahí se necesitan los bloques para poder tocarlos) ni si hoy no
   // hay ninguna nota de las que se sacaron de la tarjeta — en ese caso ni se muestra el interruptor.
@@ -257,7 +263,7 @@ export function DaySessionBlocks({
             <SessionBlockCard
               // Cada día empieza con sus pestañas sin elegir.
               key={`${session.date}-${key}`}
-              wodWarmup={key === 'wod' ? wodWarmup?.results : undefined}
+              extraWarmup={warmupFor(key)?.results}
               warmed={warmed.includes(key) || Boolean(done[block])}
               onWarmed={() => {
                 const next = [...new Set([...warmed, key])];
@@ -284,8 +290,8 @@ export function DaySessionBlocks({
                 minutes:
                   block === 'warmup'
                     ? Math.max(1, Math.round(results.length * 1.5))
-                    : // La del WOD suma lo que se tarda en calentarlo.
-                      (minutes[block] ?? 0) + (block === 'wod' && wodWarmup ? Math.max(1, Math.round(wodWarmup.results.length * 1.5)) : 0),
+                    : // Fuerza y WOD suman lo que se tarda en calentarlos.
+                      (minutes[block] ?? 0) + Math.round((warmupFor(key)?.results.length ?? 0) * 1.5),
                 done: done[block],
                 skipped: skippedSet.has(block),
                 onToggle: () =>

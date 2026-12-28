@@ -109,9 +109,9 @@ describe('Temporada 2027: las sesiones', () => {
 
   it('el día entero: gimnasia, fuerza, calentamiento del WOD en su tarjeta, WOD, oly, accesorios y calma', () => {
     for (const iso of ['2027-01-11', '2027-01-12', '2027-01-13', '2027-01-15']) {
-      expect(blockGroupsOf(at(iso)).map((g) => g.key), iso).toEqual(['warmup', 'skill', 'strength', 'wod-warmup', 'wod', 'oly', 'accessory', 'cooldown']);
+      expect(blockGroupsOf(at(iso)).map((g) => g.key), iso).toEqual(['warmup', 'skill', 'strength-warmup', 'strength', 'wod-warmup', 'wod', 'oly', 'accessory', 'cooldown']);
     }
-    expect(blockGroupsOf(at('2027-01-16')).map((g) => g.key)).toEqual(['warmup', 'strength', 'wod-warmup', 'wod', 'accessory', 'cooldown']);
+    expect(blockGroupsOf(at('2027-01-16')).map((g) => g.key)).toEqual(['warmup', 'strength-warmup', 'strength', 'wod-warmup', 'wod', 'accessory', 'cooldown']);
     const lunes = at('2027-01-11');
     const groups = blockGroupsOf(lunes);
     const ofWod = groups.find((g) => g.key === 'wod-warmup')!;

@@ -25,6 +25,7 @@ import { pctOfOneRm } from './BlockPreview';
 import { anyFigure, DoseRow, DoseText, SectionLabel } from './DoseRow';
 import { doseOf, repsText, warmupSections } from './cardDose';
 import { FolderTabs, type CardSheet } from './FolderTabs';
+import { withApproach } from '../../engine/approach';
 import { noteHead } from './noteText';
 import { groupWodByPart } from './wodPartGroups';
 import { RpeCheckIn } from './RpeCheckIn';
@@ -1358,8 +1359,8 @@ interface SessionBlockCardProps {
   title?: string;
   /** Con dos tarjetas del mismo bloque, la que la distingue. */
   cardKey?: string;
-  /** El calentamiento que va en la pestaña «Calentar» de la tarjeta del WOD. */
-  wodWarmup?: SessionBlockResult[];
+  /** El calentamiento que va en la pestaña «Calentar» de la tarjeta (fuerza y WOD). */
+  extraWarmup?: SessionBlockResult[];
   /** Ya has tocado «Ya he calentado» en esta tarjeta (o el bloque está hecho). */
   warmed?: boolean;
   onWarmed?: () => void;
@@ -1369,7 +1370,7 @@ export function SessionBlockCard({
   block,
   title,
   cardKey,
-  results,
+  results: given,
   isLast,
   entryIndices,
   editable,
@@ -1382,14 +1383,16 @@ export function SessionBlockCard({
   indexMode,
   clockScope = 'main',
   noClock,
-  wodWarmup,
+  extraWarmup,
   warmed = false,
   onWarmed,
 }: SessionBlockCardProps) {
   // La pestaña que has elegido; sin elegir, calentar mientras no lo hayas hecho.
   const [picked, setPicked] = useState<CardSheet | null>(null);
   const [open, setOpen] = useState(false);
-  if (results.length === 0) return null;
+  if (given.length === 0) return null;
+  // La fuerza con barra enseña su aproximación aunque el plan no la traiga escrita.
+  const results = block === 'strength' && !editable ? withApproach(given) : given;
   const asIndex = Boolean(indexMode) && !editable;
   const { label: blockLabel, Icon, accent, color } = BLOCK_META[block];
   const label = title ?? blockLabel;
@@ -1418,7 +1421,8 @@ export function SessionBlockCard({
   // el atleta los despliega solo si quiere repasarlos. No aplica en edición (ahí hacen falta visibles).
   const collapsible = !editable && (block === 'warmup' || block === 'cooldown');
   // Fuerza, oly y WOD con algo que calentar: dos pestañas de carpeta (solo en la lista del día; al editar va todo seguido).
-  const hasWarmSheet = asIndex && (block === 'wod' ? Boolean(wodWarmup?.length) : (block === 'strength' || block === 'oly') && results.some(isPrep));
+  const hasExtra = Boolean(extraWarmup?.length);
+  const hasWarmSheet = asIndex && (block === 'wod' ? hasExtra : (block === 'strength' && (hasExtra || results.some(isPrep))) || (block === 'oly' && results.some(isPrep)));
   const liftContent = (part?: 'prep' | 'work') =>
     isTwoFamilyOlyDay ? (
       <GroupedOlyFamiliesCard entries={results} entryIndices={entryIndices} progress={progress} setFeedbackByIndex={setFeedbackByIndex} onRateSet={onRateSet} part={part} />
@@ -1582,7 +1586,12 @@ export function SessionBlockCard({
             workLabel={label}
             WorkIcon={Icon}
             color={color}
-            warm={block === 'wod' ? <WarmupRoutineCard entries={wodWarmup!} /> : liftContent('prep')}
+            warm={
+              <div className="flex flex-col gap-3">
+                {extraWarmup && extraWarmup.length > 0 && <WarmupRoutineCard entries={extraWarmup} />}
+                {block !== 'wod' && results.some(isPrep) && liftContent('prep')}
+              </div>
+            }
             work={block === 'wod' ? wodContent() : liftContent('work')}
           />
         ) : block === 'wod' ? (
