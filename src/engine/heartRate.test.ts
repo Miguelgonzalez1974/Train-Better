@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ended, EMPTY_HR_SESSION, hrSummary, parseHeartRate, withCut, withReading } from './heartRate';
+import { ended, EMPTY_HR_SESSION, hrSummary, heartRejection, hrTrouble, parseHeartRate, withCut, withReading } from './heartRate';
 
 const frame = (...bytes: number[]) => new DataView(Uint8Array.from(bytes).buffer);
 
@@ -42,5 +42,24 @@ describe('cómo aguanta la conexión', () => {
     const stopped = ended(s, at(32), false);
     expect(hrSummary(stopped, at(500))[0]).toBe('32 s · sin cortes · mayor hueco 30 s');
     expect(ended(stopped, at(900), true)).toBe(stopped);
+  });
+});
+
+describe('por qué no hay cifra con la pulsera conectada', () => {
+  const base = { connectedAt: 1000, lastAt: null, rejected: null, rejectedAt: null };
+
+  it('reconoce la trama sin contacto y la de cero', () => {
+    expect(heartRejection(frame(0x04, 70))).toBe('sin-contacto');
+    expect(heartRejection(frame(0x00, 0))).toBe('cero');
+    expect(heartRejection(frame(0x01, 0x00, 0x01))).toBeNull();
+    expect(heartRejection(frame(0x00, 142))).toBeNull();
+  });
+
+  it('espera un poco antes de avisar y distingue no recibir nada de recibir lo que no vale', () => {
+    expect(hrTrouble(base, 8000)).toBeNull();
+    expect(hrTrouble(base, 12_000)).toContain('Heart Rate Push');
+    expect(hrTrouble({ ...base, rejected: 'sin-contacto', rejectedAt: 11_500 }, 12_000)).toContain('no toca la piel');
+    expect(hrTrouble({ ...base, lastAt: 11_000 }, 12_000)).toBeNull();
+    expect(hrTrouble({ ...base, lastAt: 2000 }, 20_000)).toContain('no llega ningún dato');
   });
 });

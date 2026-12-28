@@ -13,6 +13,10 @@ function fakeStrap() {
       characteristic.value = new DataView(Uint8Array.from([0, bpm]).buffer);
       characteristic.dispatchEvent(new Event('characteristicvaluechanged'));
     },
+    raw(...bytes: number[]) {
+      characteristic.value = new DataView(Uint8Array.from(bytes).buffer);
+      characteristic.dispatchEvent(new Event('characteristicvaluechanged'));
+    },
     drop: () => device.dispatchEvent(new Event('gattserverdisconnected')),
   };
 }
@@ -39,6 +43,16 @@ describe('la conexión con la pulsera', () => {
     expect(monitor.snapshot().bpm).toBe(135);
     expect(monitor.snapshot().session).toMatchObject({ count: 2, max: 135, cuts: 0 });
     expect(seen).toHaveBeenCalled();
+    monitor.disconnect();
+  });
+
+  it('apunta por qué no vale una trama que sí llega, sin contarla como pulso', async () => {
+    const { strap, monitor } = setup();
+    await monitor.connect();
+    strap.raw(0x04, 70);
+    expect(monitor.snapshot()).toMatchObject({ bpm: null, rejected: 'sin-contacto' });
+    strap.raw(0x00, 0);
+    expect(monitor.snapshot()).toMatchObject({ bpm: null, rejected: 'cero', session: { count: 0 } });
     monitor.disconnect();
   });
 

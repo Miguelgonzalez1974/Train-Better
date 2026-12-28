@@ -1,4 +1,4 @@
-import { ended, EMPTY_HR_SESSION, parseHeartRate, withCut, withReading, type HrSession } from '../engine/heartRate';
+import { ended, EMPTY_HR_SESSION, heartRejection, parseHeartRate, withCut, withReading, type HrRejection, type HrSession } from '../engine/heartRate';
 
 /**
  * La conexión con la pulsera o el reloj que emite el pulso, por Web Bluetooth (Chrome en Android u ordenador; no existe en iPhone). Vive fuera de las pantallas: el reloj se
@@ -36,6 +36,10 @@ export interface HrSnapshot {
   bpm: number | null;
   device: string | null;
   session: HrSession;
+  /** Desde cuándo está conectada (la última vez); con la última trama que no valió explica por qué no hay cifra. */
+  connectedAt: number | null;
+  rejected: HrRejection | null;
+  rejectedAt: number | null;
   /** El reloj de la última actualización: con él se calcula cuánto hace de la última medición. */
   now: number;
   hidden: boolean;
@@ -54,7 +58,7 @@ const errorName = (error: unknown): string | undefined => (error as { name?: str
 export function createHeartRateMonitor(env: { bluetooth: () => HrBluetooth | undefined; hidden: () => boolean; now?: () => number }) {
   const now = env.now ?? (() => Date.now());
   const listeners = new Set<() => void>();
-  let snapshot: HrSnapshot = { status: 'idle', error: null, bpm: null, device: null, session: EMPTY_HR_SESSION, now: now(), hidden: false };
+  let snapshot: HrSnapshot = { status: 'idle', error: null, bpm: null, device: null, session: EMPTY_HR_SESSION, connectedAt: null, rejected: null, rejectedAt: null, now: now(), hidden: false };
   let device: HrDevice | null = null;
   let characteristic: HrCharacteristic | null = null;
   /** Cambia con cada conexión o desconexión pedida: lo que quede a medias de la anterior se descarta. */
@@ -81,7 +85,11 @@ export function createHeartRateMonitor(env: { bluetooth: () => HrBluetooth | und
   function onValue(event: Event) {
     const value = (event.target as HrCharacteristic).value;
     const bpm = value ? parseHeartRate(value) : null;
-    if (bpm === null) return;
+    if (bpm === null) {
+      const rejected = value ? heartRejection(value) : null;
+      if (rejected) set({ rejected, rejectedAt: now() });
+      return;
+    }
     const hidden = wasHidden || env.hidden();
     wasHidden = false;
     set({ bpm, session: withReading(snapshot.session, bpm, now(), hidden) });
@@ -105,7 +113,7 @@ export function createHeartRateMonitor(env: { bluetooth: () => HrBluetooth | und
     await found.startNotifications();
     if (token !== attempt) return;
     retries = 0;
-    set({ status: 'connected' });
+    set({ status: 'connected', connectedAt: now(), rejected: null, rejectedAt: null });
   }
 
   function reconnect(token: number) {

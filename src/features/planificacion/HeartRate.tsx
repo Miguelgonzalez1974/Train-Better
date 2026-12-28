@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Heart } from 'lucide-react';
 import { athleteRepository } from '../../data/athlete/athleteRepository';
-import { HR_GAP_MS, hrSummary } from '../../engine/heartRate';
+import { HR_GAP_MS, hrSummary, hrTrouble } from '../../engine/heartRate';
 import { toLocalIsoDate } from '../../engine/periodization';
 import { heartReference } from '../../engine/wodHeart';
 import { gaugePosition, smoothBpm } from '../../engine/zoneGauge';
@@ -54,16 +54,19 @@ const BUTTON = 'shrink-0 rounded-lg bg-white/10 px-3 py-2 text-[11px] font-semib
 const LINK = 'mt-1.5 block py-1 text-[11px] font-semibold text-neutral-400 underline decoration-dotted underline-offset-2 hover:text-neutral-200 disabled:opacity-50';
 
 function Panel() {
-  const { status, error, device, bpm, session, now, hidden } = useHeartRate();
+  const { status, error, device, bpm, session, connectedAt, rejected, rejectedAt, now, hidden } = useHeartRate();
   if (!heartRate.supported()) return null;
   const summary = hrSummary(session, now, hidden);
 
   if (status === 'connected' || status === 'reconnecting') {
     const stale = status === 'reconnecting' || isStale(now, session.lastAt);
+    const trouble = status === 'connected' ? hrTrouble({ connectedAt, lastAt: session.lastAt, rejected, rejectedAt }, now) : null;
     const note =
       status === 'reconnecting'
         ? 'Se ha cortado · reconectando…'
-        : session.lastAt === null
+        : trouble
+          ? trouble
+          : session.lastAt === null
           ? 'Esperando pulso…'
           : stale
             ? `Sin señal hace ${Math.round((now - session.lastAt) / 1000)} s`
