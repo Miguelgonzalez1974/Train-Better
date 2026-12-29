@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { WodHeartRecord } from '../data/athlete/types';
-import { barsAverage, pulseDrawing, recoveryBars } from './recoveryVisual';
+import type { RecoveryNow } from './recoveryNow';
+import { barsAverage, pulseDrawing, recoveryBars, recoveryHeadline } from './recoveryVisual';
 
 const rec = (date: string, extra: Partial<WodHeartRecord> = {}): WodHeartRecord => ({
   date,
@@ -30,6 +31,28 @@ describe('las barras de la recuperación', () => {
   it('sin la cifra guardada la saca de la curva', () => {
     expect(recoveryBars([rec('2027-01-04', { after: curve })], '2027-01-04')[0].drop).toBe(36);
     expect(recoveryBars([rec('2027-01-04', { during: [120, 140] })], '2027-01-04')[0].drop).toBeNull();
+  });
+});
+
+describe('la frase de la tarjeta cerrada', () => {
+  const now = (extra: Partial<RecoveryNow> = {}): RecoveryNow => ({ band: 'buena', summary: '', rows: [], hr: { bpm: 52, delta: 0, warn: false }, hrv: null, ...extra });
+  const bars = (...drops: number[]) => recoveryBars(drops.map((d, i) => rec(`2027-01-0${i + 1}`, { recovery: d })), '2027-01-09');
+
+  it('lo que va en contra gana a la cifra', () => {
+    expect(recoveryHeadline(now({ hr: { bpm: 58, delta: 6, warn: true } }), bars(20, 22, 28), '2027-01-09')).toEqual({ text: 'Reposo +6', warn: true });
+    expect(recoveryHeadline(now({ rows: [{ label: 'Piernas', value: 'ayer correr', tone: 'warn' }] }), bars(20, 22, 28), '2027-01-09')?.text).toBe('Piernas cargadas');
+  });
+
+  it('sin nada en contra, la última bajada frente a la media de las barras', () => {
+    expect(recoveryHeadline(now(), bars(20, 22, 33), '2027-01-09')?.text).toBe('−33 · sobre tu media');
+    expect(recoveryHeadline(now(), bars(24, 25, 11), '2027-01-09')?.text).toBe('−11 · bajo tu media');
+    expect(recoveryHeadline(now(), bars(23, 25, 24), '2027-01-09')?.text).toBe('−24 · en tu media');
+    expect(recoveryHeadline(now(), bars(28), '2027-01-09')?.text).toBe('−28 en 1 min');
+  });
+
+  it('con la bajada antigua queda el pulso en reposo, y sin nada no hay frase', () => {
+    expect(recoveryHeadline(now(), bars(28), '2027-02-09')?.text).toBe('Reposo 52 ppm');
+    expect(recoveryHeadline(now({ hr: null }), [], '2027-01-09')).toBeNull();
   });
 });
 

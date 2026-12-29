@@ -4,6 +4,8 @@
  */
 import type { WodHeartRecord } from '../data/athlete/types';
 import { curveSegments, hasCurve, MIN_FOR_AVERAGE, readingAt } from './heartRecovery';
+import { addDaysIso } from './periodization';
+import type { RecoveryNow } from './recoveryNow';
 import { DURING_STEP_SEC, zoneOf } from './wodHeart';
 
 /** Cuántos WODs salen en las barras. */
@@ -39,6 +41,33 @@ export function recoveryBars(log: WodHeartRecord[] | undefined, todayIso: string
 export function barsAverage(bars: RecoveryBar[]): number | null {
   const drops = bars.flatMap((b) => (b.drop === null ? [] : [b.drop]));
   return drops.length < MIN_FOR_AVERAGE ? null : Math.round(drops.reduce((sum, d) => sum + d, 0) / drops.length);
+}
+
+/** Una bajada más vieja que esto ya no dice nada de hoy. */
+const HEADLINE_DAYS = 14;
+/** Hasta estas pulsaciones de diferencia con tu media, es «en tu media». */
+const SAME_DROP = 3;
+
+/**
+ * La frase de la tarjeta cerrada, muy corta: primero lo que va en contra (es lo que puede cambiar cómo entrenas); sin nada en contra, tu
+ * última bajada frente a la media de las barras; sin bajada reciente, el pulso en reposo. Null si no hay nada que decir.
+ */
+export function recoveryHeadline(recovery: RecoveryNow, bars: RecoveryBar[], todayIso: string): { text: string; warn: boolean } | null {
+  const bad = (text: string) => ({ text, warn: true });
+  const flagged = (label: string) => recovery.rows.some((r) => r.label === label && r.tone === 'warn');
+  if (recovery.hr?.warn) return bad(`Reposo +${recovery.hr.delta}`);
+  if (recovery.hrv?.warn) return bad('HRV bajo');
+  if (flagged('Últimas bajadas')) return bad('Bajadas flojas');
+  if (flagged('Piernas')) return bad('Piernas cargadas');
+  const last = [...bars].reverse().find((b) => b.drop !== null && b.record.date >= addDaysIso(todayIso, -HEADLINE_DAYS));
+  if (last && last.drop !== null) {
+    const average = barsAverage(bars);
+    const figure = last.drop >= 0 ? `−${last.drop}` : `+${-last.drop}`;
+    if (average === null) return { text: `${figure} en 1 min`, warn: false };
+    const diff = last.drop - average;
+    return { text: `${figure} · ${Math.abs(diff) <= SAME_DROP ? 'en' : diff > 0 ? 'sobre' : 'bajo'} tu media`, warn: false };
+  }
+  return recovery.hr ? { text: `Reposo ${recovery.hr.bpm} ppm`, warn: false } : null;
 }
 
 export interface LinePoint {

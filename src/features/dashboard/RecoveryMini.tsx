@@ -3,7 +3,7 @@ import { ChevronDown, HeartPulse } from 'lucide-react';
 import type { WodHeartRecord } from '../../data/athlete/types';
 import { recoveryBand, type RecoveryBand } from '../../engine/heartRecovery';
 import { RECOVERY_NOW_LABEL, type RecoveryNow } from '../../engine/recoveryNow';
-import { barsAverage, pulseDrawing, recoveryBars, type RecoveryBar } from '../../engine/recoveryVisual';
+import { barsAverage, pulseDrawing, recoveryBars, recoveryHeadline, type RecoveryBar } from '../../engine/recoveryVisual';
 import { recordKey } from '../../engine/wodHeart';
 import { ZONE_META } from '../shell/HeartZones';
 import { PartGuard } from '../shell/PartGuard';
@@ -93,7 +93,8 @@ function Bars({ bars, selected, onSelect }: { bars: RecoveryBar[]; selected: str
 }
 
 /**
- * Cómo vas de recuperación hoy, en una minitarjeta. Cerrada: la nota (Buena / Normal / Baja) y una barrita por cada uno de tus últimos WODs.
+ * Cómo vas de recuperación hoy, en una minitarjeta. Cerrada: lo más importante del día en una frase, la nota (Buena / Normal / Baja) y una
+ * barrita por cada uno de tus últimos WODs.
  * Abierta: el pulso del WOD elegido dibujado, tu reposo, HRV y máximo, y las barras para ver otro. Solo informa: no cambia la sesión.
  */
 export function RecoveryMini({ recovery, log, todayIso, onOpenScanner }: { recovery: RecoveryNow; log: WodHeartRecord[] | undefined; todayIso: string; onOpenScanner: () => void }) {
@@ -104,21 +105,23 @@ export function RecoveryMini({ recovery, log, todayIso, onOpenScanner }: { recov
   // Lo que no tiene su propio cuadro y va en contra: las bajadas flojas y las piernas de ayer.
   const warnings = recovery.rows.filter((r) => r.tone === 'warn' && (r.label === 'Piernas' || r.label === 'Últimas bajadas'));
   const delta = recovery.hr?.delta;
+  const headline = recoveryHeadline(recovery, bars, todayIso);
   return (
     <PartGuard name="la recuperación" fallback={null}>
       <MiniCard
         icon={HeartPulse}
         tone="coach"
         title="Recuperación"
+        subtitle={headline ? <span className={headline.warn ? 'text-warn' : ''} data-testid="recovery-headline">{headline.text}</span> : undefined}
         testId="recovery-card"
         onOpen={() => setOpen((v) => !v)}
         expanded={open}
         chip={
           <>
             {bars.length > 0 && (
-              <span className="flex h-6 items-end gap-[3px]" aria-hidden="true" data-testid="recovery-mini-bars">
+              <span className="flex h-6 items-end gap-0.5" aria-hidden="true" data-testid="recovery-mini-bars">
                 {bars.map(({ record, drop }) => (
-                  <span key={recordKey(record)} className={`w-[5px] rounded-sm ${fill(drop)}`} style={{ height: barHeight(drop, 24) }} />
+                  <span key={recordKey(record)} className={`w-1 rounded-sm ${fill(drop)}`} style={{ height: barHeight(drop, 24) }} />
                 ))}
               </span>
             )}
