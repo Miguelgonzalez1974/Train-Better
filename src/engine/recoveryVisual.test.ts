@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { WodHeartRecord } from '../data/athlete/types';
 import type { RecoveryNow } from './recoveryNow';
-import { barsAverage, pulseDrawing, recoveryBars, recoveryHeadline } from './recoveryVisual';
+import { barsAverage, dailySeries, pulseDrawing, recoveryBars, recoveryHeadline } from './recoveryVisual';
 
 const rec = (date: string, extra: Partial<WodHeartRecord> = {}): WodHeartRecord => ({
   date,
@@ -44,8 +44,8 @@ describe('la frase de la tarjeta cerrada', () => {
   });
 
   it('sin nada en contra, la última bajada frente a la media de las barras', () => {
-    expect(recoveryHeadline(now(), bars(20, 22, 33), '2027-01-09')?.text).toBe('−33 · sobre tu media');
-    expect(recoveryHeadline(now(), bars(24, 25, 11), '2027-01-09')?.text).toBe('−11 · bajo tu media');
+    expect(recoveryHeadline(now(), bars(20, 22, 33), '2027-01-09')?.text).toBe('−33 · sobre media');
+    expect(recoveryHeadline(now(), bars(24, 25, 11), '2027-01-09')?.text).toBe('−11 · bajo media');
     expect(recoveryHeadline(now(), bars(23, 25, 24), '2027-01-09')?.text).toBe('−24 · en tu media');
     expect(recoveryHeadline(now(), bars(28), '2027-01-09')?.text).toBe('−28 en 1 min');
   });
@@ -53,6 +53,29 @@ describe('la frase de la tarjeta cerrada', () => {
   it('con la bajada antigua queda el pulso en reposo, y sin nada no hay frase', () => {
     expect(recoveryHeadline(now(), bars(28), '2027-02-09')?.text).toBe('Reposo 52 ppm');
     expect(recoveryHeadline(now({ hr: null }), [], '2027-01-09')).toBeNull();
+  });
+});
+
+describe('las líneas de 14 días de reposo y HRV', () => {
+  const night = (n: number, restingHr: number, hrv: number) => ({ date: `2027-01-${String(n).padStart(2, '0')}`, sleep: 'bien', soreness: 'ninguno', stress: 'bajo', motivation: 'alta', restingHr, hrv, hrvSource: 'pulsera' }) as const;
+  const nights = (rest: number[], hrv: number[]) => ({ readinessLog: rest.map((r, i) => night(i + 1, r, hrv[i])) });
+
+  it('reposo que baja y HRV que sube son mejor', () => {
+    const p = nights([58, 57, 58, 57, 54, 53, 54, 53], [44, 45, 44, 45, 50, 51, 52, 51]);
+    expect(dailySeries(p, 'restingHr', '2027-01-08')).toMatchObject({ trend: 'mejor', up: false });
+    expect(dailySeries(p, 'hrv', '2027-01-08')).toMatchObject({ trend: 'mejor', up: true });
+    expect(dailySeries(p, 'hrv', '2027-01-08')?.points.slice(-1)[0]).toEqual({ day: 13, value: 51 });
+  });
+
+  it('al revés es peor, sin cambio es igual', () => {
+    const worse = nights([52, 52, 53, 52, 56, 57, 56, 57], [52, 52, 52, 52, 52, 53, 52, 52]);
+    expect(dailySeries(worse, 'restingHr', '2027-01-08')?.trend).toBe('peor');
+    expect(dailySeries(worse, 'hrv', '2027-01-08')?.trend).toBe('igual');
+  });
+
+  it('con pocas noches, línea sin tendencia; con muy pocas, nada', () => {
+    expect(dailySeries(nights([52, 53, 52, 53, 52], [50, 50, 50, 50, 50]), 'restingHr', '2027-01-05')?.trend).toBeNull();
+    expect(dailySeries(nights([52, 53, 52, 53], [50, 50, 50, 50]), 'restingHr', '2027-01-04')).toBeNull();
   });
 });
 

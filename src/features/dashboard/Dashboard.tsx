@@ -1145,7 +1145,7 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
         onEditWorkout={(id) => setWorkoutSheet({ editing: (profile.workouts ?? []).find((w) => w.id === id) ?? null })}
         pulse={dayHeart(profile.wodHeartLog, dayIso).length > 0 ? { dayIso, records: dayHeart(profile.wodHeartLog, dayIso), labels: dayWodLabels(profile, history, dayIso, isToday ? todaySession : null), results: dayWodResults(history, dayIso) } : undefined}
         sleep={showSleep ? <SleepMini readiness={shown.readiness} source={dayCheck?.hrvSource === 'pulsera' ? 'pulsera' : 'check-in'} onOpen={() => setFormChip('sueno')} log={profile.readinessLog ?? []} dayIso={dayIso} /> : null}
-        recovery={recoveryToday ? <RecoveryMini recovery={recoveryToday} log={profile.wodHeartLog} todayIso={todayIso} onOpenScanner={() => setScanner('recuperacion')} /> : null}
+        recovery={recoveryToday ? <RecoveryMini recovery={recoveryToday} profile={profile} todayIso={todayIso} onOpenScanner={() => setScanner('recuperacion')} /> : null}
         onSkipSession={recoveryPending ? skipRecovery : undefined}
         onRecoverSession={() => {
           if (!restoreSkipped(todayIso)) return;

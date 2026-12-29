@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { ChevronDown, HeartPulse } from 'lucide-react';
-import type { WodHeartRecord } from '../../data/athlete/types';
+import { ArrowDownRight, ArrowRight, ArrowUpRight, ChevronDown, HeartPulse } from 'lucide-react';
+import type { AthleteProfile, WodHeartRecord } from '../../data/athlete/types';
 import { recoveryBand, type RecoveryBand } from '../../engine/heartRecovery';
 import { RECOVERY_NOW_LABEL, type RecoveryNow } from '../../engine/recoveryNow';
-import { barsAverage, pulseDrawing, recoveryBars, recoveryHeadline, type RecoveryBar } from '../../engine/recoveryVisual';
+import { recoveryTrend, TREND_RECENT, type RecoveryTrend, type TrendState } from '../../engine/recoveryTrend';
+import { barsAverage, DAILY_DAYS, dailySeries, pulseDrawing, recoveryBars, recoveryHeadline, type DailySeries, type DailyTrend, type RecoveryBar } from '../../engine/recoveryVisual';
 import { recordKey } from '../../engine/wodHeart';
 import { ZONE_META } from '../shell/HeartZones';
 import { PartGuard } from '../shell/PartGuard';
@@ -50,20 +51,57 @@ function PulseLine({ record }: { record: WodHeartRecord }) {
   );
 }
 
-function Tile({ value, label, warn = false }: { value: string; label: string; warn?: boolean }) {
+const TREND_INK: Record<DailyTrend, string> = { mejor: 'text-good', peor: 'text-warn', igual: 'text-neutral-400' };
+/** La flecha de la tendencia de las bajadas: sube (bajas mejor), igual o baja. */
+const ARROW: Record<TrendState, { Icon: typeof ArrowRight; ink: string; label: string }> = {
+  sube: { Icon: ArrowUpRight, ink: 'text-good', label: 'recuperas mejor que antes' },
+  estable: { Icon: ArrowRight, ink: 'text-neutral-400', label: 'recuperas como antes' },
+  baja: { Icon: ArrowDownRight, ink: 'text-warn', label: 'recuperas peor que antes' },
+};
+
+/** «↘ mejor» bajo el nombre del cuadro: la flecha dice hacia dónde va la cifra y la palabra, si eso es bueno. */
+const trendText = (series: DailySeries | null) => (series?.trend ? `${series.trend === 'igual' ? '→' : series.up ? '↗' : '↘'} ${series.trend}` : '');
+
+/** La línea de los últimos 14 días, con un punto en la última medida. */
+function Spark({ series }: { series: DailySeries }) {
+  const values = series.points.map((p) => p.value);
+  const min = Math.min(...values);
+  const span = Math.max(1, Math.max(...values) - min);
+  const at = series.points.map((p) => ({ x: 3 + (p.day / (DAILY_DAYS - 1)) * 74, y: 21 - ((p.value - min) / span) * 18 }));
+  const last = at[at.length - 1];
   return (
-    <div className="rounded-lg bg-white/5 px-1 py-2 text-center">
+    <svg viewBox="0 0 80 24" className={`mx-auto block h-6 w-full max-w-24 ${TREND_INK[series.trend ?? 'igual']}`} aria-hidden="true" data-testid="recovery-spark">
+      <polyline points={at.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" />
+      <circle cx={last.x} cy={last.y} r="2.5" fill="currentColor" />
+    </svg>
+  );
+}
+
+function Tile({ value, label, warn = false, series }: { value: string; label: string; warn?: boolean; series?: DailySeries | null }) {
+  return (
+    <div className="flex flex-col rounded-lg bg-white/5 px-1 py-2 text-center">
       <b className={`num block text-lg font-bold leading-tight ${warn ? 'text-warn' : value === '—' ? 'text-neutral-500' : 'text-white'}`}>{value}</b>
+      {series ? <Spark series={series} /> : series === null ? <span className="block h-6" /> : null}
       <span className="block text-[11px] leading-snug text-neutral-500">{label}</span>
     </div>
   );
 }
 
-function Bars({ bars, selected, onSelect }: { bars: RecoveryBar[]; selected: string; onSelect: (key: string) => void }) {
-  const average = barsAverage(bars);
+function Bars({ bars, trend, selected, onSelect }: { bars: RecoveryBar[]; trend: RecoveryTrend | null; selected: string; onSelect: (key: string) => void }) {
+  // Con tendencia, se cuenta ella (y se resaltan sus entrenos); sin ella, la línea de la media. Las dos a la vez darían dos cifras distintas.
+  const average = trend ? null : barsAverage(bars);
   return (
     <div>
-      <p className="mb-1 text-[11px] text-neutral-500">Tus últimos WOD{average !== null ? ` · línea: tu media (−${average})` : ''}</p>
+      {trend ? (
+        <p className="mb-1 flex items-baseline justify-between gap-2" data-testid="recovery-trend">
+          <span className={`text-[13px] font-semibold ${ARROW[trend.state].ink}`}>
+            {trend.state === 'sube' ? '↗' : trend.state === 'baja' ? '↘' : '→'} Tus {TREND_RECENT} últimos −{trend.recent}
+          </span>
+          <span className="text-[11px] text-neutral-500">antes −{trend.baseline}</span>
+        </p>
+      ) : (
+        <p className="mb-1 text-[11px] text-neutral-500">Tus últimos WOD{average !== null ? ` · línea: tu media (−${average})` : ''}</p>
+      )}
       <div className="relative flex items-end gap-1">
         {bars.map(({ record, drop }) => {
           const key = recordKey(record);
@@ -80,7 +118,7 @@ function Bars({ bars, selected, onSelect }: { bars: RecoveryBar[]; selected: str
               <span className="num text-[11px] leading-none text-neutral-300">{drop === null ? '—' : drop}</span>
               {/* Las cifras van por encima del alto máximo: la línea de la media no las pisa. */}
               <span className="flex h-12 w-full items-end justify-center">
-                <span className={`w-3/5 max-w-7 rounded-[3px] ${fill(drop)}`} style={{ height: barHeight(drop, BAR_PX) }} />
+                <span className={`w-3/5 max-w-7 rounded-[3px] ${fill(drop)} ${trend && !trend.recentAt.includes(record.startedAt) ? 'opacity-45' : ''}`} style={{ height: barHeight(drop, BAR_PX) }} />
               </span>
               <span className="h-4 whitespace-nowrap text-[11px] leading-4 text-neutral-500">{Number(record.date.slice(8))}</span>
             </button>
@@ -97,14 +135,21 @@ function Bars({ bars, selected, onSelect }: { bars: RecoveryBar[]; selected: str
  * barrita por cada uno de tus últimos WODs.
  * Abierta: el pulso del WOD elegido dibujado, tu reposo, HRV y máximo, y las barras para ver otro. Solo informa: no cambia la sesión.
  */
-export function RecoveryMini({ recovery, log, todayIso, onOpenScanner }: { recovery: RecoveryNow; log: WodHeartRecord[] | undefined; todayIso: string; onOpenScanner: () => void }) {
+export function RecoveryMini({ recovery, profile, todayIso, onOpenScanner }: { recovery: RecoveryNow; profile: Pick<AthleteProfile, 'wodHeartLog' | 'readinessLog' | 'hrvHistory'>; todayIso: string; onOpenScanner: () => void }) {
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
-  const bars = recoveryBars(log, todayIso);
+  const bars = recoveryBars(profile.wodHeartLog, todayIso);
+  const trend = recoveryTrend(profile.wodHeartLog, todayIso);
+  const arrow = trend ? ARROW[trend.state] : null;
+  const restSeries = dailySeries(profile, 'restingHr', todayIso);
+  const hrvSeries = dailySeries(profile, 'hrv', todayIso);
   const shown = bars.find((b) => recordKey(b.record) === picked) ?? bars[bars.length - 1];
   // Lo que no tiene su propio cuadro y va en contra: las bajadas flojas y las piernas de ayer.
   const warnings = recovery.rows.filter((r) => r.tone === 'warn' && (r.label === 'Piernas' || r.label === 'Últimas bajadas'));
   const delta = recovery.hr?.delta;
+  // Lo de hoy que va en contra gana a la tendencia en el nombre del cuadro.
+  const restLabel = recovery.hr?.warn && delta ? `Reposo +${delta}` : `Reposo ${trendText(restSeries)}`.trim();
+  const hrvLabel = recovery.hrv?.warn ? 'HRV bajo' : `HRV ${trendText(hrvSeries)}`.trim();
   const headline = recoveryHeadline(recovery, bars, todayIso);
   return (
     <PartGuard name="la recuperación" fallback={null}>
@@ -125,6 +170,7 @@ export function RecoveryMini({ recovery, log, todayIso, onOpenScanner }: { recov
                 ))}
               </span>
             )}
+            {arrow && <arrow.Icon size={16} strokeWidth={2.5} className={`-mx-1 shrink-0 ${arrow.ink}`} role="img" aria-label={`Tendencia: ${arrow.label}`} data-testid="recovery-arrow" />}
             <span className={`inline-flex h-7 items-center rounded-md px-2 text-xs font-semibold ${CHIP[recovery.band]}`} data-testid="recovery-band">
               {RECOVERY_NOW_LABEL[recovery.band]}
             </span>
@@ -154,9 +200,9 @@ export function RecoveryMini({ recovery, log, todayIso, onOpenScanner }: { recov
               </div>
             )}
             <div className="grid grid-cols-3 gap-1.5">
-              <Tile value={recovery.hr ? String(recovery.hr.bpm) : '—'} label={recovery.hr && delta ? `Reposo ${delta > 0 ? '+' : '−'}${Math.abs(delta)}` : 'Reposo'} warn={recovery.hr?.warn} />
-              <Tile value={recovery.hrv ? String(recovery.hrv.ms) : '—'} label={recovery.hrv?.warn ? 'HRV bajo' : 'HRV'} warn={recovery.hrv?.warn} />
-              <Tile value={shown ? String(shown.record.max) : '—'} label="Máximo WOD" />
+              <Tile value={recovery.hr ? String(recovery.hr.bpm) : '—'} label={restLabel} warn={recovery.hr?.warn} series={restSeries} />
+              <Tile value={recovery.hrv ? String(recovery.hrv.ms) : '—'} label={hrvLabel} warn={recovery.hrv?.warn} series={hrvSeries} />
+              <Tile value={shown ? String(shown.record.max) : '—'} label="Máximo WOD" series={restSeries || hrvSeries ? null : undefined} />
             </div>
             {warnings.length > 0 && (
               <ul className="flex flex-col gap-0.5 text-[12px] leading-snug text-warn">
@@ -167,7 +213,7 @@ export function RecoveryMini({ recovery, log, todayIso, onOpenScanner }: { recov
                 ))}
               </ul>
             )}
-            {bars.length > 0 && <Bars bars={bars} selected={recordKey(shown.record)} onSelect={setPicked} />}
+            {bars.length > 0 && <Bars bars={bars} trend={trend} selected={recordKey(shown.record)} onSelect={setPicked} />}
             <button type="button" onClick={onOpenScanner} className="min-h-9 text-center text-[13px] font-medium text-neutral-300 transition-colors hover:text-white" data-testid="recovery-scanner">
               Abrir el Escáner · Recuperación
             </button>

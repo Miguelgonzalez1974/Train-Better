@@ -28,6 +28,8 @@ export interface RecoveryTrend {
   baseline: number;
   /** Cuántas medidas anteriores entran en `baseline`. */
   n: number;
+  /** Cuándo arrancaron los entrenos que forman «lo reciente», para señalarlos en las barras. */
+  recentAt: number[];
 }
 
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
@@ -50,7 +52,7 @@ export function recoveryTrend(log: WodHeartRecord[] | undefined, todayIso: strin
   const baseline = Math.round(mean(before.map((r) => r.recovery as number)));
   const gap = Math.max(GAP_MIN, Math.round(baseline * GAP_SHARE));
   const state: TrendState = recent <= baseline - gap ? 'baja' : recent >= baseline + gap ? 'sube' : 'estable';
-  return { state, recent, baseline, n: before.length };
+  return { state, recent, baseline, n: before.length, recentAt: recentRecords.map((r) => r.startedAt) };
 }
 
 /** La frase para el Análisis. */

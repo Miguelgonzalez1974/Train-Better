@@ -2,7 +2,8 @@
  * Lo que dibuja la minitarjeta «Recuperación»: los últimos cronómetros con pulso, cuánto bajó cada uno y la línea de pulso de uno de ellos
  * (el WOD, coloreado por zonas, y la bajada de después). Donde no llegó lectura no se une nada: lo que no se midió no se dibuja. Puro.
  */
-import type { WodHeartRecord } from '../data/athlete/types';
+import type { AthleteProfile, WodHeartRecord } from '../data/athlete/types';
+import { hrvLogWith, sameSource } from './hrv';
 import { curveSegments, hasCurve, MIN_FOR_AVERAGE, readingAt } from './heartRecovery';
 import { addDaysIso } from './periodization';
 import type { RecoveryNow } from './recoveryNow';
@@ -65,9 +66,50 @@ export function recoveryHeadline(recovery: RecoveryNow, bars: RecoveryBar[], tod
     const figure = last.drop >= 0 ? `−${last.drop}` : `+${-last.drop}`;
     if (average === null) return { text: `${figure} en 1 min`, warn: false };
     const diff = last.drop - average;
-    return { text: `${figure} · ${Math.abs(diff) <= SAME_DROP ? 'en' : diff > 0 ? 'sobre' : 'bajo'} tu media`, warn: false };
+    return { text: `${figure} · ${Math.abs(diff) <= SAME_DROP ? 'en tu' : diff > 0 ? 'sobre' : 'bajo'} media`, warn: false };
   }
   return recovery.hr ? { text: `Reposo ${recovery.hr.bpm} ppm`, warn: false } : null;
+}
+
+/** Los días de las líneas de reposo y HRV, y con cuántas medidas en ellos se dibuja una. */
+export const DAILY_DAYS = 14;
+const DAILY_MIN = 5;
+/** La tendencia compara las últimas medidas con las anteriores de esos días; hacen falta estas de cada lado. */
+const DAILY_RECENT = 4;
+const DAILY_BEFORE = 4;
+/** Desde cuánta diferencia es un cambio: 2 pulsaciones en reposo; en HRV, el 7 % de lo de antes. */
+const REST_GAP = 2;
+const HRV_GAP_SHARE = 0.07;
+
+export type DailyTrend = 'mejor' | 'peor' | 'igual';
+
+export interface DailySeries {
+  /** `day`: 0 es hace 13 días y 13 es hoy. */
+  points: { day: number; value: number }[];
+  /** Hacia dónde va; null sin medidas suficientes para decirlo. */
+  trend: DailyTrend | null;
+  /** Si la cifra sube o baja (en reposo, mejorar es bajar). */
+  up: boolean;
+}
+
+const average = (values: number[]) => values.reduce((sum, v) => sum + v, 0) / values.length;
+
+/** El reposo o el HRV de los últimos 14 días, del mismo aparato que la última medida; null con menos de 5. */
+export function dailySeries(profile: Pick<AthleteProfile, 'readinessLog' | 'hrvHistory'>, field: 'restingHr' | 'hrv', todayIso: string): DailySeries | null {
+  const dates = Array.from({ length: DAILY_DAYS }, (_, i) => addDaysIso(todayIso, i - (DAILY_DAYS - 1)));
+  const log = sameSource(hrvLogWith(profile.readinessLog, profile.hrvHistory) ?? [], todayIso);
+  const byDate = new Map(log.filter((c) => (c[field] ?? 0) > 0).map((c) => [c.date, c[field] as number]));
+  const points = dates.flatMap((date, day) => (byDate.has(date) ? [{ day, value: byDate.get(date) as number }] : []));
+  if (points.length < DAILY_MIN) return null;
+  const values = points.map((p) => p.value);
+  const recent = values.slice(-DAILY_RECENT);
+  const before = values.slice(0, -DAILY_RECENT);
+  if (before.length < DAILY_BEFORE) return { points, trend: null, up: false };
+  const diff = average(recent) - average(before);
+  const gap = field === 'restingHr' ? REST_GAP : average(before) * HRV_GAP_SHARE;
+  const up = diff > 0;
+  const trend: DailyTrend = Math.abs(diff) < gap ? 'igual' : up === (field === 'hrv') ? 'mejor' : 'peor';
+  return { points, trend, up };
 }
 
 export interface LinePoint {
