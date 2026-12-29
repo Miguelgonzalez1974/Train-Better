@@ -140,6 +140,7 @@ describe('mealText: dudas', () => {
 
   it('los alimentos nuevos se reconocen sin confundirse con los que ya había', () => {
     expect(names(parseMeal('2 mandarinas', FOODS))).toEqual(['mandarina:180']);
+    expect(names(parseMeal('150 g de atún fresco', FOODS))).toEqual(['atun-fresco:150']);
     expect(names(parseMeal('150 g de solomillo de ternera', FOODS))).toEqual(['ternera:150']);
     expect(names(parseMeal('100 g de arroz integral', FOODS))).toEqual(['arroz-integral:100']);
     expect(names(parseMeal('30 g de queso de cabra', FOODS))).toEqual(['queso-cabra:30']);

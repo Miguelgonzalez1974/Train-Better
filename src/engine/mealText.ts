@@ -92,6 +92,7 @@ const ALIASES: Record<string, string[]> = {
   merluza: ['merluza', 'bacalao', 'pescado blanco'],
   salmon: ['salmon'],
   atun: ['atun', 'atun al natural', 'atun en lata'],
+  'atun-fresco': ['atunfresco'],
   langostinos: ['langostinos', 'gambas'],
   sardinas: ['sardinas', 'sardinas en aceite'],
   'pollo-tiras': ['tiras de pollo', 'pollo en tiras'],
@@ -354,7 +355,8 @@ const TRAILING = /\s+(de|para)\s+(desayuno|comida|cena|almuerzo|merienda|desayun
 
 /** Parte la frase en trozos, uno por alimento. */
 export function splitMeal(text: string): string[] {
-  let t = ` ${norm(text)} `.replace(/cafe con leche/g, ' cafeconleche ');
+  // «fresco» no cambia un alimento, salvo en el atún: el de lata es otro.
+  let t = ` ${norm(text)} `.replace(/cafe con leche/g, ' cafeconleche ').replace(/atun fresco/g, ' atunfresco ');
   for (const re of INTRO) t = ` ${t.trim().replace(re, ' ')} `;
   t = t.replace(TRAILING, ' ');
   return t
