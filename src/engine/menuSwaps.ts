@@ -22,26 +22,33 @@ export type SwappedTake = Omit<MenuTake, 'items'> & { items: SwappedItem[] };
 /** Cuántos días se guardan los cambios de «solo hoy». */
 const KEEP_DAYS = 60;
 
-/** Familias: dentro de cada tipo, la del alimento del plan sale primero en la lista. */
+/** Familias: la del alimento del plan son sus «parecidos», y salen primero; las demás quedan en «Ver más». */
 const PROTEIN = [
-  ['pollo', 'pavo', 'ternera', 'lomo-cerdo', 'pollo-tiras'],
-  ['merluza', 'salmon', 'atun', 'langostinos', 'sardinas'],
-  ['skyr', 'queso-batido', 'cottage', 'proteina-polvo'],
-  ['huevos', 'clara-huevo'],
+  ['pollo', 'pavo', 'ternera', 'lomo-cerdo', 'solomillo-cerdo', 'conejo', 'pollo-tiras', 'hamburguesa-pollo'],
+  ['merluza', 'dorada', 'salmon', 'atun', 'atun-fresco', 'caballa', 'sepia', 'langostinos', 'mejillones', 'sardinas'],
+  ['skyr', 'queso-batido', 'cottage', 'queso-burgos', 'proteina-polvo'],
+  ['huevos', 'clara-huevo', 'tofu'],
   ['pavo-fiambre', 'jamon-serrano'],
 ];
 const CARBS = [
-  ['arroz', 'pasta', 'cuscus', 'noquis'],
+  ['arroz', 'arroz-integral', 'pasta', 'pasta-integral', 'cuscus', 'quinoa', 'noquis'],
   ['patata', 'boniato', 'mazorca'],
-  ['lentejas', 'garbanzos'],
-  ['pan', 'centeno', 'bimbo', 'wasa', 'tortitas', 'galletas'],
-  ['avena'],
+  ['lentejas', 'garbanzos', 'alubias'],
+  ['pan', 'pan-blanco', 'centeno', 'bimbo', 'wasa', 'crackers', 'tortitas', 'galletas'],
+  ['avena', 'muesli', 'corn-flakes'],
 ];
-const FRUIT = [['platano', 'manzana', 'naranja', 'kiwi', 'pina', 'uvas', 'datiles', 'arandanos-secos']];
-const VEG = [['brocoli', 'judias-verdes', 'calabacin', 'ensalada-bolsa', 'tomate', 'pimiento', 'zanahoria', 'pepino']];
-const FAT = [['aceite', 'frutos-secos', 'crema-cacahuete']];
-const SWEET = [['miel', 'mermelada-light']];
-const MILK = [['leche', 'kefir']];
+const FRUIT = [
+  ['platano', 'manzana', 'pera', 'naranja', 'mandarina', 'kiwi', 'melocoton', 'fresas', 'arandanos', 'cerezas', 'melon', 'sandia', 'pina', 'uvas', 'mango', 'datiles', 'arandanos-secos'],
+];
+const VEG = [
+  ['brocoli', 'judias-verdes', 'calabacin', 'ensalada-bolsa', 'tomate', 'pimiento', 'zanahoria', 'pepino', 'espinacas', 'champinones', 'cebolla', 'coliflor', 'esparragos', 'berenjena', 'remolacha'],
+];
+const FAT = [['aceite', 'aguacate', 'aceitunas', 'nueces', 'almendras', 'frutos-secos', 'semillas', 'crema-cacahuete']];
+const SWEET = [['miel', 'mermelada-light', 'membrillo']];
+const MILK = [['leche', 'leche-semi', 'bebida-soja', 'kefir', 'yogur-natural']];
+
+/** Desde cuántos gramos de grasa de más se avisa en un cambio (las cuentas no miran la grasa). */
+export const FAT_WARNING = 8;
 
 interface Kind {
   families: string[][];
@@ -75,10 +82,17 @@ function gramsFor(planned: CustomMealItem, from: Food, to: Food, match: Kind['ma
 export interface SwapOption {
   food: Food;
   grams: number;
+  /** De la misma familia que lo del plan (o un alimento propio): sale sin pedir «Ver más». */
+  similar: boolean;
+  /** Gramos de grasa de más frente a lo del plan. */
+  extraFat: number;
 }
 
-/** Con qué se puede cambiar un alimento del plan (él mismo incluido, el primero). Vacío si no tiene recambio. */
-export function swapOptions(planned: CustomMealItem, customFoods: CustomFood[] | undefined): SwapOption[] {
+/**
+ * Con qué se puede cambiar un alimento del plan (él mismo incluido, el primero). Vacío si no tiene recambio. No se ofrece lo que pediría una
+ * cantidad fuera de lo normal (105 g de jamón serrano por el pollo), salvo `keep`, lo que ya está puesto.
+ */
+export function swapOptions(planned: CustomMealItem, customFoods: CustomFood[] | undefined, keep?: string): SwapOption[] {
   const kind = kindOf(planned.foodId);
   const from = FOODS.find((f) => f.id === planned.foodId);
   if (!kind || !from) return [];
@@ -91,7 +105,14 @@ export function swapOptions(planned: CustomMealItem, customFoods: CustomFood[] |
         .map(customFoodToCatalogFood)
         .filter((f) => !kind.match || f.per100[kind.match] >= kind.custom!.min)
     : [];
-  return [from, ...custom, ...catalog.filter((f) => f.id !== from.id)].map((food) => ({ food, grams: gramsFor(planned, from, food, kind.match) }));
+  const mine = new Set(custom.map((f) => f.id));
+  const fat = (food: Food, grams: number) => (food.per100.f * grams) / 100;
+  return [from, ...custom, ...catalog.filter((f) => f.id !== from.id)]
+    .map((food) => {
+      const grams = gramsFor(planned, from, food, kind.match);
+      return { food, grams, similar: mine.has(food.id) || kind.families[own].includes(food.id), extraFat: Math.round(fat(food, grams) - fat(from, planned.grams)) };
+    })
+    .filter(({ food, grams }) => food.id === from.id || food.id === keep || mine.has(food.id) || !food.range || grams <= food.range[1]);
 }
 
 const dayKey = (iso: string, take: string, foodId: string) => `${iso}|${take}|${foodId}`;

@@ -26,6 +26,18 @@ describe('cambiar un alimento del menú', () => {
     for (const take of [...STRONG_A, ...STRONG_B, ...REST]) for (const item of take.items) expect(swapOptions(item, undefined).length, item.foodId).toBeGreaterThan(1);
   });
 
+  it('primero los parecidos, sin cantidades fuera de lo normal y avisando de la grasa', () => {
+    const chicken = swapOptions({ foodId: 'pollo', grams: 140 }, undefined);
+    const ids = chicken.map((o) => o.food.id);
+    expect(chicken.filter((o) => o.similar).map((o) => o.food.id)).toContain('conejo');
+    expect(chicken.filter((o) => o.similar).map((o) => o.food.id)).not.toContain('merluza');
+    expect(ids).not.toContain('jamon-serrano');
+    expect(swapOptions({ foodId: 'pollo', grams: 140 }, undefined, 'jamon-serrano').map((o) => o.food.id)).toContain('jamon-serrano');
+    expect(swapOptions({ foodId: 'arroz', grams: 90 }, undefined).map((o) => o.food.id)).not.toContain('mazorca');
+    expect(swapOptions({ foodId: 'merluza', grams: 160 }, undefined).find((o) => o.food.id === 'salmon')!.extraFat).toBeGreaterThan(10);
+    for (const option of chicken.slice(1)) expect(option.grams, option.food.id).toBeLessThanOrEqual(option.food.range?.[1] ?? Infinity);
+  });
+
   it('solo hoy cambia ese día; siempre, todos; y elegir lo del plan lo deshace', () => {
     const day = swap(undefined, 'brocoli', 'day');
     expect(find(applySwaps(STRONG_B, day, '2027-01-12', resolve), 'cena', 'judias-verdes').foodId).toBe('brocoli');

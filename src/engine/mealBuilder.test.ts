@@ -14,7 +14,7 @@ describe('grupos del selector', () => {
 
   it('cada alimento está en el grupo que dice y no quedan ingredientes sueltos de los menús', () => {
     const all = Object.values(builderFoods(FOODS)).flat().map((f) => f.id);
-    for (const id of ['cebolla', 'harina', 'mozzarella', 'tomate-triturado']) expect(all).not.toContain(id);
+    for (const id of ['harina', 'mozzarella', 'tomate-triturado']) expect(all).not.toContain(id);
     expect(food('tortilla-patata').group).toBe('Plato');
     expect(food('huevos').group).toBe('Proteína');
     expect(food('avena').group).toBe('Hidrato');

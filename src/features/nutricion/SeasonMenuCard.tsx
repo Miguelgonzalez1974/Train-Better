@@ -3,7 +3,7 @@ import { Check, ChevronDown, Plus } from 'lucide-react';
 import type { CustomMealItem, NutritionPrefs } from '../../data/athlete/types';
 import type { Food } from '../../data/nutrition/foods';
 import { makeFoodResolver } from '../../engine/customFoods';
-import { dayMenuView, setMenuChoice, setSwap, swapOptions, type ShownTake, type SwappedItem, type SwapScope } from '../../engine/menuSwaps';
+import { dayMenuView, FAT_WARNING, setMenuChoice, setSwap, swapOptions, type ShownTake, type SwapOption, type SwappedItem, type SwapScope } from '../../engine/menuSwaps';
 import { TEMPORADA_START } from '../../engine/temporada2027';
 import { Modal } from '../shell/Modal';
 import { withExtra, withoutExtra } from './nutritionData';
@@ -27,7 +27,9 @@ function itemText({ grams }: CustomMealItem, food: Food | undefined): string {
   const foodId = food.id;
   if (food.unit && foodId !== 'proteina-polvo' && grams % food.unit.grams === 0) {
     const n = grams / food.unit.grams;
-    return `${n} ${n === 1 ? food.unit.singular : food.unit.plural}`;
+    // Dos latas pueden ser de atún o de sardinas: hay que decir de qué.
+    const of = food.unit.singular === 'lata' ? ` de ${foodId === 'atun' ? 'atún' : 'sardinas'}` : '';
+    return `${n} ${n === 1 ? food.unit.singular : food.unit.plural}${of}`;
   }
   return `${grams} ${food.liquid || foodId === 'aceite' ? 'ml' : 'g'} de ${SHORT[foodId] ?? food.name.toLowerCase()}`;
 }
@@ -51,6 +53,8 @@ export function SeasonMenuCard({
   /** El alimento que se está cambiando: la toma y la posición dentro de ella. */
   const [editing, setEditing] = useState<{ take: string; index: number } | null>(null);
   const [scope, setScope] = useState<SwapScope>('day');
+  /** Con las otras familias a la vista (la carne al cambiar un lácteo, por ejemplo). */
+  const [all, setAll] = useState(false);
   const resolve = makeFoodResolver(prefs.customFoods);
   const menu = dayMenuView(iso, rest, prefs, resolve);
   if (!menu) return null;
@@ -58,10 +62,35 @@ export function SeasonMenuCard({
   const editTake = takes.find((t) => t.key === editing?.take);
   const editItem = editTake?.items[editing?.index ?? -1];
   const today = iso === todayIso;
+  const options = editItem ? swapOptions(editItem.planned, prefs.customFoods, editItem.foodId) : [];
+  const similar = options.filter((o) => o.similar);
+  const others = options.filter((o) => !o.similar);
+  const showOthers = all || others.some((o) => o.food.id === editItem?.foodId);
 
   function toggle(t: ShownTake) {
     const items = t.items.map(({ foodId, grams }) => ({ foodId, grams }));
     updatePrefs((p) => (t.done ? withoutExtra(p, iso, t.id) : withExtra(p, iso, { id: t.id, hour: t.hour, items })));
+  }
+
+  /** Una línea de la lista de cambios. */
+  function option({ food, grams, extraFat }: SwapOption) {
+    if (!editTake || !editItem) return null;
+    const current = food.id === editItem.foodId;
+    return (
+      <li key={food.id}>
+        <button onClick={() => choose(editTake.key, editItem, food.id)} aria-pressed={current} className="flex w-full items-center gap-3 py-2.5 text-left">
+          <span className={`min-w-0 flex-1 text-sm ${current ? 'font-bold text-emerald-300' : 'text-neutral-100'}`}>
+            {itemText({ foodId: food.id, grams }, food)}
+            {food.id === editItem.planned.foodId && <span className="ml-1.5 text-[11px] font-normal text-neutral-500">lo del plan</span>}
+            {extraFat >= FAT_WARNING && <span className="ml-1.5 whitespace-nowrap text-[11px] font-normal text-warn">+{extraFat} g grasa</span>}
+          </span>
+          <span className="num shrink-0 text-[11px] text-neutral-500">
+            {Math.round((food.per100.p * grams) / 100)} P · {Math.round((food.per100.c * grams) / 100)} H
+          </span>
+          {current && <Check size={15} strokeWidth={3} className="shrink-0 text-emerald-300" aria-hidden />}
+        </button>
+      </li>
+    );
   }
 
   /** Guarda el cambio y lo pone también en las tomas de ese día que ya estuvieran apuntadas. */
@@ -128,6 +157,7 @@ export function SeasonMenuCard({
                         key={it.planned.foodId}
                         onClick={() => {
                           setScope('day');
+                          setAll(false);
                           setEditing({ take: t.key, index });
                         }}
                         aria-label={`Cambiar ${text}`}
@@ -171,29 +201,20 @@ export function SeasonMenuCard({
             ))}
           </div>
           <p className="mt-2 text-xs leading-snug text-neutral-500">Los gramos ya van calculados para que te salgan las mismas cuentas.</p>
-          <ul className="mt-2 max-h-[55vh] divide-y divide-white/10 overflow-y-auto pr-3">
-            {swapOptions(editItem.planned, prefs.customFoods).map(({ food, grams }) => {
-              const current = food.id === editItem.foodId;
-              return (
-                <li key={food.id}>
-                  <button
-                    onClick={() => choose(editTake.key, editItem, food.id)}
-                    aria-pressed={current}
-                    className="flex w-full items-center gap-3 py-2.5 text-left"
-                  >
-                    <span className={`min-w-0 flex-1 text-sm ${current ? 'font-bold text-emerald-300' : 'text-neutral-100'}`}>
-                      {itemText({ foodId: food.id, grams }, food)}
-                      {food.id === editItem.planned.foodId && <span className="ml-1.5 text-[11px] font-normal text-neutral-500">lo del plan</span>}
-                    </span>
-                    <span className="num shrink-0 text-[11px] text-neutral-500">
-                      {Math.round((food.per100.p * grams) / 100)} P · {Math.round((food.per100.c * grams) / 100)} H
-                    </span>
-                    {current && <Check size={15} strokeWidth={3} className="shrink-0 text-emerald-300" aria-hidden />}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+          <div className="mt-2 max-h-[55vh] overflow-y-auto pr-3">
+            <ul className="divide-y divide-white/10">{similar.map((o) => option(o))}</ul>
+            {others.length > 0 &&
+              (showOthers ? (
+                <>
+                  <p className="mt-3 text-[11px] font-bold uppercase tracking-wide text-neutral-500">Otras opciones</p>
+                  <ul className="divide-y divide-white/10">{others.map((o) => option(o))}</ul>
+                </>
+              ) : (
+                <button onClick={() => setAll(true)} className="mt-2 w-full rounded-lg bg-white/5 py-2.5 text-xs font-bold text-neutral-300 transition-colors hover:bg-white/10">
+                  Ver más ({others.length})
+                </button>
+              ))}
+          </div>
         </Modal>
       )}
 

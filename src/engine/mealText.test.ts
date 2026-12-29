@@ -103,11 +103,11 @@ describe('mealText: dudas', () => {
     const p = parseMeal('un puñado de nueces', FOODS);
     expect(p.items).toEqual([]);
     expect(p.issues).toHaveLength(1);
-    expect(p.issues[0]).toMatchObject({ kind: 'cantidad', foodId: 'frutos-secos', suggestedGrams: 30 });
+    expect(p.issues[0]).toMatchObject({ kind: 'cantidad', foodId: 'nueces', suggestedGrams: 30 });
     const id = p.issues[0].id;
     const done = setIssueGrams(p, id, 25);
     expect(done.issues).toEqual([]);
-    expect(done.items).toEqual([{ foodId: 'frutos-secos', grams: 25 }]);
+    expect(done.items).toEqual([{ foodId: 'nueces', grams: 25 }]);
     // Una cantidad inválida no cambia nada.
     expect(setIssueGrams(p, id, 0)).toBe(p);
   });
@@ -138,10 +138,17 @@ describe('mealText: dudas', () => {
     expect(chooseFood(p, p.issues[0].id, 'atun', FOODS).items[0]).toMatchObject({ foodId: 'atun', grams: 56 });
   });
 
+  it('los alimentos nuevos se reconocen sin confundirse con los que ya había', () => {
+    expect(names(parseMeal('2 mandarinas', FOODS))).toEqual(['mandarina:180']);
+    expect(names(parseMeal('150 g de solomillo de ternera', FOODS))).toEqual(['ternera:150']);
+    expect(names(parseMeal('100 g de arroz integral', FOODS))).toEqual(['arroz-integral:100']);
+    expect(names(parseMeal('30 g de queso de cabra', FOODS))).toEqual(['queso-cabra:30']);
+  });
+
   it('lo que no está en ningún sitio se queda como desconocido', () => {
-    const p = parseMeal('una hamburguesa de cangrejo y huevos', FOODS);
+    const p = parseMeal('una empanada de cangrejo y huevos', FOODS);
     expect(p.items.map((i) => i.foodId)).toEqual(['huevos']);
-    expect(p.issues).toMatchObject([{ kind: 'desconocido', text: 'hamburguesa cangrejo' }]);
+    expect(p.issues).toMatchObject([{ kind: 'desconocido', text: 'empanada cangrejo' }]);
     expect(dropIssue(p, p.issues[0].id).issues).toEqual([]);
   });
 
