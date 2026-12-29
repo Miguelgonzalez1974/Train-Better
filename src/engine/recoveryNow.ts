@@ -29,6 +29,9 @@ export interface RecoveryNow {
   /** La línea pequeña de la tarjeta («pulso en reposo normal · bajas 28 ppm»). */
   summary: string;
   rows: RecoveryRow[];
+  /** El pulso en reposo y el HRV de hoy, para sus cuadros; null sin medida. */
+  hr: { bpm: number; delta: number | null; warn: boolean } | null;
+  hrv: { ms: number; warn: boolean } | null;
 }
 
 const HRV_WORD: Record<HrvVs, string> = { bajo: 'bajo', normal: 'normal', alto: 'alto' };
@@ -91,5 +94,11 @@ export function recoveryNow(profile: AthleteProfile, history: SessionHistoryEntr
   if (legs) rows.push({ label: 'Piernas', value: `ayer ${legs.what}`, tone: 'warn' });
 
   const band: RecoveryNowBand = bad >= 2 ? 'baja' : bad === 1 ? 'normal' : 'buena';
-  return { band, summary: pieces.slice(0, 2).join(' · ') || 'sin alertas', rows };
+  return {
+    band,
+    summary: pieces.slice(0, 2).join(' · ') || 'sin alertas',
+    rows,
+    hr: hrToday === null ? null : { bpm: hrToday, delta, warn: delta !== null && delta >= PULSE_UP_BAD },
+    hrv: status.today ? { ms: status.today.rmssd, warn: vs === 'bajo' } : null,
+  };
 }

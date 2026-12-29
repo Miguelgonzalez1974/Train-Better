@@ -1,0 +1,95 @@
+/**
+ * Lo que dibuja la minitarjeta «Recuperación»: los últimos cronómetros con pulso, cuánto bajó cada uno y la línea de pulso de uno de ellos
+ * (el WOD, coloreado por zonas, y la bajada de después). Donde no llegó lectura no se une nada: lo que no se midió no se dibuja. Puro.
+ */
+import type { WodHeartRecord } from '../data/athlete/types';
+import { curveSegments, hasCurve, MIN_FOR_AVERAGE, readingAt } from './heartRecovery';
+import { DURING_STEP_SEC, zoneOf } from './wodHeart';
+
+/** Cuántos WODs salen en las barras. */
+export const BARS_SHOWN = 6;
+/** Dos lecturas del WOD separadas hasta este número de huecos se unen (30 s). */
+const JOIN_SLOTS = 30 / DURING_STEP_SEC;
+
+export interface RecoveryBar {
+  record: WodHeartRecord;
+  /** Lo que bajó en 1 minuto; null si no se midió. */
+  drop: number | null;
+}
+
+export function dropOf(record: WodHeartRecord): number | null {
+  if (record.recovery !== undefined) return record.recovery;
+  if (!hasCurve(record.after)) return null;
+  const at = readingAt(record.after, 60);
+  return at === null ? null : record.after[0] - at;
+}
+
+const hasLine = (r: WodHeartRecord) => hasCurve(r.after) || (r.during?.some((v) => v > 0) ?? false);
+
+/** Los últimos WODs con algo que enseñar (bajada o línea de pulso), del más antiguo al más reciente. */
+export function recoveryBars(log: WodHeartRecord[] | undefined, todayIso: string): RecoveryBar[] {
+  return (log ?? [])
+    .filter((r) => !r.deleted && r.date <= todayIso && (dropOf(r) !== null || hasLine(r)))
+    .sort((a, b) => a.startedAt - b.startedAt)
+    .slice(-BARS_SHOWN)
+    .map((record) => ({ record, drop: dropOf(record) }));
+}
+
+/** La media de las barras que tienen cifra; null con menos de 3. */
+export function barsAverage(bars: RecoveryBar[]): number | null {
+  const drops = bars.flatMap((b) => (b.drop === null ? [] : [b.drop]));
+  return drops.length < MIN_FOR_AVERAGE ? null : Math.round(drops.reduce((sum, d) => sum + d, 0) / drops.length);
+}
+
+export interface LinePoint {
+  x: number;
+  y: number;
+}
+
+export interface PulseDrawing {
+  /** El WOD, a trozos de un solo color: cada tramo entre dos lecturas, con su zona (0 a 4). */
+  during: { from: LinePoint; to: LinePoint; zone: number }[];
+  /** La bajada de después, partida donde faltó pulso. */
+  after: LinePoint[][];
+  /** La lectura del minuto 1, si la hubo. */
+  minute: LinePoint | null;
+  /** Dónde acaba el WOD y empieza la bajada; null si solo hay una de las dos. */
+  split: number | null;
+}
+
+/** La parte del ancho que ocupa el WOD cuando están las dos. */
+const DURING_SHARE = 0.66;
+
+export function pulseDrawing(record: WodHeartRecord, width: number, height: number): PulseDrawing | null {
+  const during = (record.during ?? []).map((bpm, slot) => ({ bpm, slot })).filter((p) => p.bpm > 0);
+  const after = hasCurve(record.after) ? curveSegments(record.after) : [];
+  if (during.length < 2 && after.length === 0) return null;
+  const all = [...during.map((p) => p.bpm), ...after.flat().map((p) => p.bpm)];
+  const min = Math.min(...all);
+  const max = Math.max(...all, min + 20);
+  const pad = 5;
+  const y = (bpm: number) => height - pad - ((bpm - min) / (max - min)) * (height - 2 * pad);
+
+  const both = during.length >= 2 && after.length > 0;
+  const duringWidth = both ? width * DURING_SHARE : during.length >= 2 ? width : 0;
+  const lastSlot = during.length ? during[during.length - 1].slot : 0;
+  const dx = (slot: number) => pad + (slot / Math.max(1, lastSlot)) * (duringWidth - (both ? pad : 2 * pad));
+  const afterSec = Math.max(60, ...after.flat().map((p) => p.sec));
+  const ax = (sec: number) => duringWidth + (both ? 0 : pad) + (sec / afterSec) * (width - duringWidth - (both ? pad : 2 * pad));
+
+  const lines: PulseDrawing['during'] = [];
+  if (during.length >= 2) {
+    for (let i = 1; i < during.length; i++) {
+      const [a, b] = [during[i - 1], during[i]];
+      if (b.slot - a.slot > JOIN_SLOTS) continue;
+      lines.push({ from: { x: dx(a.slot), y: y(a.bpm) }, to: { x: dx(b.slot), y: y(b.bpm) }, zone: zoneOf((a.bpm + b.bpm) / 2, record) - 1 });
+    }
+  }
+  const minuteBpm = hasCurve(record.after) ? readingAt(record.after, 60) : null;
+  return {
+    during: lines,
+    after: after.map((segment) => segment.map((p) => ({ x: ax(p.sec), y: y(p.bpm) }))),
+    minute: minuteBpm === null ? null : { x: ax(60), y: y(minuteBpm) },
+    split: both ? duringWidth : null,
+  };
+}
