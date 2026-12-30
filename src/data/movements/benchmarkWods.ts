@@ -1,4 +1,5 @@
 import type { BenchmarkWorkout } from './types';
+import { fileWods } from './fileWods';
 
 /**
  * WODs de referencia publicados por CrossFit (girls, heroes).
@@ -12725,4 +12726,5 @@ export const benchmarkWorkouts: BenchmarkWorkout[] = [
     scoreType: 'time',
     tags: ['comptrain', '2017', 'muy-largo', 'oly'],
   },
+  ...fileWods,
 ];

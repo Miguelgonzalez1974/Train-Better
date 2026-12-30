@@ -65,7 +65,7 @@ export interface WodProfile {
 
 /** Segundos por repetición de cada movimiento a ritmo de WOD (no de serie de fuerza). */
 const SEC_PER_REP: Record<string, number> = {
-  thruster: 3.0, 'dumbbell-thruster': 3.0, 'wall-ball': 3.0, 'shoulder-to-overhead': 3.0, 'push-press': 2.8, 'push-jerk': 3.0,
+  thruster: 3.0, 'dumbbell-thruster': 3.0, 'dumbbell-front-squat': 3.0, 'wall-ball': 3.0, 'shoulder-to-overhead': 3.0, 'push-press': 2.8, 'push-jerk': 3.0,
   'kipping-pull-up': 2.2, 'butterfly-pull-up': 1.8, 'strict-pull-up': 3.2, 'chest-to-bar-pull-up': 2.6,
   'push-up': 1.6, 'hand-release-push-up': 2.0, 'handstand-push-up': 4.0, 'kipping-hspu': 3.0, 'ring-dip': 3.0,
   'toes-to-bar': 2.4, 'knees-to-elbow': 2.0, 'bar-muscle-up': 9, 'ring-muscle-up': 10, 'rope-climb': 28, 'wall-walk': 6, 'handstand-walk': 1.2,
@@ -122,7 +122,7 @@ export const TYPICAL_KG: Record<string, number> = {
   deadlift: 102, 'sumo-deadlift-high-pull': 34, 'power-clean': 61, 'hang-power-clean': 61, 'hang-clean': 61, clean: 61, 'hang-squat-clean': 61,
   snatch: 43, 'power-snatch': 43, 'hang-power-snatch': 43, 'hang-snatch': 43, 'hang-squat-snatch': 43, 'clean-and-jerk': 61, 'power-clean-and-jerk': 61,
   'wall-ball': 9, 'kettlebell-swing-russian': 24, 'kettlebell-swing-american': 24, 'kettlebell-snatch': 24, 'kettlebell-front-squat': 24,
-  'dumbbell-snatch': 22, 'dumbbell-power-snatch': 22, 'dumbbell-clean-and-jerk': 22, 'dumbbell-hang-clean': 22, 'dumbbell-push-jerk': 22, 'dumbbell-thruster': 22,
+  'dumbbell-snatch': 22, 'dumbbell-power-snatch': 22, 'dumbbell-clean-and-jerk': 22, 'dumbbell-hang-clean': 22, 'dumbbell-push-jerk': 22, 'dumbbell-thruster': 22, 'dumbbell-front-squat': 22,
   'devils-press': 22, 'man-maker': 22, 'sandbag-clean': 36, 'walking-lunge': 0,
 };
 const IMPACT: Record<string, number> = { 'box-jump': 1, 'box-jump-over': 1, burpee: 1, 'bar-facing-burpee': 1, 'burpee-box-jump-over': 1.6, 'burpee-pull-up': 1, 'burpee-to-target': 1, 'lateral-burpee': 1, 'jumping-lunge': 1, 'shuttle-run': 0.1, 'double-under': 0.15, 'single-under': 0.08, 'walking-lunge': 0.25, 'step-up': 0.3, 'wall-ball': 0.3 };

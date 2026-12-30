@@ -869,6 +869,7 @@ export const MORE_ANIMATIONS: Record<string, MovementAnimation> = {
   // Levantamientos
   'air-squat': lift(airSquatKf, 2.3, { load: 'none' }),
   'front-squat': lift(frontSquatKf, 2.5, { load: 'bar', r: 16 }),
+  'dumbbell-front-squat': lift(frontSquatKf, 2.5, { load: 'db' }),
   'back-squat': lift(backSquatKf, 2.5, { load: 'bar', r: 16, loadAt: onBack }),
   'overhead-squat': lift(overheadSquatKf, 2.7, { load: 'bar', r: 15 }),
   'good-morning': lift(goodMorningKf, 2.7, { load: 'bar', r: 16, loadAt: onBack }),

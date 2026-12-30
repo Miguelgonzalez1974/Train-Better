@@ -43,6 +43,7 @@ export const WEIGHTED_IDS = [
   'dumbbell-deadlift',
   'cluster',
   'dumbbell-thruster',
+  'dumbbell-front-squat',
 ];
 
 export type WodDomain = 'gymnastics' | 'monostructural' | 'weighted';
@@ -151,6 +152,7 @@ export const WOD_PRESCRIPTION: Record<string, string> = {
   'ring-row': '10-15',
   'sumo-deadlift-high-pull': '12-15',
   'kettlebell-front-squat': '8-12',
+  'dumbbell-front-squat': '8-12',
   'kettlebell-goblet-squat': '12-15',
   'suitcase-carry': '40m por lado',
 
@@ -240,6 +242,7 @@ export const WOD_RX_BW_FRACTION: Record<string, { fraction: number; round: 'plat
   'kettlebell-snatch': { fraction: 0.3, round: 'kb' },
   cluster: { fraction: 0.52, round: 'plate' },
   'dumbbell-thruster': { fraction: 0.28, round: 'plate' },
+  'dumbbell-front-squat': { fraction: 0.28, round: 'plate' },
 };
 
 /** Tamaños de kettlebell reales (kg) para redondear una carga RX relativa al peso corporal. */

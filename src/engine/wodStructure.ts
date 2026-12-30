@@ -158,7 +158,7 @@ const ALIASES: [RegExp, string[]][] = [
   [/sit[-\s]?ups?|abmat/, ['abmat-situp', 'ghd-situp']],
   [/ghd/, ['ghd-situp', 'ghd-hip-extension']],
   [/overhead\s*squats?|\bohs\b/, ['overhead-squat']],
-  [/front\s*squats?/, ['front-squat']],
+  [/front\s*squats?/, ['front-squat', 'dumbbell-front-squat']],
   [/back\s*squats?/, ['back-squat']],
   [/deadlifts?|peso\s*muerto/, ['deadlift']],
   [/sumo\s*deadlift\s*high[-\s]?pull|\bsdhp\b/, ['sumo-deadlift-high-pull']],

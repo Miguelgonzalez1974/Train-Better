@@ -48,6 +48,7 @@ describe('la temporada de un vistazo', () => {
   });
 
   it('sin marcas no se inventan kilos', () => {
-    expect(seasonWeekDays(2, {} as PersonalRecords)[0].lines.map((l) => l.text).join(' ')).not.toContain('kg');
+    // El WOD es un texto real y puede traer su carga de origen; lo que no se inventa son los kilos de la fuerza y el oly.
+    expect(seasonWeekDays(2, {} as PersonalRecords)[0].lines.filter((l) => l.label !== 'WOD').map((l) => l.text).join(' ')).not.toContain('kg');
   });
 });

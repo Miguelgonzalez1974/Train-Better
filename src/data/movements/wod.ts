@@ -743,6 +743,18 @@ export const wodMovements: Movement[] = [
     tags: ['bodyweight', 'asistido'],
   },
   {
+    id: 'dumbbell-front-squat',
+    name: 'Dumbbell Front Squat',
+    blocks: ['wod'],
+    pattern: 'squat',
+    equipment: ['mancuernas'],
+    primaryMuscles: ['cuadriceps', 'gluteos', 'core'],
+    standard: 'Una mancuerna apoyada en cada hombro; la cadera baja por debajo de la rodilla y se sube hasta la extensión completa.',
+    scaling: { easier: ['kettlebell-goblet-squat'], harder: ['front-squat'] },
+    progressionOf: 'front-squat',
+    tags: ['funcional', 'mancuernas'],
+  },
+  {
     id: 'dumbbell-thruster',
     name: 'Dumbbell Thruster',
     blocks: ['wod'],
