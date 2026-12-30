@@ -10,6 +10,7 @@ import { CurveKeeper, CurveNotice } from './features/shell/CurveNotice';
 import { ToastHost } from './features/shell/ToastHost';
 import { ConfirmHost } from './features/shell/ConfirmHost';
 import { appNav } from './lib/appNav';
+import { RexTour } from './features/shell/RexTour';
 import type { TabId } from './features/shell/navItems';
 import { Login } from './features/auth/Login';
 import { useSession } from './features/auth/useSession';
@@ -162,6 +163,8 @@ export default function App() {
         </Suspense>
       </main>
       <BottomNav active={activeTab} onChange={(t) => goTo(t)} />
+      {/* Rex enseñando la app: descubrimientos sueltos y el recorrido entero. */}
+      <RexTour tab={activeTab} onGo={(t) => goTo(t)} paused={morning !== 'closed'} />
       {morning !== 'closed' && (
         <Suspense fallback={null}>
           <MorningCard mode={morning} onClose={closeMorning} />

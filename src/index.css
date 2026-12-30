@@ -181,3 +181,8 @@ html[data-review-deck] [data-clock-strip] {
     display: none;
   }
 }
+
+/* Mientras Rex enseña la app, el botón de la esquina no sale (salvo cuando la parada es él). */
+body[data-rex-tour]:not([data-rex-tour='rex']) [aria-label='Hablar con Rex (RexLab)'] {
+  visibility: hidden;
+}

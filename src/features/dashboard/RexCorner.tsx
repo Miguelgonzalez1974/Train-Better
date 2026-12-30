@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ComponentProps } from 'react';
-import { ChevronLeft, FlaskConical, Keyboard, Mic, MicOff, Send, X, type LucideIcon } from 'lucide-react';
+import { ChevronLeft, FlaskConical, GraduationCap, Keyboard, Mic, MicOff, Send, X, type LucideIcon } from 'lucide-react';
 import { createRecognizer, getSpeechCtor, numberWordsToDigits, speechProblem, type Recognizer, type SpeechProblem } from '../../lib/speech';
+import { useBlockingOverlay } from '../../lib/useBlockingOverlay';
 import { RexMascot } from '../objetivos/RexMascot';
 import { RexBar } from './RexBar';
 import type { AskAnswer } from './rexAsk';
@@ -71,18 +72,6 @@ function seenToday(): string[] {
 /** ¿Hay algo que merezca un punto en el botón? Lo urgente que aún no has abierto (check-in, revisión…) o un módulo con aviso. */
 export function cornerNeedsAttention(suggestion: RexSuggestion, dots: RexTarget[], seen: string[] = []): boolean {
   return dots.length > 0 || (!ON_SCREEN.has(suggestion.id) && !seen.includes(suggestion.id) && suggestion.priority >= 80);
-}
-
-/** ¿Hay una ventana encima (la tarjeta de la mañana, un modal)? El globo espera a que se cierre para no gastarse sin que lo veas. */
-export function useBlockingOverlay(): boolean {
-  const [blocked, setBlocked] = useState(() => typeof document !== 'undefined' && Boolean(document.querySelector('[data-blocking],[aria-modal="true"]')));
-  useEffect(() => {
-    const check = () => setBlocked(Boolean(document.querySelector('[data-blocking],[aria-modal="true"]')));
-    check();
-    const timer = window.setInterval(check, 400);
-    return () => window.clearInterval(timer);
-  }, []);
-  return blocked;
 }
 
 /** ¿Se está escribiendo en un campo? Con el teclado abierto el botón estorba, así que se esconde. */
@@ -281,6 +270,11 @@ export function RexCorner({
     setOpen(true);
   };
   openPanelRef.current = openPanel;
+  /** El recorrido por la app: el panel se cierra y no vuelve solo. */
+  const startTour = () => {
+    setOpen(false);
+    rexBus.emit('tour');
+  };
   /** De la respuesta de Rex a la vista de inicio (la sugerencia del momento y las teselas). */
   const backToHome = () => {
     setAnswer(null);
@@ -291,6 +285,10 @@ export function RexCorner({
   const send = (text: string) => {
     const value = text.trim();
     if (!value || !ask) return;
+    if (/ens[eé][nñ]ame\s+(la\s+)?(app|aplicaci[oó]n)/i.test(value)) {
+      startTour();
+      return;
+    }
     const result = ask(value);
     if (result === 'close') {
       // Ya hizo lo pedido (abrió un módulo o llevó a otra pestaña): el panel se va y vuelve al cerrarse lo abierto.
@@ -398,7 +396,11 @@ export function RexCorner({
                 <FlaskConical size={14} aria-hidden="true" />
                 RexLab
               </span>
-              <button onClick={dismiss} aria-label="Cerrar a Rex" className="ml-auto flex h-8 w-8 items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-white/10 hover:text-white">
+              <button type="button" onClick={startTour} data-testid="rex-tour-start" className="ml-auto flex h-8 items-center gap-1.5 rounded-full border border-brand-border px-3 text-xs font-semibold text-neutral-200 transition-colors hover:border-white/30 hover:bg-white/5">
+                <GraduationCap size={14} aria-hidden="true" />
+                Enséñame la app
+              </button>
+              <button onClick={dismiss} aria-label="Cerrar a Rex" className="flex h-8 w-8 items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-white/10 hover:text-white">
                 <X size={16} />
               </button>
             </div>

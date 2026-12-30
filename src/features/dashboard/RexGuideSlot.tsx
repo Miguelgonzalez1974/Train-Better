@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useClockActive } from '../../lib/clockState';
+import { rexVoice } from '../../lib/rexVoice';
+import { useBlockingOverlay } from '../../lib/useBlockingOverlay';
 import { RexMascot } from '../objetivos/RexMascot';
-import { useBlockingOverlay } from './RexCorner';
 import { GUIDE_TEXT, type GuideId } from './rexGuide';
 
 /** Lo que tarda en salir, para que la pantalla se haya asentado. */
@@ -29,7 +30,8 @@ export function RexGuide({ id, onArrive, onGo, onLeave }: { id: GuideId; onArriv
     if (here || blocked || clock) return;
     const timer = window.setTimeout(() => {
       const box = slot.current?.getBoundingClientRect();
-      if (!box || box.top < 0 || box.top + SLOT_PX > window.innerHeight - NAV_PX) return;
+      if (!box || box.top < 0 || box.top + SLOT_PX > window.innerHeight - NAV_PX || rexVoice.recently('toured')) return;
+      rexVoice.mark('guided');
       setHere(true);
       onArrive();
     }, SETTLE_MS);

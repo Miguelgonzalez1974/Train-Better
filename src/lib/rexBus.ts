@@ -12,7 +12,9 @@ export type RexBusEvent =
   /** Nutrición: abrir el peso corporal. */
   | 'nutri-weight'
   /** Abrir el panel de Rex con todas sus opciones (el botón «Adaptar» de la barra de la sesión). */
-  | 'open-rex';
+  | 'open-rex'
+  /** El recorrido de Rex por la app («Enséñame la app»). */
+  | 'tour';
 
 type Listener = (payload?: string) => void;
 const listeners = new Map<RexBusEvent, Set<Listener>>();

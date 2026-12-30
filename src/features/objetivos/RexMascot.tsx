@@ -5,7 +5,7 @@ export type RexMood = 'idle' | 'think' | 'happy' | 'lift';
  * `think` mira de lado y la antena late, `happy` cierra los ojos sonriendo y `lift` levanta una barra con los brazos en alto.
  * Solo es dibujo: no lleva texto ni decide nada. Usa los colores del tema, así que se ve bien en claro y en oscuro.
  */
-export function RexMascot({ size = 56, mood = 'idle', className = '' }: { size?: number; mood?: RexMood; className?: string }) {
+export function RexMascot({ size = 56, mood = 'idle', className = '', point }: { size?: number; mood?: RexMood; className?: string; /** Levanta un brazo y mira hacia lo que enseña. */ point?: 'up' | 'down' }) {
   const happy = mood === 'happy' || mood === 'lift';
   return (
     <svg
@@ -32,7 +32,7 @@ export function RexMascot({ size = 56, mood = 'idle', className = '' }: { size?:
         ) : (
           <g className="stroke-brand-neon" strokeWidth={6} strokeLinecap="round" fill="none">
             <line x1="38" y1="104" x2="26" y2="122" />
-            <line x1="82" y1="104" x2="94" y2="122" />
+            <line x1="82" y1="104" x2={point ? 110 : 94} y2={point === 'up' ? 72 : point === 'down' ? 116 : 122} />
           </g>
         )}
         <line x1="60" y1="34" x2="60" y2="24" className="stroke-brand-neon" strokeWidth={3} strokeLinecap="round" />
@@ -52,7 +52,7 @@ export function RexMascot({ size = 56, mood = 'idle', className = '' }: { size?:
             <path d="M67 69 Q74 58 81 69" />
           </g>
         ) : (
-          <g className={mood === 'think' ? 'translate-x-1' : ''}>
+          <g className={point === 'up' ? 'translate-x-1 -translate-y-1' : point === 'down' ? 'translate-x-1 translate-y-1' : mood === 'think' ? 'translate-x-1' : ''}>
             <circle cx="46" cy="66" r="6" className="fill-white [transform-box:fill-box] origin-center animate-rex-blink motion-reduce:animate-none" />
             <circle cx="74" cy="66" r="6" className="fill-white [transform-box:fill-box] origin-center animate-rex-blink motion-reduce:animate-none" />
           </g>

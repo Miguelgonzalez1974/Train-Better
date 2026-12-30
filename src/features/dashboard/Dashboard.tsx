@@ -1115,7 +1115,7 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
         El estado del día: el check-in (el primer gesto de la mañana: al contestar se fija el objetivo de esfuerzo y se
         rehace la sesión) y los dos anillos, esfuerzo y preparación. Tocar un número le pregunta a Rex de dónde sale.
       */}
-      <div {...swipe} className="touch-pan-y">
+      <div {...swipe} className="touch-pan-y" data-tour="aros">
       <DayRing
         strain={shown.strain}
         energy={dayEnergy}
