@@ -204,7 +204,6 @@ export function DiarioView({ shared, iso, onChangeIso }: DiarioViewProps) {
             ? 'Ya llevas lo que te toca de proteína e hidratos.'
             : `Te faltan ${missing.protein} g de proteína y ${missing.carbs} g de hidratos. Cuéntame lo que comas y lo apunto.`
         }
-        stats={`Proteína ${Math.round(done.protein)} de ${objective.protein} g · Hidratos ${Math.round(done.carbs)} de ${objective.carbs} g`}
         actions={[{ label: 'He comido…', target: 'nutri-comido' }]}
         onAction={(target) => {
           if (target !== 'nutri-comido') return;

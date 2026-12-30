@@ -69,7 +69,10 @@ export function SessionSummaryCard({
             <span className="absolute -top-1 h-4 w-4 -translate-x-1/2 rounded-full border-[3px] border-brand-bg bg-white" style={{ left: pct(planned) }} />
           </div>
           <div className="mt-1.5 flex justify-between text-[10px]">
-            <span className="text-neutral-500">Esfuerzo previsto</span>
+            <span className="text-neutral-500">
+              Esfuerzo previsto
+              {target && planned > target.high && <span className="font-semibold text-warn"> · se pasa {Math.round(planned - target.high)}</span>}
+            </span>
             {target && (
               <span className={inside ? 'text-good' : 'text-neutral-400'}>
                 tu objetivo {Math.round(target.low)}–{Math.round(target.high)}

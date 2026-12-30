@@ -92,7 +92,7 @@ import {
 import { RexSupport } from './RexSupport';
 import type { SupportAction, SupportEffect } from './rexSupportFlow';
 import { RexCorner } from '../dashboard/RexCorner';
-import { dismissSuggestion, dockStats, loadRexMemory, pickRexSuggestion, saveRexMemory, wasTyped, withTyped, type RexMemory, type RexTarget } from '../dashboard/rexDashboard';
+import { dismissSuggestion, loadRexMemory, pickRexSuggestion, saveRexMemory, wasTyped, withTyped, type RexMemory, type RexTarget } from '../dashboard/rexDashboard';
 import { buildPlanRexSuggestions } from './rexPlan';
 import { CompanionCard, pickCompanionProgram } from './CompanionCard';
 import { CompanionRecover } from './CompanionRecover';
@@ -1683,20 +1683,17 @@ export function Planificacion({ onNavigateToObjetivos }: PlanificacionProps) {
           </div>
         </div>
         {!editMode && !reviewMode && <SessionTabs tab={tab} count={ownCount} onChange={setTab} />}
-        {/* Rex, en la esquina, cuenta el estado del día en una frase (semáforo, esfuerzo previsto, dureza, competición, molestias, perfil) y
-            avisa de lo que el coach tiene para ti; sus botones (He acabado la sesión, Por qué, ¿Cambiar algo?) salen en el globo y en su panel.
-            Las casillas con todo el detalle quedan detrás de «Por qué». */}
+        {/* Rex, en la esquina: al tocarlo cuenta el estado del día (semáforo, dureza, competición, molestias, perfil) y lo que el coach
+            tiene para ti, con sus botones (He acabado la sesión, Por qué, ¿Cambiar algo?). Las casillas con el detalle quedan tras «Por qué». */}
         {showRexBar && !reviewMode && (
           <RexCorner
             raised={showSessionBar || showRecoverBar}
-            speak
             screen="planificacion"
             tileContext={{
               session: session.isRestDay ? 'rest' : alreadyCompletedToday ? 'done' : todayWorkLog.length > 0 ? 'in-progress' : 'pending',
               tired: session.dayLight ? feltLight(session.dayLight) !== 'verde' : false,
               pain: activePainFlags.length > 0,
             }}
-            dock={{ stats: dockStats({ low: strainTarget?.low ?? null, high: strainTarget?.high ?? null, real: null, planned: plannedStrain?.strain ?? null }) }}
             suggestion={rexPick.current}
             waiting={rexPick.waiting}
             typedAlready={wasTyped(rexMemory, rexPick.current.id, todayIso)}

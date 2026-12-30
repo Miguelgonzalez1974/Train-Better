@@ -6,7 +6,7 @@ import type { RexAction, RexSuggestion, RexTarget } from './rexDashboard';
 
 /**
  * El Rex de las pantallas que no llevan su propia cola de sugerencias (Nutrición, Objetivos, Planificación sin sesión): el mismo Rex, en el
- * mismo sitio y con el mismo globo fijo plegable, con una frase y, si hace falta, un botón. Dentro de RexLab solo enseña esa frase y su
+ * mismo sitio, con una frase y, si hace falta, un botón. Dentro de RexLab solo enseña esa frase y su
  * botón; el lab propio de cada pantalla llegará aparte.
  */
 export function ScreenRex({
@@ -15,7 +15,6 @@ export function ScreenRex({
   text,
   tone = 'info',
   mood = 'idle',
-  stats = null,
   actions = [],
   onAction,
   ask,
@@ -32,8 +31,6 @@ export function ScreenRex({
   text: string;
   tone?: NonNullable<RexSuggestion['tone']>;
   mood?: RexSuggestion['mood'];
-  /** Una línea de cifras bajo la frase. */
-  stats?: string | null;
   actions?: RexAction[];
   onAction?: (target: RexTarget) => void;
   /** La caja de RexLab de esta pantalla, sus atajos y sus opciones. */
@@ -45,7 +42,6 @@ export function ScreenRex({
   const suggestion: RexSuggestion = { id, priority: 50, lead, text: `${lead} ${text}`, tone, mood, actions, dismissible: false };
   return (
     <RexCorner
-      speak={false}
       ask={ask}
       lab={lab}
       hints={hints}
@@ -53,7 +49,6 @@ export function ScreenRex({
       tileContext={tileContext}
       returnsToPanel={false}
       showDate={false}
-      dock={{ stats }}
       suggestion={suggestion}
       waiting={0}
       typedAlready

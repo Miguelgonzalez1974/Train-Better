@@ -42,6 +42,7 @@ export function DayRows({
   tests,
   onSkipSession,
   onRecoverSession,
+  plannedInRing,
   sessionSkipped = false,
 }: {
   isToday: boolean;
@@ -90,6 +91,7 @@ export function DayRows({
   onSkipSession?: () => void;
   /** «Hacerla» en la tarjeta de una sesión apartada. */
   onRecoverSession?: () => void;
+  plannedInRing?: boolean;
   /** La sesión de recuperación de hoy está dejada de lado: su minitarjeta no sale. */
   sessionSkipped?: boolean;
 }) {
@@ -136,7 +138,7 @@ export function DayRows({
       )}
       {sleep}
       {checkin}
-      {!hideCard && <SessionCard model={card} energy={sessionEnergy} onOpenPlan={onNavigateToPlanificacion} onOpenDone={onOpenDone} quiet={Boolean(checkin)} onSkip={onSkipSession} onRecover={onRecoverSession} />}
+      {!hideCard && <SessionCard model={card} energy={sessionEnergy} onOpenPlan={onNavigateToPlanificacion} onOpenDone={onOpenDone} quiet={Boolean(checkin)} onSkip={onSkipSession} onRecover={onRecoverSession} plannedInRing={plannedInRing} />}
       <ActivityList rows={rows} onEdit={onEditDay} suggestion={suggestion} pulse={loose} after={
           recovery || nutrition || tests ? (
             <>

@@ -59,19 +59,18 @@ const LOAD_WORD: Record<'baja' | 'optima' | 'moderada' | 'alta', string> = { baj
 
 const joinAnd = (items: string[]) => (items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} y ${items[items.length - 1]}`);
 
-/** "La sesión (~6) encaja con tu objetivo (5–7)." */
-function fitClause(fit: DayAdviceInput['fit'], target: DayAdviceInput['target'], withProgram = false): string {
+/** «La sesión encaja con tu objetivo.» Sin cifras: el previsto y el objetivo ya están bajo el aro del esfuerzo. */
+function fitClause(fit: DayAdviceInput['fit'], withProgram = false): string {
   if (!fit) return '';
-  const range = `${target.low}–${target.high}`;
   // Con el programa de fuerza de hoy sumado, se dice: el aviso de «se pasa» es de macro + programa, y las salidas son quitar algo del macro o aplazar el programa.
   if (withProgram) {
-    if (fit.kind === 'se-pasa') return `Con el programa de fuerza de hoy llegas a ~${fit.planned}, ${fit.diff} por encima de tu objetivo (${range}): quita el accesorio o aplaza el programa.`;
-    if (fit.kind === 'dentro') return `La sesión y el programa de fuerza (~${fit.planned}) encajan con tu objetivo (${range}).`;
-    return `La sesión y el programa de fuerza (~${fit.planned}) te dejan margen sobre tu objetivo (${range}).`;
+    if (fit.kind === 'se-pasa') return 'Con el programa de fuerza de hoy te pasas de tu objetivo: quita el accesorio o aplaza el programa.';
+    if (fit.kind === 'dentro') return 'La sesión y el programa de fuerza encajan con tu objetivo.';
+    return 'La sesión y el programa de fuerza te dejan margen sobre tu objetivo.';
   }
-  if (fit.kind === 'dentro') return `La sesión (~${fit.planned}) encaja con tu objetivo (${range}).`;
-  if (fit.kind === 'se-pasa') return `La sesión (~${fit.planned}) se pasa ${fit.diff} de tu objetivo (${range}): puedes ajustarla.`;
-  return `La sesión (~${fit.planned}) te deja margen sobre tu objetivo (${range}).`;
+  if (fit.kind === 'dentro') return 'La sesión encaja con tu objetivo.';
+  if (fit.kind === 'se-pasa') return 'La sesión se pasa de tu objetivo: puedes ajustarla.';
+  return 'La sesión te deja margen sobre tu objetivo.';
 }
 
 const sentence = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(' ');
@@ -97,7 +96,7 @@ export function dayAdvice(input: DayAdviceInput): DayAdvice {
   }
   // Lo que tú has decidido manda: si marcaste el día como descanso, el consejo es descansar.
   if (restMarked && !session?.skipped) return { lead: 'Hoy descansas.', reason: 'Lo marcaste como descanso: descansar bien también suma para mañana.', tone: 'info', icon: 'moon' };
-  const fitText = fitClause(fit, target, input.withProgram);
+  const fitText = fitClause(fit, input.withProgram);
   const comp = session?.competition;
   const light = session?.dayLight ?? null;
 
@@ -169,7 +168,8 @@ export function dayAdvice(input: DayAdviceInput): DayAdvice {
   if (light?.color === 'verde') {
     const push = !comp && session.mesocycleWeek !== 4;
     const why = withStop(`Preparación ${prep ?? '—'} %${loadZone === 'optima' || loadZone === 'baja' ? ` y carga ${LOAD_WORD[loadZone]}` : ''}`);
-    return { lead: push ? 'Buen día para apretar.' : 'Llegas bien: a por la sesión.', reason: sentence(why, fitText), tone: 'good', icon: push ? 'bolt' : 'check' };
+    // La preparación ya está en su aro: solo se dice si no hay nada que contar de la sesión.
+    return { lead: push ? 'Buen día para apretar.' : 'Llegas bien: a por la sesión.', reason: fitText || why, tone: 'good', icon: push ? 'bolt' : 'check' };
   }
 
   // Sin semáforo (aún sin check-in): solo hay carga y una preparación estimada.

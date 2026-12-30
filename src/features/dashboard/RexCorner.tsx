@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState, type ComponentProps } from 'react';
-import { ChevronDown, ChevronLeft, ChevronUp, FlaskConical, Keyboard, Mic, MicOff, MousePointerClick, Send, X, type LucideIcon } from 'lucide-react';
+import { ChevronLeft, FlaskConical, Keyboard, Mic, MicOff, Send, X, type LucideIcon } from 'lucide-react';
 import { createRecognizer, getSpeechCtor, numberWordsToDigits, speechProblem, type Recognizer, type SpeechProblem } from '../../lib/speech';
 import { RexMascot } from '../objetivos/RexMascot';
 import { RexBar } from './RexBar';
 import type { AskAnswer } from './rexAsk';
 import { toLocalIsoDate } from '../../engine/periodization';
 import { appNav } from '../../lib/appNav';
-import { useClockActive } from '../../lib/clockState';
 import { handoff } from '../../lib/handoff';
 import { rexBus } from '../../lib/rexBus';
 import type { TabId } from '../shell/navItems';
@@ -28,9 +27,6 @@ const slug = (s: string): string =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '');
 
-/** Cuánto se queda el globo de la esquina antes de recogerse solo (la pista de los aros no se recoge: se queda hasta que se toca un aro). */
-const BUBBLE_MS = 9000;
-
 const LEAD_COLOR: Record<NonNullable<RexSuggestion['tone']>, string> = {
   good: 'rgb(var(--c-state-good))',
   mid: 'rgb(var(--c-state-mid))',
@@ -38,25 +34,6 @@ const LEAD_COLOR: Record<NonNullable<RexSuggestion['tone']>, string> = {
   info: 'rgb(var(--c-state-cool))',
   gold: 'rgb(var(--c-brand-gold))',
 };
-
-const DOCK_DAY_KEY = 'tb-rex-dock-day';
-
-/** El globo fijo de Rex sale entero la primera vez del día; el resto del día arranca plegado a una línea (se despliega con la flecha). */
-function dockSeenToday(): boolean {
-  try {
-    return typeof window !== 'undefined' && window.localStorage.getItem(DOCK_DAY_KEY) === toLocalIsoDate(new Date());
-  } catch {
-    return false;
-  }
-}
-
-function markDockSeen(): void {
-  try {
-    window.localStorage.setItem(DOCK_DAY_KEY, toLocalIsoDate(new Date()));
-  } catch {
-    /* sin almacenamiento: saldrá entero cada vez */
-  }
-}
 
 /** Una opción de RexLab de la pantalla: abre algo (onClick) o hace una pregunta ahí mismo (sk). */
 export interface LabItem {
@@ -77,12 +54,23 @@ export interface LabSection {
 
 const NAV_TARGET: Partial<Record<RexTarget, TabId>> = { 'ir-dashboard': 'dashboard', 'ir-planificacion': 'planificacion', 'ir-nutricion': 'nutricion', 'ir-objetivos': 'objetivos' };
 
-/** Lo que Rex ya ha dicho en un globo durante esta visita a la app: cambiar de pestaña no lo repite. */
-const spoken = new Set<string>();
+/** Lo que la pantalla ya está enseñando (la frase del día, el cierre, el estado de la sesión): no es una novedad y no enciende el punto. */
+const ON_SCREEN = new Set(['quiet', 'consejo', 'cierre', 'plan-estado', 'plan-completada', 'plan-descanso', 'plan-editando']);
+/** Lo que Rex tenía que contar y ya has abierto hoy, para que el punto no se quede encendido. */
+const SEEN_KEY = 'tb-rex-seen';
 
-/** ¿Hay algo que merezca un punto en el botón? Lo urgente (check-in, revisión, cierre…) o un aviso sin ver. */
-export function cornerNeedsAttention(suggestion: RexSuggestion, dots: RexTarget[]): boolean {
-  return dots.length > 0 || (suggestion.id !== 'quiet' && suggestion.priority >= 80);
+function seenToday(): string[] {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(SEEN_KEY) ?? 'null') as { day: string; ids: string[] } | null;
+    return saved && saved.day === toLocalIsoDate(new Date()) ? saved.ids : [];
+  } catch {
+    return [];
+  }
+}
+
+/** ¿Hay algo que merezca un punto en el botón? Lo urgente que aún no has abierto (check-in, revisión…) o un módulo con aviso. */
+export function cornerNeedsAttention(suggestion: RexSuggestion, dots: RexTarget[], seen: string[] = []): boolean {
+  return dots.length > 0 || (!ON_SCREEN.has(suggestion.id) && !seen.includes(suggestion.id) && suggestion.priority >= 80);
 }
 
 /** ¿Hay una ventana encima (la tarjeta de la mañana, un modal)? El globo espera a que se cierre para no gastarse sin que lo veas. */
@@ -115,14 +103,11 @@ function useTyping(): boolean {
 }
 
 /**
- * Rex en la esquina, siempre a mano: un botón flotante abajo a la derecha que, al abrir la pantalla, dice en un globo lo más
- * importante (el consejo del día, el check-in pendiente…) con su botón de acción, y se recoge solo. Al tocarlo se abre un panel desde
- * abajo con su frase y atajos y las otras cosas que tiene que contar.
+ * Rex en la esquina, siempre a mano: un botón flotante abajo a la derecha, sin globo encima de la pantalla. Cuando tiene algo nuevo que
+ * contar le sale un punto; al tocarlo se abre un panel desde abajo con su frase, sus atajos y las otras cosas que tiene.
  * Qué decir y qué recordar viene de `rexDashboard.ts`; esto solo lo dibuja.
  */
 export function RexCorner({
-  speak,
-  hint,
   returnsToPanel = true,
   dots = [],
   showDate = true,
@@ -130,7 +115,6 @@ export function RexCorner({
   ask,
   lab,
   hints,
-  dock = null,
   screen = 'dashboard',
   tileContext,
   openWith = null,
@@ -142,10 +126,6 @@ export function RexCorner({
   screen?: RexScreen;
   /** Cómo está el momento (la sesión de hoy, si llegas cansado, si hay una molestia) para colocar los atajos. */
   tileContext?: Partial<Omit<TileContext, 'screen' | 'hour'>>;
-  /** El globo de la esquina puede hablar solo (hoy sí; mirando un día pasado, no). */
-  speak: boolean;
-  /** Una pista que va antes que cualquier otra cosa (p. ej. «Toca un aro…») y se queda hasta que ya no hace falta; null si no hay. */
-  hint?: { lead: string; text: string } | null;
   /** Lo que se abre desde el panel (una ventana) devuelve al panel al cerrarse: solo en el Dashboard. */
   returnsToPanel?: boolean;
   /** Avisos sin ver: ponen un punto en el botón de Rex. */
@@ -159,12 +139,6 @@ export function RexCorner({
   lab?: LabSection[];
   /** Frases que Rex entiende y que no tienen botón, para enseñarlas rotando en el hueco de la caja («Prueba: «tengo 30 minutos»»). */
   hints?: readonly string[];
-  /**
-   * El globo fijo de la pantalla: Rex dice siempre aquí su frase del momento (estado del día y qué hacer), con una línea de cifras (`stats`),
-   * una pista opcional (`tip`), el botón de su primera acción y el botón «RexLab». Se pliega con la flechita a una sola línea, pero no se
-   * quita. null = sin globo fijo (solo el globo que sale un rato).
-   */
-  dock?: { stats?: string | null; tip?: string | null; startFolded?: boolean } | null;
 }) {
   const [open, setOpen] = useState(false);
   // Los atajos que el atleta fija o esconde: se recuerdan en este dispositivo, para todas las pantallas.
@@ -195,12 +169,7 @@ export function RexCorner({
     const t = window.setInterval(() => setHintIdx((i) => (i + 1) % hints.length), 4000);
     return () => window.clearInterval(t);
   }, [open, hints]);
-  const [bubble, setBubble] = useState(false);
-  // Plegado si ya salió entero hoy o si la pantalla ya tiene su propio bloque grande (el check-in) y el globo solo lo taparía.
-  const [folded, setFolded] = useState(() => dockSeenToday() || Boolean(dock?.startFolded));
-  const toggleFold = () => setFolded((v) => !v);
   const blocked = useBlockingOverlay();
-  const clockActive = useClockActive();
   const typingInField = useTyping();
   // Lo que se abre desde el panel (una ventana) devuelve al panel al cerrarse. Solo en el Dashboard: en las demás pantallas el panel no vuelve solo.
   const returns = returnsToPanel;
@@ -235,41 +204,6 @@ export function RexCorner({
     run();
   };
   const { suggestion } = bar;
-  const quiet = suggestion.id === 'quiet';
-  // Si el globo ya dijo la pista, la sugerencia que había entonces no vuelve a salir en esta visita (sería ruido tras tocar un aro).
-  const hintedOver = useRef<string | null>(null);
-  const hinting = Boolean(hint);
-  if (hinting) hintedOver.current = suggestion.id;
-  const suppressed = !hinting && hintedOver.current === suggestion.id;
-  const key = `${suggestion.id}|${suggestion.text}`;
-
-  // El globo sale cuando Rex tiene algo que decir y se recoge solo; no sale con el panel abierto, con una ventana encima, con la frase
-  // tranquila ni si ya lo dijo en esta visita. La pista de los aros no se recoge sola.
-  useEffect(() => {
-    const talks = Boolean(dock) || hinting || (speak && !quiet && !suppressed && !spoken.has(key));
-    // Con el reloj del entreno abierto o en marcha Rex se queda en su botón: no compite con él.
-    if (!talks || open || blocked || clockActive) {
-      setBubble(false);
-      return;
-    }
-    setBubble(true);
-    if (hinting || dock) return;
-    const timer = window.setTimeout(() => {
-      spoken.add(key);
-      setBubble(false);
-    }, BUBBLE_MS);
-    return () => window.clearTimeout(timer);
-  }, [hinting, dock !== null, speak, quiet, suppressed, open, blocked, clockActive, key]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Cuando el globo fijo se ha visto de verdad (no con una ventana encima), el día queda marcado: el resto de entradas lo abren plegado.
-  useEffect(() => {
-    if (bubble && dock) markDockSeen();
-  }, [bubble, dock !== null]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const said = hint ?? { lead: suggestion.lead && suggestion.text.startsWith(suggestion.lead) ? suggestion.lead : '', text: '' };
-  const leadLen = said.lead.length;
-  const bubbleText = hint ? hint.text : suggestion.text.slice(leadLen);
-  const bubbleAction = hint ? null : (suggestion.actions[0] ?? null);
 
   /** El atleta cierra RexLab (X, fuera o Escape). Irse a abrir un módulo es `leave`, que vuelve al cerrarlo. */
   const dismiss = () => setOpen(false);
@@ -316,12 +250,23 @@ export function RexCorner({
     : [];
   const panelTiles = [...labTiles, ...globalTiles];
 
-  const attention = cornerNeedsAttention(suggestion, dots);
+  const [seen, setSeen] = useState(seenToday);
+  const attention = cornerNeedsAttention(suggestion, dots, seen);
+  const markSeen = () => {
+    if (seen.includes(suggestion.id)) return;
+    const next = [...seenToday(), suggestion.id];
+    try {
+      window.localStorage.setItem(SEEN_KEY, JSON.stringify({ day: toLocalIsoDate(new Date()), ids: next }));
+    } catch {
+      /* sin almacenamiento, el punto vuelve al recargar */
+    }
+    setSeen(next);
+  };
   const openPanelRef = useRef<() => void>(() => {});
   // «Adaptar» de la barra de la sesión abre el panel con todas las opciones.
   useEffect(() => rexBus.on('open-rex', () => openPanelRef.current()), []);
   const openPanel = () => {
-    if (!hinting) spoken.add(key);
+    markSeen();
     setAnswer(null);
     setTopic(null);
     setQuestion('');
@@ -418,111 +363,15 @@ export function RexCorner({
     <>
       {!open && !typingInField && (
         <div
-          className={`pointer-events-none fixed z-30 flex items-end gap-2 md:right-6 ${
-            dock ? 'left-3 right-3 flex-row justify-end md:left-auto md:w-[26rem]' : 'right-3 flex-col'
-          } ${raised ? 'bottom-[calc(12.5rem+env(safe-area-inset-bottom))] md:bottom-[8.5rem]' : 'bottom-[calc(5rem+env(safe-area-inset-bottom))] md:bottom-6'}`}
+          className={`pointer-events-none fixed right-3 z-30 md:right-6 ${raised ? 'bottom-[calc(12.5rem+env(safe-area-inset-bottom))] md:bottom-[8.5rem]' : 'bottom-[calc(5rem+env(safe-area-inset-bottom))] md:bottom-6'}`}
         >
-          {bubble && dock && (
-            <div
-              role="region"
-              aria-label="Rex dice"
-              className="pointer-events-auto relative min-w-0 flex-1 animate-section-in rounded-2xl rounded-br-md border border-white/20 bg-brand-surface py-2.5 pl-3.5 pr-10 text-left shadow-xl shadow-black/40 motion-reduce:animate-none"
-            >
-              <button
-                onClick={toggleFold}
-                aria-label={folded ? 'Desplegar a Rex' : 'Plegar a Rex'}
-                aria-expanded={!folded}
-                className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-white/10 hover:text-white"
-              >
-                {folded ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
-              </button>
-              {folded ? (
-                <button onClick={toggleFold} aria-label="Desplegar a Rex" className="block w-full text-left">
-                  <p className="truncate text-[13px] leading-snug text-neutral-100">
-                    {suggestion.lead && suggestion.text.startsWith(suggestion.lead) && (
-                      <strong className="font-bold" style={{ color: LEAD_COLOR[suggestion.tone ?? 'info'] }}>
-                        {suggestion.lead}
-                      </strong>
-                    )}
-                    {suggestion.lead && suggestion.text.startsWith(suggestion.lead) ? suggestion.text.slice(suggestion.lead.length) : suggestion.text}
-                  </p>
-                </button>
-              ) : (
-                <>
-                  <p className="text-[13px] leading-snug text-neutral-100">
-                    {suggestion.lead && suggestion.text.startsWith(suggestion.lead) && (
-                      <strong className="font-bold" style={{ color: LEAD_COLOR[suggestion.tone ?? 'info'] }}>
-                        {suggestion.lead}
-                      </strong>
-                    )}
-                    {suggestion.lead && suggestion.text.startsWith(suggestion.lead) ? suggestion.text.slice(suggestion.lead.length) : suggestion.text}
-                  </p>
-                  {dock.stats && <p className="num mt-1 text-xs font-medium text-neutral-400">{dock.stats}</p>}
-                  {dock.tip && (
-                    <p className="mt-1.5 flex items-start gap-1.5 border-t border-white/10 pt-1.5 text-[11.5px] leading-snug text-neutral-400">
-                      <MousePointerClick size={13} aria-hidden="true" className="mt-px shrink-0 text-good" />
-                      <span>{dock.tip}</span>
-                    </p>
-                  )}
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
-                    {bubbleAction && (
-                      <button
-                        onClick={() => (bubbleAction.ask && ask ? (setOpen(true), send(bubbleAction.ask)) : bar.onAction(bubbleAction.target))}
-                        className="rounded-full bg-brand-orange px-3.5 py-1.5 text-xs font-semibold text-black transition-colors hover:bg-brand-orange-dark"
-                      >
-                        {bubbleAction.label}
-                      </button>
-                    )}
-                    <button
-                      onClick={openPanel}
-                      className="flex items-center gap-1.5 rounded-full border border-brand-border px-3 py-1.5 text-xs font-semibold text-neutral-100 transition-colors hover:border-white/30 hover:bg-white/5"
-                    >
-                      <FlaskConical size={14} aria-hidden="true" />
-                      RexLab
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
-          )}
-          {bubble && !dock && (
-            <div
-              className="pointer-events-auto relative max-w-[min(18rem,calc(100vw-7rem))] animate-section-in rounded-2xl rounded-br-md border border-white/20 bg-brand-surface py-2.5 pl-3.5 pr-3.5 text-left shadow-xl shadow-black/40 motion-reduce:animate-none"
-            >
-              <button onClick={openPanel} aria-label="Rex tiene algo que decirte: abrir" className="block w-full text-left">
-                <p className="line-clamp-4 text-[13px] leading-snug text-neutral-100">
-                  {leadLen > 0 && (
-                    <strong className="font-bold" style={{ color: hint ? LEAD_COLOR.good : LEAD_COLOR[suggestion.tone ?? 'info'] }}>
-                      {said.lead}
-                    </strong>
-                  )}
-                  {bubbleText}
-                </p>
-              </button>
-              {bubbleAction && (
-                <button
-                  onClick={() => {
-                    spoken.add(key);
-                    setBubble(false);
-                    if (bubbleAction.ask && ask) {
-                      setOpen(true);
-                      send(bubbleAction.ask);
-                    } else bar.onAction(bubbleAction.target);
-                  }}
-                  className="mt-2 rounded-full bg-brand-orange px-3.5 py-1.5 text-xs font-semibold text-black transition-colors hover:bg-brand-orange-dark"
-                >
-                  {bubbleAction.label}
-                </button>
-              )}
-            </div>
-          )}
           <button
             onClick={openPanel}
             aria-label="Hablar con Rex (RexLab)"
             aria-haspopup="dialog"
-            className="pointer-events-auto relative flex h-[72px] w-[72px] shrink-0 items-center justify-center rounded-full border border-white/20 bg-brand-surface shadow-xl shadow-black/40 transition-transform duration-200 active:scale-95"
+            className="pointer-events-auto relative flex h-[72px] w-[72px] items-center justify-center rounded-full border border-white/20 bg-brand-surface shadow-xl shadow-black/40 transition-transform duration-200 active:scale-95"
           >
-            <RexMascot size={56} mood={bubble ? suggestion.mood : 'idle'} />
+            <RexMascot size={56} mood={attention ? suggestion.mood : 'idle'} />
             {attention && <span className="absolute right-1 top-1 h-3.5 w-3.5 rounded-full bg-brand-orange ring-2 ring-brand-bg" aria-label="Hay algo sin ver" />}
           </button>
         </div>
@@ -712,7 +561,7 @@ export function RexCorner({
             <RexBar
               {...bar}
               showDate={showDate}
-              // El globo ya la había dicho (o el panel se abre a pedido): sale entera, sin volver a escribirse.
+              // El panel se abre a pedido: la frase sale entera, sin escribirse letra a letra.
               typedAlready
               onAction={(target, askText) => {
                 // Un botón que es una frase (el seguimiento de una molestia, acortar a tus minutos): se le dice a Rex ahí mismo.

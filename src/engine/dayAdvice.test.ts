@@ -21,17 +21,17 @@ const advise = (over: Partial<DayAdviceInput>) => dayAdvice({ ...base, ...over }
 describe('con el programa de fuerza de hoy sumado', () => {
   it('si se pasa, lo dice con el programa y da las dos salidas', () => {
     const a = advise({ withProgram: true, fit: { kind: 'se-pasa', planned: 78, diff: 12 }, target: { low: 45, high: 66 } });
-    expect(a.reason).toContain('Con el programa de fuerza de hoy llegas a ~78, 12 por encima de tu objetivo (45–66)');
+    expect(a.reason).toContain('Con el programa de fuerza de hoy te pasas de tu objetivo');
     expect(a.reason).toContain('quita el accesorio o aplaza el programa');
   });
 
   it('si encaja o deja margen, también habla de la sesión y el programa', () => {
-    expect(advise({ withProgram: true, fit: { kind: 'dentro', planned: 60, diff: 0 } }).reason).toContain('La sesión y el programa de fuerza (~60) encajan');
-    expect(advise({ withProgram: true, fit: { kind: 'se-queda-corta', planned: 30, diff: 10 } }).reason).toContain('La sesión y el programa de fuerza (~30) te dejan margen');
+    expect(advise({ withProgram: true, fit: { kind: 'dentro', planned: 60, diff: 0 } }).reason).toContain('La sesión y el programa de fuerza encajan');
+    expect(advise({ withProgram: true, fit: { kind: 'se-queda-corta', planned: 30, diff: 10 } }).reason).toContain('La sesión y el programa de fuerza te dejan margen');
   });
 
   it('sin el programa sumado, el texto de siempre', () => {
-    expect(advise({ fit: { kind: 'se-pasa', planned: 78, diff: 12 }, target: { low: 45, high: 66 } }).reason).toContain('La sesión (~78) se pasa 12 de tu objetivo (45–66): puedes ajustarla.');
+    expect(advise({ fit: { kind: 'se-pasa', planned: 78, diff: 12 }, target: { low: 45, high: 66 } }).reason).toContain('La sesión se pasa de tu objetivo: puedes ajustarla.');
   });
 });
 
@@ -95,7 +95,7 @@ describe('el consejo del día', () => {
     const a = advise({});
     expect(a.lead).toBe('Entrena como está previsto.');
     expect(a.tone).toBe('good');
-    expect(a.reason).toContain('La sesión (~5) encaja con tu objetivo (4–6).');
+    expect(a.reason).toBe('La sesión encaja con tu objetivo.');
   });
 
   it('el semáforo verde aprieta salvo en descarga o cerca de competir', () => {
@@ -103,6 +103,13 @@ describe('el consejo del día', () => {
     expect(advise({ session: session({ dayLight: green }), prep: 78 }).lead).toBe('Buen día para apretar.');
     expect(advise({ session: session({ dayLight: green, mesocycleWeek: 4 }), prep: 78 }).lead).toBe('Llegas bien: a por la sesión.');
     expect(advise({ session: session({ dayLight: green, competition: comp({ phase: 'pico' }) }), prep: 78 }).lead).toBe('Llegas bien: a por la sesión.');
+  });
+
+  it('la frase no repite cifras: la preparación y el esfuerzo ya están en sus aros', () => {
+    const green = session({ dayLight: { color: 'verde', reasons: ['Preparación 100 %'] } });
+    expect(advise({ session: green, prep: 100, fit: { kind: 'se-queda-corta', planned: 60, diff: 10 } }).reason).toBe('La sesión te deja margen sobre tu objetivo.');
+    // Sin nada que contar de la sesión, queda el porqué del semáforo.
+    expect(advise({ session: green, prep: 100, fit: null }).reason).toContain('Preparación 100 %');
   });
 
   it('el semáforo ámbar baja el ritmo y cuenta por qué; el rojo manda recuperar', () => {
@@ -156,7 +163,7 @@ describe('el consejo del día', () => {
 
   it('la sesión que se pasa del objetivo avisa de que se puede ajustar', () => {
     const a = advise({ hasCheckIn: false, fit: { kind: 'se-pasa', planned: 8, diff: 2 } });
-    expect(a.reason).toContain('se pasa 2 de tu objetivo (4–6): puedes ajustarla.');
+    expect(a.reason).toContain('se pasa de tu objetivo: puedes ajustarla.');
     expect(advise({ hasCheckIn: false, fit: { kind: 'se-queda-corta', planned: 3, diff: 1 } }).reason).toContain('te deja margen');
   });
 

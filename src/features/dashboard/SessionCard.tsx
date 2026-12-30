@@ -31,6 +31,8 @@ interface SessionCardProps {
   onSkip?: () => void;
   /** «Hacerla»: recupera la sesión apartada y lleva a ella. */
   onRecover?: () => void;
+  /** El aro del esfuerzo ya enseña «previsto ~N»: la tarjeta no lo repite. */
+  plannedInRing?: boolean;
 }
 
 const ICON: Record<SessionCardModel['kind'], LucideIcon> = { pending: Dumbbell, skipped: Dumbbell, done: Dumbbell, rest: BedDouble, compete: Trophy, program: Dumbbell, empty: Dumbbell, missing: Dumbbell };
@@ -97,7 +99,7 @@ function SkippedMini({ model, open, onRecover }: { model: SessionCardModel; open
   );
 }
 
-function SessionMini({ model, energy, open, quiet, onSkip }: SessionCardProps & { open?: () => void }) {
+function SessionMini({ model, energy, open, quiet, onSkip, plannedInRing }: SessionCardProps & { open?: () => void }) {
   const pending = model.kind === 'pending';
   const recovery = pending && model.recovery === true;
   const { effort, line } = model;
@@ -109,7 +111,7 @@ function SessionMini({ model, energy, open, quiet, onSkip }: SessionCardProps & 
     <span className="num inline-flex h-7 items-center whitespace-nowrap rounded-md border border-dashed border-good/50 px-2 text-xs font-semibold text-good" data-testid="session-effort">
       +{RECOVERY_BONUS} % previsto
     </span>
-  ) : effort ? (
+  ) : effort && !(effort.planned && plannedInRing) ? (
     <span
       className={`num inline-flex h-7 items-center whitespace-nowrap rounded-md px-2 text-xs font-semibold ${effort.planned ? 'border border-dashed border-white/30 text-neutral-200' : 'bg-white/10 text-white'} ${effort.over ? 'text-warn' : ''}`}
       data-testid="session-effort"

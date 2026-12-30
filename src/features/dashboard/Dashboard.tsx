@@ -23,7 +23,6 @@ import {
   NUTRITION_LOW,
   dismissSuggestion,
   loadRexMemory,
-  dockStats,
   pickRexSuggestion,
   saveRexMemory,
   wasTyped,
@@ -655,14 +654,6 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
   const rexPick = pickRexSuggestion(rexList, rexMemory, todayIso, rexCursor);
   // El globo fijo de Rex en el Dashboard: su frase del momento (estado del día y qué hacer), las cifras del objetivo y, mientras no hayas tocado
   // ningún aro, la pista de que se pueden tocar. Se pliega con la flechita, pero siempre está.
-  const rexDockStats = dockStats({
-    low: shown.strain.target?.low ?? null,
-    high: shown.strain.target?.high ?? null,
-    real: shown.strain.real,
-    planned: restMarked && isToday ? null : (isToday ? (dayStart.planned ?? shown.strain.planned?.strain ?? null) : null),
-    // Si la frase de Rex ya dice el rango del objetivo, no se repite en la línea de cifras.
-    skipTarget: shown.strain.target ? rexPick.current.text.includes(`${shown.strain.target.low}–${shown.strain.target.high}`) : false,
-  });
   function updateRexMemory(change: (m: RexMemory) => RexMemory) {
     setRexMemory((prev) => {
       const next = change(prev);
@@ -866,10 +857,9 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
   }
 
   return (
-    <div className="flex flex-col gap-4 pb-44">
-      {/* Rex, abajo a la derecha y siempre a la vista: dice el estado del día y qué hacer, y su botón RexLab abre el lab con atajos y módulos. */}
+    <div className="flex flex-col gap-4 pb-28">
+      {/* Rex, abajo a la derecha y siempre a la vista: al tocarlo dice el estado del día y abre el lab con atajos y módulos. */}
       <RexCorner
-        speak={false}
         openWith={ringAsk}
         screen="dashboard"
         tileContext={{
@@ -880,7 +870,6 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
         }}
         ask={askRex}
         hints={REX_HINTS.dashboard}
-        dock={{ stats: rexDockStats, tip: ringHintPending ? 'Toca un aro o un número para ver de dónde sale.' : null, startFolded: needCheckin }}
         suggestion={rexPick.current}
         waiting={rexPick.waiting}
         typedAlready={wasTyped(rexMemory, rexPick.current.id, todayIso)}
@@ -1116,6 +1105,7 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
       {/* Tu día: la tarjeta de la sesión (las cifras que importan) y las demás filas. */}
       <DayRows
         isToday={isToday}
+        plannedInRing={!resting && shown.strain.real === null && shown.strain.planned !== null}
         session={isToday ? todaySession : null}
         card={buildSessionCard({ isToday, session: isToday ? todaySession : null, entry: isToday ? shown.entry : history.find((h) => h.date === dayIso), strain: shown.strain, profile, history, workLog: athleteRepository.getWorkLog(), dayIso, companionDone: dayCompanion })}
         sessionEnergy={dayEnergy.items.find((i) => i.kind === 'sesion')}
