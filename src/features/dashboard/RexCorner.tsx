@@ -74,7 +74,7 @@ export function cornerNeedsAttention(suggestion: RexSuggestion, dots: RexTarget[
 }
 
 /** ¿Hay una ventana encima (la tarjeta de la mañana, un modal)? El globo espera a que se cierre para no gastarse sin que lo veas. */
-function useBlockingOverlay(): boolean {
+export function useBlockingOverlay(): boolean {
   const [blocked, setBlocked] = useState(() => typeof document !== 'undefined' && Boolean(document.querySelector('[data-blocking],[aria-modal="true"]')));
   useEffect(() => {
     const check = () => setBlocked(Boolean(document.querySelector('[data-blocking],[aria-modal="true"]')));
@@ -118,8 +118,14 @@ export function RexCorner({
   screen = 'dashboard',
   tileContext,
   openWith = null,
+  away = false,
+  nudge = null,
   ...bar
 }: Omit<ComponentProps<typeof RexBar>, 'showDate'> & {
+  /** Rex está fuera, señalando algo en la pantalla: la esquina se queda vacía. */
+  away?: boolean;
+  /** Señaló algo y no lo tocaste: deja el punto hasta que abras el panel. */
+  nudge?: string | null;
   /** Abrir el panel con una pregunta ya hecha y su respuesta (tocar un aro del Dashboard): cada `id` nuevo vuelve a abrirlo. */
   openWith?: { id: number; question: string; answer: AskAnswer } | null;
   /** En qué pantalla está Rex: decide qué atajos suben. */
@@ -251,10 +257,12 @@ export function RexCorner({
   const panelTiles = [...labTiles, ...globalTiles];
 
   const [seen, setSeen] = useState(seenToday);
-  const attention = cornerNeedsAttention(suggestion, dots, seen);
+  const nudged = nudge ? `guia-${nudge}` : null;
+  const attention = cornerNeedsAttention(suggestion, dots, seen) || (nudged !== null && !seen.includes(nudged));
   const markSeen = () => {
-    if (seen.includes(suggestion.id)) return;
-    const next = [...seenToday(), suggestion.id];
+    const fresh = [suggestion.id, ...(nudged ? [nudged] : [])].filter((id) => !seen.includes(id));
+    if (fresh.length === 0) return;
+    const next = [...seenToday(), ...fresh];
     try {
       window.localStorage.setItem(SEEN_KEY, JSON.stringify({ day: toLocalIsoDate(new Date()), ids: next }));
     } catch {
@@ -361,7 +369,7 @@ export function RexCorner({
 
   return (
     <>
-      {!open && !typingInField && (
+      {!open && !typingInField && !away && (
         <div
           className={`pointer-events-none fixed right-3 z-30 md:right-6 ${raised ? 'bottom-[calc(12.5rem+env(safe-area-inset-bottom))] md:bottom-[8.5rem]' : 'bottom-[calc(5rem+env(safe-area-inset-bottom))] md:bottom-6'}`}
         >

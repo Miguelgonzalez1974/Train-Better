@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { Activity, BedDouble, Bike, Dumbbell, Footprints, Pencil, PersonStanding, Users, type LucideIcon } from 'lucide-react';
 import type { ActivityKind, EnergyItem } from './dayEnergy';
 import { EnergyPill } from './EnergyPill';
@@ -25,6 +25,9 @@ export interface ActivityEntry {
   onRemove?: () => void;
   /** El pulso grabado en ese entreno: cuelga dentro de su minitarjeta. */
   pulse?: ReactNode;
+  /** Rex guía, debajo de esta fila; `pointed` le pone el aro. */
+  guide?: ReactNode;
+  pointed?: boolean;
 }
 
 const TONE: Record<ActivityKind, MiniTone> = {
@@ -105,8 +108,13 @@ export function ActivityList({ rows, onEdit, suggestion, pulse, after }: { rows:
   return (
     <div className="flex flex-col gap-1" data-testid="activity-list">
       <div className="flex flex-col gap-2">
-        {rows.map((row) => (
-          <ActivityRow key={row.item.id} {...row} />
+        {rows.map(({ guide, pointed, ...row }) => (
+          <Fragment key={row.item.id}>
+            <div className={pointed ? 'rounded-2xl ring-2 ring-brand-orange' : undefined}>
+              <ActivityRow {...row} />
+            </div>
+            {guide}
+          </Fragment>
         ))}
         {pulse}
         {suggestion}

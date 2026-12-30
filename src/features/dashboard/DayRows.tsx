@@ -9,6 +9,7 @@ import { isTraining, type EnergyItem } from './dayEnergy';
 import { assignPulse } from './heartDay';
 import { HeartLines } from './HeartLines';
 import { MiniCard } from './MiniCard';
+import type { GuideId } from './rexGuide';
 import { SessionCard } from './SessionCard';
 import type { SessionCardModel } from './sessionCardModel';
 
@@ -43,6 +44,7 @@ export function DayRows({
   onSkipSession,
   onRecoverSession,
   plannedInRing,
+  guide,
   sessionSkipped = false,
 }: {
   isToday: boolean;
@@ -92,6 +94,8 @@ export function DayRows({
   /** «Hacerla» en la tarjeta de una sesión apartada. */
   onRecoverSession?: () => void;
   plannedInRing?: boolean;
+  /** Rex fuera de su esquina: qué señala, si ya ha llegado y lo que se dibuja debajo de esa tarjeta. */
+  guide?: { id: GuideId; pointing: boolean; node: ReactNode };
   /** La sesión de recuperación de hoy está dejada de lado: su minitarjeta no sale. */
   sessionSkipped?: boolean;
 }) {
@@ -126,6 +130,14 @@ export function DayRows({
   // La sesión apartada se enseña siempre, aunque el día haya quedado como descanso por pasarla a mañana.
   const hideCard = card.kind !== 'skipped' && (resting || sessionSkipped || (card.kind === 'done' && sessionRow !== undefined) || ((card.kind === 'missing' || card.kind === 'program') && (trained || rows.length > 0)));
 
+  const at = (id: GuideId) => (guide?.id === id ? guide.node : null);
+  const ring = (id: GuideId) => (guide?.id === id && guide.pointing ? 'rounded-2xl ring-2 ring-brand-orange' : undefined);
+  // Hecha la sesión, su tarjeta suele dar paso a la fila: Rex va debajo de la que se vea.
+  if (guide?.id === 'hecha' && hideCard && sessionRow) {
+    const row = rows.find((r) => r.item === sessionRow);
+    if (row) Object.assign(row, { guide: guide.node, pointed: guide.pointing });
+  }
+
   return (
     <section className="mt-1 flex flex-col gap-3">
       {top}
@@ -137,8 +149,14 @@ export function DayRows({
         </p>
       )}
       {sleep}
-      {checkin}
-      {!hideCard && <SessionCard model={card} energy={sessionEnergy} onOpenPlan={onNavigateToPlanificacion} onOpenDone={onOpenDone} quiet={Boolean(checkin)} onSkip={onSkipSession} onRecover={onRecoverSession} plannedInRing={plannedInRing} />}
+      {checkin && <div className={ring('checkin')}>{checkin}</div>}
+      {at('checkin')}
+      {!hideCard && (
+        <div className={ring('entrenar') ?? ring('hecha')}>
+          <SessionCard model={card} energy={sessionEnergy} onOpenPlan={onNavigateToPlanificacion} onOpenDone={onOpenDone} quiet={Boolean(checkin)} onSkip={onSkipSession} onRecover={onRecoverSession} plannedInRing={plannedInRing} />
+        </div>
+      )}
+      {!hideCard && (at('entrenar') ?? at('hecha'))}
       <ActivityList rows={rows} onEdit={onEditDay} suggestion={suggestion} pulse={loose} after={
           recovery || nutrition || tests ? (
             <>

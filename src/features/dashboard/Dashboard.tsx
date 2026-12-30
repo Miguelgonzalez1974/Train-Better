@@ -97,6 +97,8 @@ import { recoverySentence } from '../../engine/heartRecovery';
 import { wodHeart } from '../../lib/wodHeartRecorder';
 import { PartGuard } from '../shell/PartGuard';
 import { buildSessionCard } from './sessionCardModel';
+import { RexGuide } from './RexGuideSlot';
+import { guideOptions, loadGuideSeen, pickGuide, saveGuideSeen, type GuideId } from './rexGuide';
 import { ActivityScreen, type ActivityScreenProps } from './ActivityScreen';
 import { buildActivityDetail } from './activityDetail';
 import { nutritionPct, type NutritionSummary } from './nutritionSummary';
@@ -226,6 +228,9 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
     return wanted && /^\d{4}-\d{2}-\d{2}$/.test(wanted) && wanted <= today ? wanted : today;
   });
   // Rex avisa de que los aros se tocan (globo de la esquina + latido de los aros) hasta el primer toque; no vuelve.
+  const [guideHere, setGuideHere] = useState<GuideId | null>(null);
+  const [guideLeft, setGuideLeft] = useState<GuideId | null>(null);
+  const [guideSpent, setGuideSpent] = useState(false);
   const [ringHintPending, setRingHintPending] = useState(() => !ringHintSeen(typeof window !== 'undefined' ? window.localStorage : null));
   const markRingHint = () => {
     setRingHintPending(false);
@@ -856,11 +861,43 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
     });
   }
 
+  const dayCard = buildSessionCard({ isToday, session: isToday ? todaySession : null, entry: isToday ? shown.entry : history.find((h) => h.date === dayIso), strain: shown.strain, profile, history, workLog: athleteRepository.getWorkLog(), dayIso, companionDone: dayCompanion });
+  // Rex guía: en tres momentos del día sale de la esquina y señala la tarjeta que toca. Una sola indicación por visita.
+  const weekdayOf = (iso: string) => new Date(`${iso}T12:00:00`).getDay();
+  const guideInput = {
+    isToday,
+    needCheckin,
+    card: dayCard.kind,
+    recovery: dayCard.recovery === true,
+    started: localStorage.getItem('train-better:session-started') === todayIso || athleteRepository.getWorkLog().some((e) => e.date === todayIso),
+    hour: new Date().getHours(),
+    usualHour: usualTrainingHour(history.filter((h) => weekdayOf(h.date) === weekdayOf(todayIso))) ?? usualTrainingHour(history),
+  };
+  const guideId = guideHere && guideOptions(guideInput).includes(guideHere) ? guideHere : guideSpent ? null : pickGuide(guideInput, loadGuideSeen(localStorage, todayIso));
+  const arriveGuide = (id: GuideId) => {
+    saveGuideSeen(localStorage, todayIso, [...loadGuideSeen(localStorage, todayIso), id]);
+    setGuideHere(id);
+  };
+  const leaveGuide = (id: GuideId) => {
+    setGuideHere(null);
+    setGuideSpent(true);
+    setGuideLeft(id);
+  };
+  const followGuide = (id: GuideId) => {
+    setGuideHere(null);
+    setGuideSpent(true);
+    if (id === 'checkin') onOpenMorning();
+    else if (id === 'entrenar') onNavigateToPlanificacion();
+    else setShowDone(true);
+  };
+
   return (
     <div className="flex flex-col gap-4 pb-28">
       {/* Rex, abajo a la derecha y siempre a la vista: al tocarlo dice el estado del día y abre el lab con atajos y módulos. */}
       <RexCorner
         openWith={ringAsk}
+        away={guideHere !== null && guideId === guideHere}
+        nudge={guideLeft}
         screen="dashboard"
         tileContext={{
           session: todayStrain !== null ? 'done' : todaySession === null ? 'none' : todaySession.isRestDay ? 'rest' : athleteRepository.getWorkLog().some((e) => e.date === todayIso) ? 'in-progress' : 'pending',
@@ -1105,9 +1142,14 @@ export function Dashboard({ onNavigateToPlanificacion, onNavigateToObjetivos, on
       {/* Tu día: la tarjeta de la sesión (las cifras que importan) y las demás filas. */}
       <DayRows
         isToday={isToday}
+        guide={
+          guideId ? (
+            { id: guideId, pointing: guideHere === guideId, node: <RexGuide key={guideId} id={guideId} onArrive={() => arriveGuide(guideId)} onGo={() => followGuide(guideId)} onLeave={() => leaveGuide(guideId)} /> }
+          ) : undefined
+        }
         plannedInRing={!resting && shown.strain.real === null && shown.strain.planned !== null}
         session={isToday ? todaySession : null}
-        card={buildSessionCard({ isToday, session: isToday ? todaySession : null, entry: isToday ? shown.entry : history.find((h) => h.date === dayIso), strain: shown.strain, profile, history, workLog: athleteRepository.getWorkLog(), dayIso, companionDone: dayCompanion })}
+        card={dayCard}
         sessionEnergy={dayEnergy.items.find((i) => i.kind === 'sesion')}
         others={dayEnergy.items.filter((i) => i.kind !== 'sesion')}
         resting={resting}
